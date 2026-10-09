@@ -1,0 +1,309 @@
+/// Plain data classes for the parts of Jellyfin's JSON the app uses.
+/// Nothing here imports Flutter or does any I/O.
+library;
+
+/// Jellyfin measures time in ticks: 10,000,000 per second.
+const int ticksPerSecond = 10000000;
+
+Duration ticksToDuration(int ticks) => Duration(microseconds: ticks ~/ 10);
+int durationToTicks(Duration d) => d.inMicroseconds * 10;
+
+T? _as<T>(Object? v) => v is T ? v : null;
+int? _int(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
+double? _double(Object? v) => v is num ? v.toDouble() : null;
+List<String> _strings(Object? v) => v is List ? v.whereType<String>().toList() : const [];
+Map<String, String> _stringMap(Object? v) =>
+    v is Map ? {for (final e in v.entries) if (e.value is String) e.key.toString(): e.value as String} : const {};
+
+/// What the signed-in user has done with an item.
+class UserData {
+  const UserData({this.playedPercentage, this.playbackPositionTicks = 0, this.played = false, this.playCount = 0, this.isFavorite = false, this.unplayedItemCount});
+
+  final double? playedPercentage;
+  final int playbackPositionTicks;
+  final bool played;
+  final int playCount;
+  final bool isFavorite;
+
+  /// For a series or season: episodes not watched yet.
+  final int? unplayedItemCount;
+
+  Duration get position => ticksToDuration(playbackPositionTicks);
+
+  factory UserData.fromJson(Map<String, dynamic> j) => UserData(
+        playedPercentage: _double(j['PlayedPercentage']),
+        playbackPositionTicks: _int(j['PlaybackPositionTicks']) ?? 0,
+        played: j['Played'] == true,
+        playCount: _int(j['PlayCount']) ?? 0,
+        isFavorite: j['IsFavorite'] == true,
+        unplayedItemCount: _int(j['UnplayedItemCount']),
+      );
+}
+
+/// One video, audio or subtitle track inside a file.
+class MediaStream {
+  const MediaStream({required this.index, required this.type, this.codec, this.language, this.title, this.displayTitle, this.channels, this.width, this.height, this.isDefault = false, this.isForced = false, this.isExternal = false, this.deliveryUrl});
+
+  final int index;
+
+  /// "Video", "Audio" or "Subtitle".
+  final String type;
+  final String? codec;
+  final String? language;
+  final String? title;
+  final String? displayTitle;
+  final int? channels;
+  final int? width;
+  final int? height;
+  final bool isDefault;
+  final bool isForced;
+  final bool isExternal;
+
+  /// For an external subtitle the server can hand out: a path relative to the server.
+  final String? deliveryUrl;
+
+  bool get isVideo => type == 'Video';
+  bool get isAudio => type == 'Audio';
+  bool get isSubtitle => type == 'Subtitle';
+
+  factory MediaStream.fromJson(Map<String, dynamic> j) => MediaStream(
+        index: _int(j['Index']) ?? 0,
+        type: _as<String>(j['Type']) ?? '',
+        codec: _as<String>(j['Codec']),
+        language: _as<String>(j['Language']),
+        title: _as<String>(j['Title']),
+        displayTitle: _as<String>(j['DisplayTitle']),
+        channels: _int(j['Channels']),
+        width: _int(j['Width']),
+        height: _int(j['Height']),
+        isDefault: j['IsDefault'] == true,
+        isForced: j['IsForced'] == true,
+        isExternal: j['IsExternal'] == true,
+        deliveryUrl: _as<String>(j['DeliveryUrl']),
+      );
+}
+
+/// One playable version of an item (usually exactly one file).
+class MediaSource {
+  const MediaSource({required this.id, this.name, this.container, this.path, this.size, this.bitrate, this.runTimeTicks, this.supportsDirectPlay = true, this.mediaStreams = const []});
+
+  final String id;
+  final String? name;
+  final String? container;
+  final String? path;
+  final int? size;
+  final int? bitrate;
+  final int? runTimeTicks;
+  final bool supportsDirectPlay;
+  final List<MediaStream> mediaStreams;
+
+  factory MediaSource.fromJson(Map<String, dynamic> j) => MediaSource(
+        id: _as<String>(j['Id']) ?? '',
+        name: _as<String>(j['Name']),
+        container: _as<String>(j['Container']),
+        path: _as<String>(j['Path']),
+        size: _int(j['Size']),
+        bitrate: _int(j['Bitrate']),
+        runTimeTicks: _int(j['RunTimeTicks']),
+        supportsDirectPlay: j['SupportsDirectPlay'] != false,
+        mediaStreams: _list(j['MediaStreams'], MediaStream.fromJson),
+      );
+}
+
+List<T> _list<T>(Object? v, T Function(Map<String, dynamic>) f) =>
+    v is List ? [for (final e in v) if (e is Map<String, dynamic>) f(e)] : const [];
+
+/// A film, show, season, episode, collection, library or any other Jellyfin item.
+class BaseItem {
+  const BaseItem({
+    required this.id,
+    required this.name,
+    required this.type,
+    this.overview,
+    this.productionYear,
+    this.officialRating,
+    this.communityRating,
+    this.runTimeTicks,
+    this.imageTags = const {},
+    this.backdropImageTags = const [],
+    this.parentBackdropItemId,
+    this.parentBackdropImageTags = const [],
+    this.userData,
+    this.mediaStreams = const [],
+    this.mediaSources = const [],
+    this.genres = const [],
+    this.seriesName,
+    this.seriesId,
+    this.seasonId,
+    this.parentIndexNumber,
+    this.indexNumber,
+    this.collectionType,
+    this.childCount,
+  });
+
+  final String id;
+  final String name;
+
+  /// "Movie", "Series", "Season", "Episode", "BoxSet", "CollectionFolder", "Video", ...
+  final String type;
+  final String? overview;
+  final int? productionYear;
+  final String? officialRating;
+  final double? communityRating;
+  final int? runTimeTicks;
+
+  /// Image type ("Primary", "Logo", "Thumb", ...) to cache tag.
+  final Map<String, String> imageTags;
+  final List<String> backdropImageTags;
+
+  /// Episodes and seasons borrow their show's backdrop.
+  final String? parentBackdropItemId;
+  final List<String> parentBackdropImageTags;
+  final UserData? userData;
+  final List<MediaStream> mediaStreams;
+  final List<MediaSource> mediaSources;
+  final List<String> genres;
+  final String? seriesName;
+  final String? seriesId;
+  final String? seasonId;
+
+  /// Season number, for an episode.
+  final int? parentIndexNumber;
+
+  /// Episode number, or season number for a season.
+  final int? indexNumber;
+
+  /// For a library: "movies", "tvshows", "boxsets", "homevideos".
+  final String? collectionType;
+  final int? childCount;
+
+  Duration? get runTime => runTimeTicks == null ? null : ticksToDuration(runTimeTicks!);
+  bool get isMovie => type == 'Movie';
+  bool get isSeries => type == 'Series';
+  bool get isEpisode => type == 'Episode';
+  bool get hasPrimaryImage => imageTags.containsKey('Primary');
+  bool get hasLogo => imageTags.containsKey('Logo');
+
+  /// "S01E02" for an episode, otherwise null.
+  String? get episodeCode {
+    if (!isEpisode || indexNumber == null) return null;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return parentIndexNumber == null ? 'E${two(indexNumber!)}' : 'S${two(parentIndexNumber!)}E${two(indexNumber!)}';
+  }
+
+  factory BaseItem.fromJson(Map<String, dynamic> j) => BaseItem(
+        id: _as<String>(j['Id']) ?? '',
+        name: _as<String>(j['Name']) ?? '',
+        type: _as<String>(j['Type']) ?? '',
+        overview: _as<String>(j['Overview']),
+        productionYear: _int(j['ProductionYear']),
+        officialRating: _as<String>(j['OfficialRating']),
+        communityRating: _double(j['CommunityRating']),
+        runTimeTicks: _int(j['RunTimeTicks']),
+        imageTags: _stringMap(j['ImageTags']),
+        backdropImageTags: _strings(j['BackdropImageTags']),
+        parentBackdropItemId: _as<String>(j['ParentBackdropItemId']),
+        parentBackdropImageTags: _strings(j['ParentBackdropImageTags']),
+        userData: j['UserData'] is Map<String, dynamic> ? UserData.fromJson(j['UserData'] as Map<String, dynamic>) : null,
+        mediaStreams: _list(j['MediaStreams'], MediaStream.fromJson),
+        mediaSources: _list(j['MediaSources'], MediaSource.fromJson),
+        genres: _strings(j['Genres']),
+        seriesName: _as<String>(j['SeriesName']),
+        seriesId: _as<String>(j['SeriesId']),
+        seasonId: _as<String>(j['SeasonId']),
+        parentIndexNumber: _int(j['ParentIndexNumber']),
+        indexNumber: _int(j['IndexNumber']),
+        collectionType: _as<String>(j['CollectionType']),
+        childCount: _int(j['ChildCount']),
+      );
+
+  @override
+  String toString() => '$type "$name" ($id)';
+}
+
+/// A page of items plus how many exist in total.
+class ItemsResult {
+  const ItemsResult({required this.items, required this.totalRecordCount, this.startIndex = 0});
+
+  final List<BaseItem> items;
+  final int totalRecordCount;
+  final int startIndex;
+
+  factory ItemsResult.fromJson(Map<String, dynamic> j) {
+    final items = _list(j['Items'], BaseItem.fromJson);
+    return ItemsResult(items: items, totalRecordCount: _int(j['TotalRecordCount']) ?? items.length, startIndex: _int(j['StartIndex']) ?? 0);
+  }
+}
+
+/// The server's answer to "how do I play this?".
+class PlaybackInfo {
+  const PlaybackInfo({required this.mediaSources, this.playSessionId});
+
+  final List<MediaSource> mediaSources;
+  final String? playSessionId;
+
+  factory PlaybackInfo.fromJson(Map<String, dynamic> j) =>
+      PlaybackInfo(mediaSources: _list(j['MediaSources'], MediaSource.fromJson), playSessionId: _as<String>(j['PlaySessionId']));
+}
+
+/// Result of signing in.
+class AuthResult {
+  const AuthResult({required this.userId, required this.userName, required this.accessToken, this.serverId});
+
+  final String userId;
+  final String userName;
+  final String accessToken;
+  final String? serverId;
+
+  factory AuthResult.fromJson(Map<String, dynamic> j) {
+    final user = j['User'] is Map<String, dynamic> ? j['User'] as Map<String, dynamic> : const <String, dynamic>{};
+    return AuthResult(
+      userId: _as<String>(user['Id']) ?? '',
+      userName: _as<String>(user['Name']) ?? '',
+      accessToken: _as<String>(j['AccessToken']) ?? '',
+      serverId: _as<String>(j['ServerId']),
+    );
+  }
+}
+
+/// A user as listed on the sign-in screen.
+class PublicUser {
+  const PublicUser({required this.id, required this.name, this.hasPassword = true, this.primaryImageTag});
+
+  final String id;
+  final String name;
+  final bool hasPassword;
+  final String? primaryImageTag;
+
+  factory PublicUser.fromJson(Map<String, dynamic> j) => PublicUser(
+        id: _as<String>(j['Id']) ?? '',
+        name: _as<String>(j['Name']) ?? '',
+        hasPassword: j['HasPassword'] != false,
+        primaryImageTag: _as<String>(j['PrimaryImageTag']),
+      );
+}
+
+/// Image kinds the URL builder knows.
+enum ImageKind {
+  primary('Primary'),
+  backdrop('Backdrop'),
+  logo('Logo'),
+  thumb('Thumb'),
+  banner('Banner');
+
+  const ImageKind(this.apiName);
+  final String apiName;
+}
+
+/// Item sort orders used by the app.
+enum SortBy {
+  random('Random'),
+  sortName('SortName'),
+  dateCreated('DateCreated'),
+  datePlayed('DatePlayed'),
+  premiereDate('PremiereDate'),
+  communityRating('CommunityRating');
+
+  const SortBy(this.apiName);
+  final String apiName;
+}

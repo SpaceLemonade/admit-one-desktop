@@ -1,0 +1,348 @@
+/// A small Jellyfin client: only the calls the Blockbuster app makes.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+import 'session.dart';
+
+/// A request the server answered with an error status.
+class JellyfinException implements Exception {
+  JellyfinException(this.statusCode, this.method, this.path, [this.body = '']);
+
+  final int statusCode;
+  final String method;
+  final String path;
+  final String body;
+
+  bool get isUnauthorized => statusCode == 401 || statusCode == 403;
+
+  @override
+  String toString() => 'JellyfinException: $method $path -> $statusCode${body.isEmpty ? '' : ' ($body)'}';
+}
+
+/// Talks to one Jellyfin server as one user.
+///
+/// Every method that needs a user requires [isSignedIn]; [authenticateByName] or [withSession]
+/// provide that. Nothing here caches: callers decide what to keep.
+class JellyfinClient {
+  JellyfinClient({
+    required String serverUrl,
+    required this.deviceId,
+    this.clientName = 'Blockbuster',
+    this.deviceName = 'laptop',
+    this.version = '0.1',
+    this.accessToken,
+    this.userId,
+    http.Client? httpClient,
+    this.timeout = const Duration(seconds: 20),
+  })  : serverUrl = serverUrl.replaceAll(RegExp(r'/+$'), ''),
+        _http = httpClient ?? http.Client();
+
+  /// A client for a saved [session].
+  factory JellyfinClient.withSession(Session session, {required String deviceId, http.Client? httpClient}) =>
+      JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, httpClient: httpClient);
+
+  /// The fields the list screens ask for with every item.
+  static const List<String> defaultFields = ['Overview', 'Genres', 'MediaStreams', 'ProductionYear', 'OfficialRating', 'RunTimeTicks'];
+
+  final String serverUrl;
+  final String deviceId;
+  final String clientName;
+  final String deviceName;
+  final String version;
+  final Duration timeout;
+  final http.Client _http;
+
+  String? accessToken;
+  String? userId;
+
+  bool get isSignedIn => (accessToken?.isNotEmpty ?? false) && (userId?.isNotEmpty ?? false);
+
+  /// The session to save after signing in.
+  Session? get session => isSignedIn ? Session(serverUrl: serverUrl, userId: userId!, accessToken: accessToken!) : null;
+
+  void close() => _http.close();
+
+  // ---------------------------------------------------------------------------------------------
+  // plumbing
+
+  String get _authorization {
+    String q(String v) => v.replaceAll('"', "'");
+    final parts = ['Client="${q(clientName)}"', 'Device="${q(deviceName)}"', 'DeviceId="${q(deviceId)}"', 'Version="${q(version)}"', if (accessToken?.isNotEmpty ?? false) 'Token="${q(accessToken!)}"'];
+    return 'MediaBrowser ${parts.join(', ')}';
+  }
+
+  Map<String, String> get _headers => {'Authorization': _authorization, 'Accept': 'application/json'};
+
+  String get _user {
+    final u = userId;
+    if (u == null || u.isEmpty) throw StateError('Not signed in: this call needs a user id');
+    return u;
+  }
+
+  Uri _uri(String path, [Map<String, Object?> query = const {}]) {
+    final q = <String, String>{};
+    query.forEach((k, v) {
+      if (v == null) return;
+      if (v is Iterable) {
+        if (v.isNotEmpty) q[k] = v.join(',');
+      } else {
+        q[k] = '$v';
+      }
+    });
+    final base = Uri.parse('$serverUrl$path');
+    return q.isEmpty ? base : base.replace(queryParameters: q);
+  }
+
+  Future<Object?> _send(String method, String path, {Map<String, Object?> query = const {}, Object? body}) async {
+    final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(await _http.send(request).timeout(timeout)).timeout(timeout);
+    } on SocketException catch (e) {
+      throw JellyfinException(0, method, path, 'cannot reach the server: ${e.message}');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final text = response.body.length > 300 ? '${response.body.substring(0, 300)}...' : response.body;
+      throw JellyfinException(response.statusCode, method, path, text);
+    }
+    if (response.bodyBytes.isEmpty) return null;
+    return jsonDecode(utf8.decode(response.bodyBytes));
+  }
+
+  Future<Map<String, dynamic>> _getMap(String path, [Map<String, Object?> query = const {}]) async {
+    final r = await _send('GET', path, query: query);
+    return r is Map<String, dynamic> ? r : const {};
+  }
+
+  Future<List<BaseItem>> _getItemList(String path, [Map<String, Object?> query = const {}]) async {
+    final r = await _send('GET', path, query: query);
+    if (r is List) return [for (final e in r) if (e is Map<String, dynamic>) BaseItem.fromJson(e)];
+    if (r is Map<String, dynamic>) return ItemsResult.fromJson(r).items;
+    return const [];
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // server and sign-in
+
+  /// Name and version of the server; works before signing in. Throws when it cannot be reached.
+  Future<Map<String, dynamic>> publicSystemInfo() => _getMap('/System/Info/Public');
+
+  /// Users the server shows on its sign-in screen (may be empty if it hides them).
+  Future<List<PublicUser>> publicUsers() async {
+    final r = await _send('GET', '/Users/Public');
+    return r is List ? [for (final e in r) if (e is Map<String, dynamic>) PublicUser.fromJson(e)] : const [];
+  }
+
+  /// Signs in with a name and password and keeps the token and user id on this client.
+  Future<AuthResult> authenticateByName(String username, String password) async {
+    final r = await _send('POST', '/Users/AuthenticateByName', body: {'Username': username, 'Pw': password});
+    final result = AuthResult.fromJson(r is Map<String, dynamic> ? r : const {});
+    if (result.accessToken.isEmpty || result.userId.isEmpty) throw JellyfinException(0, 'POST', '/Users/AuthenticateByName', 'no token in the reply');
+    accessToken = result.accessToken;
+    userId = result.userId;
+    return result;
+  }
+
+  /// Ends this session on the server and forgets the token.
+  Future<void> signOut() async {
+    try {
+      await _send('POST', '/Sessions/Logout');
+    } finally {
+      accessToken = null;
+      userId = null;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // browsing
+
+  /// The user's libraries (Movies, Shows, Genres). [includeHidden] also returns libraries hidden
+  /// from the home screen, such as Intros.
+  Future<List<BaseItem>> userViews({bool includeHidden = false}) =>
+      _getItemList('/UserViews', {'userId': _user, if (includeHidden) 'includeHidden': true});
+
+  /// Items under [parentId], or across the whole library when it is null and [recursive] is true.
+  Future<ItemsResult> items({
+    String? parentId,
+    List<String> includeItemTypes = const [],
+    List<SortBy> sortBy = const [],
+    bool descending = false,
+    int? limit,
+    int? startIndex,
+    bool recursive = false,
+    List<String> fields = defaultFields,
+    List<String> genres = const [],
+    String? searchTerm,
+    bool? isFavorite,
+    bool? isPlayed,
+    List<String> ids = const [],
+  }) async =>
+      ItemsResult.fromJson(await _getMap('/Items', {
+        'userId': _user,
+        'parentId': parentId,
+        'includeItemTypes': includeItemTypes,
+        'sortBy': [for (final s in sortBy) s.apiName],
+        if (sortBy.isNotEmpty) 'sortOrder': descending ? 'Descending' : 'Ascending',
+        'limit': limit,
+        'startIndex': startIndex,
+        if (recursive) 'recursive': true,
+        'fields': fields,
+        'genres': genres.isEmpty ? null : genres.join('|'),
+        'searchTerm': searchTerm,
+        'isFavorite': isFavorite,
+        'isPlayed': isPlayed,
+        'ids': ids,
+        'enableTotalRecordCount': true,
+      }));
+
+  /// Recently added items, newest first, optionally within one library.
+  Future<List<BaseItem>> latest({String? parentId, List<String> includeItemTypes = const [], int limit = 20, List<String> fields = defaultFields}) =>
+      _getItemList('/Items/Latest', {'userId': _user, 'parentId': parentId, 'includeItemTypes': includeItemTypes, 'limit': limit, 'fields': fields});
+
+  /// Continue Watching: items stopped partway through.
+  Future<ItemsResult> resume({int limit = 20, List<String> fields = defaultFields}) async =>
+      ItemsResult.fromJson(await _getMap('/UserItems/Resume', {'userId': _user, 'limit': limit, 'mediaTypes': 'Video', 'fields': fields}));
+
+  /// The next unwatched episode of each show in progress.
+  Future<ItemsResult> nextUp({int limit = 20, String? seriesId, List<String> fields = defaultFields}) async =>
+      ItemsResult.fromJson(await _getMap('/Shows/NextUp', {'userId': _user, 'limit': limit, 'seriesId': seriesId, 'fields': fields}));
+
+  /// One item with everything the title page and the player need.
+  Future<BaseItem> item(String itemId, {List<String> fields = const ['MediaSources', 'MediaStreams', 'Overview', 'Genres']}) async =>
+      BaseItem.fromJson(await _getMap('/Items/$itemId', {'userId': _user, 'fields': fields}));
+
+  /// Seasons of a show.
+  Future<List<BaseItem>> seasons(String seriesId, {List<String> fields = defaultFields}) =>
+      _getItemList('/Shows/$seriesId/Seasons', {'userId': _user, 'fields': fields});
+
+  /// Episodes of a show, optionally one season.
+  Future<List<BaseItem>> episodes(String seriesId, {String? seasonId, List<String> fields = defaultFields}) =>
+      _getItemList('/Shows/$seriesId/Episodes', {'userId': _user, 'seasonId': seasonId, 'fields': fields});
+
+  /// Items like this one ("More like this").
+  Future<List<BaseItem>> similar(String itemId, {int limit = 12, List<String> fields = defaultFields}) =>
+      _getItemList('/Items/$itemId/Similar', {'userId': _user, 'limit': limit, 'fields': fields});
+
+  /// Trailer files stored beside the item on the server.
+  Future<List<BaseItem>> localTrailers(String itemId) => _getItemList('/Items/$itemId/LocalTrailers', {'userId': _user});
+
+  /// Search across films, shows, episodes, people and genre collections.
+  Future<ItemsResult> search(String term, {List<String> includeItemTypes = const ['Movie', 'Series', 'Episode', 'BoxSet', 'Person'], int limit = 30}) =>
+      items(searchTerm: term, includeItemTypes: includeItemTypes, recursive: true, limit: limit);
+
+  /// One clip, picked at random, from the hidden "Intros" library: the theatre bumper the TV app
+  /// plays before a film that starts from the beginning. Null when there is no such library.
+  Future<BaseItem?> randomIntro({String libraryName = 'Intros'}) async {
+    final views = await userViews(includeHidden: true);
+    final library = views.where((v) => v.name.toLowerCase() == libraryName.toLowerCase()).firstOrNull;
+    if (library == null) return null;
+    final result = await items(parentId: library.id, recursive: true, includeItemTypes: const ['Video', 'Movie'], sortBy: const [SortBy.random], limit: 1, fields: const ['MediaSources', 'MediaStreams']);
+    return result.items.firstOrNull;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // playback
+
+  /// Asks the server how to play [itemId]. The reply's play session id goes into the reports.
+  Future<PlaybackInfo> playbackInfo(String itemId, {String? mediaSourceId, int? audioStreamIndex, int? subtitleStreamIndex, int? startTimeTicks}) async {
+    final r = await _send('POST', '/Items/$itemId/PlaybackInfo',
+        query: {'userId': _user, 'mediaSourceId': mediaSourceId, 'audioStreamIndex': audioStreamIndex, 'subtitleStreamIndex': subtitleStreamIndex, 'startTimeTicks': startTimeTicks},
+        body: {'UserId': _user, 'MediaSourceId': ?mediaSourceId});
+    return PlaybackInfo.fromJson(r is Map<String, dynamic> ? r : const {});
+  }
+
+  /// The original file, untouched, for mpv to play directly.
+  Uri streamUrl(String itemId, {required String mediaSourceId, String? playSessionId}) => _uri('/Videos/$itemId/stream', {
+        'static': true,
+        'mediaSourceId': mediaSourceId,
+        'playSessionId': playSessionId,
+        'deviceId': deviceId,
+        'api_key': accessToken,
+      });
+
+  /// An external subtitle track as a file mpv can load. [format] is "srt", "vtt" or "ass".
+  Uri subtitleUrl(String itemId, {required String mediaSourceId, required int streamIndex, String format = 'srt'}) =>
+      _uri('/Videos/$itemId/$mediaSourceId/Subtitles/$streamIndex/0/Stream.$format', {'api_key': accessToken});
+
+  /// Tells the server playback began.
+  Future<void> reportPlaybackStart({required String itemId, String? mediaSourceId, String? playSessionId, int positionTicks = 0, int? audioStreamIndex, int? subtitleStreamIndex}) => _send('POST', '/Sessions/Playing', body: {
+        'ItemId': itemId,
+        'MediaSourceId': ?mediaSourceId,
+        'PlaySessionId': ?playSessionId,
+        'PositionTicks': positionTicks,
+        'PlayMethod': 'DirectPlay',
+        'CanSeek': true,
+        'AudioStreamIndex': ?audioStreamIndex,
+        'SubtitleStreamIndex': ?subtitleStreamIndex,
+      });
+
+  /// Tells the server where playback is. Send every few seconds and on pause or seek.
+  Future<void> reportPlaybackProgress({required String itemId, required int positionTicks, bool isPaused = false, String? mediaSourceId, String? playSessionId, int? audioStreamIndex, int? subtitleStreamIndex}) => _send('POST', '/Sessions/Playing/Progress', body: {
+        'ItemId': itemId,
+        'MediaSourceId': ?mediaSourceId,
+        'PlaySessionId': ?playSessionId,
+        'PositionTicks': positionTicks,
+        'IsPaused': isPaused,
+        'PlayMethod': 'DirectPlay',
+        'CanSeek': true,
+        'AudioStreamIndex': ?audioStreamIndex,
+        'SubtitleStreamIndex': ?subtitleStreamIndex,
+      });
+
+  /// Tells the server playback ended, which saves the resume point.
+  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId}) => _send('POST', '/Sessions/Playing/Stopped', body: {
+        'ItemId': itemId,
+        'MediaSourceId': ?mediaSourceId,
+        'PlaySessionId': ?playSessionId,
+        'PositionTicks': positionTicks,
+      });
+
+  /// Marks an item watched.
+  Future<void> markPlayed(String itemId) => _send('POST', '/UserPlayedItems/$itemId', query: {'userId': _user});
+
+  /// Marks an item unwatched.
+  Future<void> markUnplayed(String itemId) => _send('DELETE', '/UserPlayedItems/$itemId', query: {'userId': _user});
+
+  /// Adds or removes a favourite.
+  Future<void> setFavorite(String itemId, bool favorite) => _send(favorite ? 'POST' : 'DELETE', '/UserFavoriteItems/$itemId', query: {'userId': _user});
+
+  // ---------------------------------------------------------------------------------------------
+  // images
+
+  /// URL of an item's image. Give [tag] (from [BaseItem.imageTags] or `backdropImageTags`) so the
+  /// image can be cached forever and still change when the artwork does. Sizes are in pixels:
+  /// max* keeps the aspect ratio inside a box; fill* crops to fill it.
+  Uri imageUrl(String itemId, {ImageKind kind = ImageKind.primary, int index = 0, String? tag, int? maxWidth, int? maxHeight, int? fillWidth, int? fillHeight, int quality = 90}) =>
+      _uri('/Items/$itemId/Images/${kind.apiName}${kind == ImageKind.backdrop || index > 0 ? '/$index' : ''}', {
+        'tag': tag,
+        'maxWidth': maxWidth,
+        'maxHeight': maxHeight,
+        'fillWidth': fillWidth,
+        'fillHeight': fillHeight,
+        'quality': quality,
+      });
+
+  /// Poster for an item, or null when it has none.
+  Uri? posterUrl(BaseItem item, {int? maxWidth, int? maxHeight}) =>
+      item.hasPrimaryImage ? imageUrl(item.id, tag: item.imageTags['Primary'], maxWidth: maxWidth, maxHeight: maxHeight) : null;
+
+  /// Backdrop for an item; an episode or season falls back to its show's. Null when neither has one.
+  Uri? backdropUrl(BaseItem item, {int? maxWidth}) {
+    if (item.backdropImageTags.isNotEmpty) return imageUrl(item.id, kind: ImageKind.backdrop, tag: item.backdropImageTags.first, maxWidth: maxWidth);
+    final parent = item.parentBackdropItemId;
+    if (parent != null && item.parentBackdropImageTags.isNotEmpty) return imageUrl(parent, kind: ImageKind.backdrop, tag: item.parentBackdropImageTags.first, maxWidth: maxWidth);
+    return null;
+  }
+
+  /// Title logo for an item, or null when it has none.
+  Uri? logoUrl(BaseItem item, {int? maxWidth}) => item.hasLogo ? imageUrl(item.id, kind: ImageKind.logo, tag: item.imageTags['Logo'], maxWidth: maxWidth) : null;
+}

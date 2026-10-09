@@ -1,0 +1,6 @@
+# `dart test` runs everything that only reads. Tests tagged "writes" change watch state on the
+# server and run only when asked for: dart test --run-skipped -t writes
+tags:
+  live:
+  writes:
+    skip: "changes watch state on the server; run with: dart test --run-skipped -t writes"
