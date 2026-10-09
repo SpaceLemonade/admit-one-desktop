@@ -1,13 +1,13 @@
-import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/playback.dart';
+import '../app/trailers.dart';
+import '../player/player_screen.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/top_bar.dart';
@@ -53,13 +53,14 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   }
 
   Future<void> _spinReel() async {
+    final api = AppScope.of(context).api;
     await _stopTrailer();
+    if (!mounted) return;
     setState(() {
       _landed = false;
       _failed = false;
       _trailerLooked = false;
     });
-    final api = AppScope.of(context).api;
     List<BaseItem> items;
     try {
       items = (await api.items(includeItemTypes: const ['Movie', 'Series'], recursive: true, sortBy: const [SortBy.random], limit: _reelSize)).items;
@@ -82,19 +83,21 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     if (it == null) return;
     final api = AppScope.of(context).api;
     try {
-      final trailers = await api.localTrailers(it.id);
+      final source = await findTrailer(api, it);
       if (!mounted || _result?.id != it.id) return;
-      if (trailers.isNotEmpty) {
-        final info = await api.playbackInfo(trailers.first.id);
-        final source = info.mediaSources.first;
-        final url = api.streamUrl(trailers.first.id, mediaSourceId: source.id, playSessionId: info.playSessionId);
+      if (source != null) {
         final p = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error));
         final v = VideoController(p);
+        if (source.online) {
+          final mpv = p.platform as dynamic;
+          await mpv.setProperty('ytdl', 'yes');
+          await mpv.setProperty('ytdl-format', youtubeFormat);
+        }
         setState(() {
           _trailer = p;
           _trailerView = v;
         });
-        await p.open(Media(url.toString()));
+        await p.open(Media(source.url));
       }
     } catch (_) {}
     if (mounted) setState(() => _trailerLooked = true);

@@ -10,6 +10,7 @@ import 'app/app_scope.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/roulette_screen.dart';
+import 'screens/search_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/title_screen.dart';
 import 'theme/ember.dart';
@@ -113,6 +114,9 @@ class _ShellState extends State<_Shell> {
         if (view == null) return;
         nav.popUntil((r) => r.isFirst);
         nav.push(MaterialPageRoute(builder: (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)));
+      case TopBarItem.search:
+        nav.popUntil((r) => r.isFirst);
+        nav.push(MaterialPageRoute(builder: (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)));
       case TopBarItem.roulette:
         nav.popUntil((r) => r.isFirst);
         nav.push(MaterialPageRoute(builder: (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem)));
