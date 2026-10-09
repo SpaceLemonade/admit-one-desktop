@@ -13,7 +13,8 @@ typedef PlayFunction = Future<void> Function(BuildContext context, BaseItem item
 
 /// The title page for a film, show or episode: artwork across the window, the details in one
 /// column on the left, Play first. Shows list their seasons and episodes underneath, then
-/// "More like this". Arrows move, Enter activates, Esc goes back.
+/// "More like this". A person (from search) shows their portrait, biography and what they appear
+/// in. Arrows move, Enter activates, Esc goes back.
 class TitleScreen extends StatefulWidget {
   const TitleScreen(this.item, {super.key, this.play = playItem});
 
@@ -40,6 +41,7 @@ class _TitleScreenState extends State<TitleScreen> {
 
   JellyfinClient get api => _api!;
   bool get _isSeries => _item.isSeries;
+  bool get _isPerson => _item.type == 'Person';
 
   @override
   void didChangeDependencies() {
@@ -72,7 +74,7 @@ class _TitleScreenState extends State<TitleScreen> {
       if (mounted) setState(() => _error = e is JellyfinException && e.statusCode == 0 ? "Can't reach the server." : "Couldn't load the details.");
     }
     final extras = await Future.wait([
-      _or(api.localTrailers(id), const <BaseItem>[]),
+      _or(_isPerson ? Future.value(const <BaseItem>[]) : api.localTrailers(id), const <BaseItem>[]),
       if (_isSeries) _or(api.seasons(id, fields: const []), const <BaseItem>[]),
     ]);
     if (!mounted) return;
@@ -220,6 +222,11 @@ class _TitleScreenState extends State<TitleScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (_item.isEpisode && _item.seriesName != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('${_item.seriesName}${_item.episodeCode == null ? '' : '  ·  ${_item.episodeCode}'}', style: t.titleLarge!.copyWith(color: Ember.accent))),
+                            if (_isPerson && _item.hasPrimaryImage)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 18),
+                                child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(api.posterUrl(_item, maxHeight: 440).toString(), height: 220, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+                              ),
                             if (logo != null)
                               ConstrainedBox(
                                 constraints: const BoxConstraints(maxHeight: 170, maxWidth: 480),
@@ -253,6 +260,7 @@ class _TitleScreenState extends State<TitleScreen> {
                             ),
                             if (_item.genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_item.genres.take(4).join('  ·  '), style: t.bodyMedium!.copyWith(color: Ember.textMuted))),
                             const SizedBox(height: 22),
+                            if (!_isPerson)
                             Wrap(
                               spacing: 12,
                               runSpacing: 12,
@@ -315,9 +323,12 @@ class _TitleScreenState extends State<TitleScreen> {
                   ],
                   const SizedBox(height: 36),
                   MediaRow(
-                    key: ValueKey('similar-${_item.id}'),
-                    title: 'More like this',
-                    load: () => api.similar(_item.id, limit: 14, fields: const []),
+                    key: ValueKey('related-${_item.id}'),
+                    title: _isPerson ? 'Appears in' : 'More like this',
+                    autofocusFirst: _isPerson,
+                    load: () => _isPerson
+                        ? api.items(personIds: [_item.id], includeItemTypes: const ['Movie', 'Series'], recursive: true, sortBy: const [SortBy.premiereDate], descending: true, limit: 60, fields: const []).then((r) => r.items)
+                        : api.similar(_item.id, limit: 14, fields: const []),
                     onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(item, play: widget.play))),
                   ),
                 ],

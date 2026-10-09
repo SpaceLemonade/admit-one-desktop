@@ -47,7 +47,7 @@ class JellyfinClient {
       JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, httpClient: httpClient);
 
   /// The fields the list screens ask for with every item.
-  static const List<String> defaultFields = ['Overview', 'Genres', 'MediaStreams', 'ProductionYear', 'OfficialRating', 'RunTimeTicks'];
+  static const List<String> defaultFields = ['Overview', 'Genres', 'MediaStreams', 'ProductionYear', 'OfficialRating', 'RunTimeTicks', 'RemoteTrailers'];
 
   final String serverUrl;
   final String deviceId;
@@ -185,6 +185,7 @@ class JellyfinClient {
     bool? isFavorite,
     bool? isPlayed,
     List<String> ids = const [],
+    List<String> personIds = const [],
   }) async =>
       ItemsResult.fromJson(await _getMap('/Items', {
         'userId': _user,
@@ -201,6 +202,7 @@ class JellyfinClient {
         'isFavorite': isFavorite,
         'isPlayed': isPlayed,
         'ids': ids,
+        'personIds': personIds,
         'enableTotalRecordCount': true,
       }));
 
@@ -218,7 +220,7 @@ class JellyfinClient {
       ItemsResult.fromJson(await _getMap('/Shows/NextUp', {'userId': _user, 'limit': limit, 'seriesId': seriesId, 'fields': fields}));
 
   /// One item with everything the title page and the player need.
-  Future<BaseItem> item(String itemId, {List<String> fields = const ['MediaSources', 'MediaStreams', 'Overview', 'Genres']}) async =>
+  Future<BaseItem> item(String itemId, {List<String> fields = const ['MediaSources', 'MediaStreams', 'Overview', 'Genres', 'RemoteTrailers']}) async =>
       BaseItem.fromJson(await _getMap('/Items/$itemId', {'userId': _user, 'fields': fields}));
 
   /// Seasons of a show.

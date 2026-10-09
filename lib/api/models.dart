@@ -113,6 +113,19 @@ class MediaSource {
 List<T> _list<T>(Object? v, T Function(Map<String, dynamic>) f) =>
     v is List ? [for (final e in v) if (e is Map<String, dynamic>) f(e)] : const [];
 
+/// A trailer hosted elsewhere, usually on YouTube.
+class RemoteTrailer {
+  const RemoteTrailer({required this.url, this.name});
+
+  final String url;
+  final String? name;
+
+  static RemoteTrailer? fromJson(Map<String, dynamic> j) {
+    final url = _as<String>(j['Url']);
+    return url == null || url.isEmpty ? null : RemoteTrailer(url: url, name: _as<String>(j['Name']));
+  }
+}
+
 /// A film, show, season, episode, collection, library or any other Jellyfin item.
 class BaseItem {
   const BaseItem({
@@ -139,6 +152,7 @@ class BaseItem {
     this.indexNumber,
     this.collectionType,
     this.childCount,
+    this.remoteTrailers = const [],
   });
 
   final String id;
@@ -176,6 +190,9 @@ class BaseItem {
   /// For a library: "movies", "tvshows", "boxsets", "homevideos".
   final String? collectionType;
   final int? childCount;
+
+  /// Online trailers (asked for with the RemoteTrailers field).
+  final List<RemoteTrailer> remoteTrailers;
 
   Duration? get runTime => runTimeTicks == null ? null : ticksToDuration(runTimeTicks!);
   bool get isMovie => type == 'Movie';
@@ -215,6 +232,7 @@ class BaseItem {
         indexNumber: _int(j['IndexNumber']),
         collectionType: _as<String>(j['CollectionType']),
         childCount: _int(j['ChildCount']),
+        remoteTrailers: j['RemoteTrailers'] is List ? [for (final e in j['RemoteTrailers'] as List) if (e is Map<String, dynamic>) ?RemoteTrailer.fromJson(e)] : const [],
       );
 
   @override
