@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
 import 'screens/home_screen.dart';
+import 'screens/library_screen.dart';
 import 'theme/ember.dart';
 import 'widgets/top_bar.dart';
 
@@ -14,6 +17,7 @@ const _defaultServer = 'http://192.0.2.10:8096';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  await windowManager.ensureInitialized();
   final store = SessionStore();
   final deviceId = await store.deviceId();
   var session = await store.load();
@@ -54,18 +58,93 @@ class _NoSession extends StatelessWidget {
       );
 }
 
-/// The signed-in app: top-bar destinations and the title page are wired here.
-class _Shell extends StatelessWidget {
+/// The signed-in app: the top bar's destinations, the title page, and the fullscreen key (F11 or F).
+class _Shell extends StatefulWidget {
   const _Shell();
 
   @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> {
+  final _nav = GlobalKey<NavigatorState>();
+  List<BaseItem>? _views;
+
+  Future<void> _toggleFullscreen() async => windowManager.setFullScreen(!await windowManager.isFullScreen());
+
+  void _back() {
+    final nav = _nav.currentState!;
+    if (nav.canPop()) nav.pop();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Development aid: BLOCKBUSTER_START=movies|shows|genres opens that screen at launch.
+    final start = Platform.environment['BLOCKBUSTER_START'];
+    if (start != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home)));
+    }
+  }
+
+  Future<BaseItem?> _view(String collectionType) async {
+    _views ??= await AppScope.of(context).api.userViews();
+    return _views!.where((v) => v.collectionType == collectionType).firstOrNull;
+  }
+
+  void _openItem(BaseItem item) {
+    final ctx = _nav.currentContext!;
+    if (item.type == 'BoxSet') {
+      _nav.currentState!.push(MaterialPageRoute(
+        builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
+      ));
+      return;
+    }
+    ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Title page coming: ${item.name}')));
+  }
+
+  Future<void> _goTo(TopBarItem where) async {
+    final nav = _nav.currentState!;
+    switch (where) {
+      case TopBarItem.home:
+        nav.popUntil((r) => r.isFirst);
+      case TopBarItem.movies || TopBarItem.shows || TopBarItem.genres:
+        final type = switch (where) { TopBarItem.movies => 'movies', TopBarItem.shows => 'tvshows', _ => 'boxsets' };
+        final view = await _view(type);
+        if (view == null) return;
+        nav.popUntil((r) => r.isFirst);
+        nav.push(MaterialPageRoute(builder: (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)));
+      default:
+        ScaffoldMessenger.of(_nav.currentContext!).showSnackBar(SnackBar(content: Text('${where.name} coming')));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return HomeScreen(
-      onOpenItem: (item) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Title page coming: ${item.name}'))),
-      onTopBar: (where) {
-        if (where == TopBarItem.home) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${where.name} coming')));
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.f11): _FullscreenIntent(),
+        SingleActivator(LogicalKeyboardKey.keyF): _FullscreenIntent(),
+        SingleActivator(LogicalKeyboardKey.escape): _BackIntent(),
       },
+      child: Actions(
+        actions: {
+          _FullscreenIntent: CallbackAction<_FullscreenIntent>(onInvoke: (_) => _toggleFullscreen()),
+          _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) => _back()),
+        },
+        child: Navigator(
+          key: _nav,
+          onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo)),
+        ),
+      ),
     );
   }
+}
+
+class _FullscreenIntent extends Intent {
+  const _FullscreenIntent();
+}
+
+class _BackIntent extends Intent {
+  const _BackIntent();
 }

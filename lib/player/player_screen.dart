@@ -6,18 +6,31 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../api/api.dart';
+import '../app/app_scope.dart';
 import '../theme/ember.dart';
+
+/// What the server needs to track a playback session.
+class PlaybackReport {
+  const PlaybackReport({required this.itemId, this.mediaSourceId, this.playSessionId});
+  final String itemId;
+  final String? mediaSourceId;
+  final String? playSessionId;
+}
 
 /// Full-window playback through mpv (media_kit). Keyboard: space play/pause, left/right seek 10 s,
 /// up/down seek 60 s, A next audio track, S next subtitle track, [ and ] audio delay by 10 ms,
 /// I toggle the stats overlay, Esc leave.
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.url, required this.title, this.startPosition = Duration.zero, this.audioDelayMs = 0});
+  const PlayerScreen({super.key, required this.url, required this.title, this.startPosition = Duration.zero, this.audioDelayMs = 0, this.report});
 
   final String url;
   final String title;
   final Duration startPosition;
   final int audioDelayMs;
+
+  /// When set, playback is reported to the server so Continue Watching and watched state stay right.
+  final PlaybackReport? report;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -39,6 +52,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Timer? _hideBar;
   String _stats = '';
   Timer? _statsTimer;
+  Timer? _progressTimer;
+  JellyfinClient? _api;
 
   @override
   void initState() {
@@ -60,7 +75,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await mpv.setProperty('sub-margin-y', '60');
     await _player.open(Media(widget.url, start: widget.startPosition));
     _poke();
+    final r = widget.report;
+    if (r != null && mounted) {
+      _api = AppScope.of(context).api;
+      unawaited(_api!.reportPlaybackStart(itemId: r.itemId, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, positionTicks: durationToTicks(widget.startPosition)).catchError((_) {}));
+      _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) => _reportProgress());
+    }
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStats());
+  }
+
+  void _reportProgress() {
+    final r = widget.report;
+    if (r == null || _api == null) return;
+    unawaited(_api!.reportPlaybackProgress(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), isPaused: !_player.state.playing, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId).catchError((_) {}));
   }
 
   Future<void> _refreshStats() async {
@@ -139,6 +166,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     _hideBar?.cancel();
     _statsTimer?.cancel();
+    _progressTimer?.cancel();
+    final r = widget.report;
+    if (r != null && _api != null) {
+      unawaited(_api!.reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId).catchError((_) {}));
+    }
     _player.dispose();
     _focus.dispose();
     super.dispose();

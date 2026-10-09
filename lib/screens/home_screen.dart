@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
@@ -58,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: FocusTraversalGroup(
               child: ListView(
                 controller: _scroll,
-                cacheExtent: 800,
+                scrollCacheExtent: 800,
                 children: [
                   FutureBuilder<BaseItem?>(
                     future: _featured,

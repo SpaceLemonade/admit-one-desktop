@@ -96,7 +96,7 @@ class _PosterCardState extends State<PosterCard> {
                               frameBuilder: (_, child, frame, sync) => sync
                                   ? child
                                   : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 200), child: child),
-                              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
+                              errorBuilder: (_, _, _) => const Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
                             )
                           else
                             Center(

@@ -15,5 +15,12 @@ Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = fal
   final start = fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero);
   final title = item.isEpisode ? '${item.seriesName ?? ''} ${item.episodeCode ?? ''} ${item.name}'.trim() : item.name;
   if (!context.mounted) return;
-  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(url: url.toString(), title: title, startPosition: start)));
+  await Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => PlayerScreen(
+      url: url.toString(),
+      title: title,
+      startPosition: start,
+      report: PlaybackReport(itemId: item.id, mediaSourceId: source.id, playSessionId: info.playSessionId),
+    ),
+  ));
 }
