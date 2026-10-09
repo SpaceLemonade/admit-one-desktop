@@ -10,6 +10,12 @@ import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../theme/ember.dart';
 
+/// True for links mpv should hand to yt-dlp rather than fetch itself.
+bool isYouTubeUrl(String url) => url.contains('youtube.com/') || url.contains('youtu.be/');
+
+/// Best H.264 video up to 1080p plus best audio, so playback stays on the hardware decoder.
+const youtubeFormat = 'bv*[height<=1080][vcodec^=avc1]+ba/b[height<=1080]/b';
+
 /// What the server needs to track a playback session.
 class PlaybackReport {
   const PlaybackReport({required this.itemId, this.mediaSourceId, this.playSessionId});
@@ -70,6 +76,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await mpv.setProperty('cache', 'yes');
     await mpv.setProperty('demuxer-max-bytes', '${256 * 1024 * 1024}');
     await mpv.setProperty('demuxer-readahead-secs', '60');
+    if (isYouTubeUrl(widget.url)) {
+      // Online trailers: mpv fetches YouTube through yt-dlp (installed on the laptop), best ≤1080p H.264.
+      await mpv.setProperty('ytdl', 'yes');
+      await mpv.setProperty('ytdl-format', youtubeFormat);
+    }
     await mpv.setProperty('sub-font', 'Hanken Grotesk');
     await mpv.setProperty('sub-font-size', '46');
     await mpv.setProperty('sub-margin-y', '60');
