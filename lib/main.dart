@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
+import 'app/trailers.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/roulette_screen.dart';
@@ -81,6 +82,12 @@ class _ShellState extends State<_Shell> {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final item = await AppScope.of(context).api.item(open);
         _openItem(item);
+        // Development aid: BLOCKBUSTER_TRAILER=1 also starts that title's trailer.
+        if (Platform.environment['BLOCKBUSTER_TRAILER'] == '1') {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          final ctx = _nav.currentContext;
+          if (ctx != null && ctx.mounted) await playTrailer(ctx, item);
+        }
       });
     }
     if (start != null) {
