@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +12,7 @@ import '../theme/ember.dart';
 /// up/down seek 60 s, A next audio track, S next subtitle track, [ and ] audio delay by 10 ms,
 /// I toggle the stats overlay, Esc leave.
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.url, required this.title, this.startPosition = Duration.zero, this.audioDelayMs = -150});
+  const PlayerScreen({super.key, required this.url, required this.title, this.startPosition = Duration.zero, this.audioDelayMs = 0});
 
   final String url;
   final String title;
@@ -24,11 +25,7 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player _player = Player(
-    configuration: const PlayerConfiguration(
-      title: 'Blockbuster',
-      bufferSize: 64 * 1024 * 1024,
-      logLevel: MPVLogLevel.warn,
-    ),
+    configuration: const PlayerConfiguration(title: 'Blockbuster', bufferSize: 64 * 1024 * 1024, logLevel: MPVLogLevel.warn),
   );
   late final VideoController _video = VideoController(
     _player,
@@ -37,7 +34,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _focus = FocusNode();
 
   int _audioDelayMs = 0;
-  bool _showStats = false;
+  bool _showStats = Platform.environment['BLOCKBUSTER_STATS'] == '1';
   bool _showBar = true;
   Timer? _hideBar;
   String _stats = '';
@@ -70,7 +67,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!_showStats) return;
     final mpv = _player.platform as dynamic;
     Future<String> p(String name) async => (await mpv.getProperty(name)).toString();
-    final s = 'video ${await p('video-codec')} ${await p('video-params/w')}x${await p('video-params/h')} '
+    final s =
+        'video ${await p('video-codec')} ${await p('video-params/w')}x${await p('video-params/h')} '
         '${await p('container-fps')} fps  hwdec ${await p('hwdec-current')}\n'
         'dropped ${await p('frame-drop-count')}  decoder dropped ${await p('decoder-frame-drop-count')}  '
         'a/v ${await p('avsync')} s  cache ${await p('demuxer-cache-duration')} s\n'
@@ -154,27 +152,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onKeyEvent: _onKey,
       child: MouseRegion(
         onHover: (_) => _poke(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Container(color: Colors.black),
-            Video(controller: _video, controls: NoVideoControls, fill: Colors.black, subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false)),
-            if (_showStats)
-              Positioned(
-                left: 24,
-                top: 24,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(6)),
-                  child: Text(_stats, style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: Ember.text)),
-                ),
+        child: Material(
+          color: Colors.black,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Container(color: Colors.black),
+              Video(
+                controller: _video,
+                controls: NoVideoControls,
+                fill: Colors.black,
+                subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
               ),
-            AnimatedOpacity(
-              opacity: _showBar ? 1 : 0,
-              duration: const Duration(milliseconds: 250),
-              child: _ControlBar(player: _player, title: widget.title, audioDelayMs: _audioDelayMs),
-            ),
-          ],
+              if (_showStats)
+                Positioned(
+                  left: 24,
+                  top: 24,
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(6)),
+                    child: Text(
+                      _stats,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: Ember.text),
+                    ),
+                  ),
+                ),
+              AnimatedOpacity(
+                opacity: _showBar ? 1 : 0,
+                duration: const Duration(milliseconds: 250),
+                child: _ControlBar(player: _player, title: widget.title, audioDelayMs: _audioDelayMs),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -200,7 +209,11 @@ class _ControlBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(48, 60, 48, 28),
         decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xDD1C1D17)]),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.transparent, Color(0xDD1C1D17)],
+          ),
         ),
         child: StreamBuilder<Duration>(
           stream: player.stream.position,
@@ -228,8 +241,10 @@ class _ControlBar extends StatelessWidget {
                       builder: (_, s) => Text((s.data ?? false) ? 'Playing' : 'Paused', style: const TextStyle(color: Ember.textMuted)),
                     ),
                     const SizedBox(width: 24),
-                    Text('Audio delay $audioDelayMs ms   ·   A audio  S subtitles  [ ] delay  I stats  Esc back',
-                        style: const TextStyle(color: Ember.textMuted, fontSize: 13)),
+                    Text(
+                      'Audio delay $audioDelayMs ms   ·   A audio  S subtitles  [ ] delay  I stats  Esc back',
+                      style: const TextStyle(color: Ember.textMuted, fontSize: 13),
+                    ),
                   ],
                 ),
               ],

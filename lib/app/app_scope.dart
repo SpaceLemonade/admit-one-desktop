@@ -1,0 +1,34 @@
+import 'package:flutter/widgets.dart';
+
+import '../api/api.dart';
+
+/// What every screen needs: the signed-in Jellyfin client and the session store. Provided once at the
+/// top of the widget tree; read with `AppScope.of(context)`. `client.value` is null until sign-in;
+/// the app shell watches it and swaps between the sign-in screen and home.
+class AppScope extends InheritedWidget {
+  AppScope({super.key, required this.store, required this.deviceId, JellyfinClient? client, required super.child})
+    : client = ValueNotifier<JellyfinClient?>(client);
+
+  final SessionStore store;
+  final String deviceId;
+  final ValueNotifier<JellyfinClient?> client;
+
+  /// The signed-in client; throws if used before sign-in (screens past sign-in may assume it).
+  JellyfinClient get api => client.value!;
+
+  /// After a successful sign-in: keep the client and persist its session.
+  Future<void> signedIn(JellyfinClient c) async {
+    client.value = c;
+    await store.save(c.session!);
+  }
+
+  Future<void> signOut() async {
+    await store.clear();
+    client.value = null;
+  }
+
+  static AppScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
+
+  @override
+  bool updateShouldNotify(AppScope old) => old.client != client;
+}

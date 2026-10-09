@@ -16,24 +16,18 @@ abstract final class Ember {
   static const textFont = 'HankenGrotesk';
 
   static ThemeData theme() => ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: ground,
-        colorScheme: const ColorScheme.dark(
-          surface: ground,
-          primary: accent,
-          onPrimary: groundDeep,
-          secondary: white,
-          onSurface: text,
-        ),
-        fontFamily: textFont,
-        textTheme: const TextTheme(
-          displayLarge: TextStyle(fontFamily: titleFont, fontSize: 64, height: 1, color: white, letterSpacing: 1),
-          displayMedium: TextStyle(fontFamily: titleFont, fontSize: 44, height: 1, color: white, letterSpacing: 1),
-          titleLarge: TextStyle(fontFamily: textFont, fontSize: 22, fontWeight: FontWeight.w700, color: white),
-          bodyLarge: TextStyle(fontFamily: textFont, fontSize: 16, color: text, height: 1.35),
-          bodyMedium: TextStyle(fontFamily: textFont, fontSize: 14, color: text, height: 1.35),
-          labelLarge: TextStyle(fontFamily: textFont, fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-      );
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    scaffoldBackgroundColor: ground,
+    colorScheme: const ColorScheme.dark(surface: ground, primary: accent, onPrimary: groundDeep, secondary: white, onSurface: text),
+    fontFamily: textFont,
+    textTheme: const TextTheme(
+      displayLarge: TextStyle(fontFamily: titleFont, fontSize: 64, height: 1, color: white, letterSpacing: 1),
+      displayMedium: TextStyle(fontFamily: titleFont, fontSize: 44, height: 1, color: white, letterSpacing: 1),
+      titleLarge: TextStyle(fontFamily: textFont, fontSize: 22, fontWeight: FontWeight.w700, color: white),
+      bodyLarge: TextStyle(fontFamily: textFont, fontSize: 16, color: text, height: 1.35),
+      bodyMedium: TextStyle(fontFamily: textFont, fontSize: 14, color: text, height: 1.35),
+      labelLarge: TextStyle(fontFamily: textFont, fontSize: 15, fontWeight: FontWeight.w700),
+    ),
+  );
 }
