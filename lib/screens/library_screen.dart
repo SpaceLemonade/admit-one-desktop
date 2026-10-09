@@ -98,7 +98,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   },
                   child: GridView.builder(
                     padding: const EdgeInsets.fromLTRB(42, 4, 42, 40),
-                    scrollCacheExtent: 1200,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + 44),

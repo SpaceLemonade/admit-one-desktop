@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: FocusTraversalGroup(
               child: ListView(
                 controller: _scroll,
-                scrollCacheExtent: 800,
+                scrollCacheExtent: const ScrollCacheExtent.pixels(800),
                 children: [
                   FutureBuilder<BaseItem?>(
                     future: _featured,

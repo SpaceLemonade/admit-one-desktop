@@ -64,7 +64,7 @@ class _MediaRowState extends State<MediaRow> {
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 42),
-                          scrollCacheExtent: 1200,
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
                           itemCount: items.length,
                           itemBuilder: (context, i) {
                             final it = items[i];
