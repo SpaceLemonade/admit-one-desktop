@@ -14,6 +14,7 @@ void main() {
         {"Id":"abc","Name":"Pilot","Type":"Episode","Overview":"It begins.","ProductionYear":2023,
          "OfficialRating":"TV-MA","RunTimeTicks":48600000000,"SeriesName":"The Show","SeriesId":"s1",
          "ParentIndexNumber":1,"IndexNumber":2,"Genres":["Drama"],
+         "RemoteTrailers":[{"Url":"https://www.youtube.com/watch?v=abc","Name":"Official Trailer"},{"Name":"no url"}],
          "ImageTags":{"Primary":"p1","Logo":"l1"},"BackdropImageTags":[],
          "ParentBackdropItemId":"s1","ParentBackdropImageTags":["b9"],
          "UserData":{"PlayedPercentage":12.5,"PlaybackPositionTicks":6000000000,"Played":false},
@@ -32,6 +33,8 @@ void main() {
       expect(item.mediaStreams.where((s) => s.isAudio).single.channels, 2);
       expect(item.mediaStreams.last.isExternal, isTrue);
       expect(item.seriesName, 'The Show');
+      expect(item.remoteTrailers.single.url, 'https://www.youtube.com/watch?v=abc');
+      expect(item.remoteTrailers.single.name, 'Official Trailer');
     });
 
     test('missing and odd values do not throw', () {
@@ -116,7 +119,7 @@ void main() {
       expect(q['includeItemTypes'], 'Movie');
       expect(q['sortBy'], 'SortName');
       expect(q['sortOrder'], 'Ascending');
-      expect(q['fields'], 'Overview,Genres,MediaStreams,ProductionYear,OfficialRating,RunTimeTicks');
+      expect(q['fields'], 'Overview,Genres,MediaStreams,ProductionYear,OfficialRating,RunTimeTicks,RemoteTrailers');
       expect(q.containsKey('searchTerm'), isFalse);
       expect(r.totalRecordCount, 40);
       expect(r.items.single.name, 'A');

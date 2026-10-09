@@ -108,6 +108,9 @@ void main() {
     expect(m.mediaSources, isNotEmpty);
     expect(m.mediaSources.first.id, isNotEmpty);
     expect(m.mediaSources.first.mediaStreams.any((s) => s.isAudio), isTrue);
+    for (final t in m.remoteTrailers) {
+      expect(Uri.parse(t.url).hasScheme, isTrue);
+    }
   });
 
   live('playback info and the stream url serve the file', () async {
