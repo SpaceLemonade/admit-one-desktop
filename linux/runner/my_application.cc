@@ -47,6 +47,21 @@ static void my_application_activate(GApplication* application) {
     gtk_widget_show(GTK_WIDGET(header_bar));
     gtk_header_bar_set_title(header_bar, "Blockbuster");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
+    // A slim title bar, half the stock height (47 px -> 23 px): no room held
+    // back for a subtitle, no minimum height, a smaller title and close button.
+    gtk_header_bar_set_has_subtitle(header_bar, FALSE);
+    gtk_widget_set_name(GTK_WIDGET(header_bar), "bb-header");
+    g_autoptr(GtkCssProvider) css = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(
+        css,
+        "#bb-header { min-height: 0; padding: 0 6px; margin: 0; }"
+        "#bb-header .title { font-size: 9pt; }"
+        "#bb-header button.titlebutton { min-width: 16px; min-height: 16px;"
+        " padding: 0; margin: 2px 0; }",
+        -1, nullptr);
+    gtk_style_context_add_provider_for_screen(
+        gtk_window_get_screen(window), GTK_STYLE_PROVIDER(css),
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
     gtk_window_set_title(window, "Blockbuster");
