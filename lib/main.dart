@@ -9,6 +9,8 @@ import 'api/api.dart';
 import 'app/app_scope.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/sign_in_screen.dart';
+import 'screens/title_screen.dart';
 import 'theme/ember.dart';
 import 'widgets/top_bar.dart';
 
@@ -42,20 +44,10 @@ class BlockbusterApp extends StatelessWidget {
       theme: Ember.theme(),
       home: ValueListenableBuilder<JellyfinClient?>(
         valueListenable: scope.client,
-        builder: (context, client, _) => client == null ? const _NoSession() : const _Shell(),
+        builder: (context, client, _) => client == null ? const SignInScreen() : const _Shell(),
       ),
     );
   }
-}
-
-/// Placeholder until the sign-in screen exists.
-class _NoSession extends StatelessWidget {
-  const _NoSession();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: Text('NOT SIGNED IN', style: TextStyle(fontFamily: Ember.titleFont, fontSize: 48, color: Ember.accent))),
-      );
 }
 
 /// The signed-in app: the top bar's destinations, the title page, and the fullscreen key (F11 or F).
@@ -82,6 +74,13 @@ class _ShellState extends State<_Shell> {
     super.initState();
     // Development aid: BLOCKBUSTER_START=movies|shows|genres opens that screen at launch.
     final start = Platform.environment['BLOCKBUSTER_START'];
+    final open = Platform.environment['BLOCKBUSTER_OPEN']; // an item id to open on the title page
+    if (open != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final item = await AppScope.of(context).api.item(open);
+        _openItem(item);
+      });
+    }
     if (start != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home)));
     }
@@ -93,14 +92,13 @@ class _ShellState extends State<_Shell> {
   }
 
   void _openItem(BaseItem item) {
-    final ctx = _nav.currentContext!;
     if (item.type == 'BoxSet') {
       _nav.currentState!.push(MaterialPageRoute(
         builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
       ));
       return;
     }
-    ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Title page coming: ${item.name}')));
+    _nav.currentState!.push(MaterialPageRoute(builder: (_) => TitleScreen(item)));
   }
 
   Future<void> _goTo(TopBarItem where) async {

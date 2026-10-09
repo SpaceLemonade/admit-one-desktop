@@ -19,6 +19,7 @@ class MediaRow extends StatefulWidget {
     this.hideWhenEmpty = true,
     this.onFocusItem,
     this.autofocusFirst = false,
+    this.horizontalPadding = 42,
   });
 
   final String title;
@@ -30,6 +31,9 @@ class MediaRow extends StatefulWidget {
   final bool hideWhenEmpty;
   final void Function(BaseItem item)? onFocusItem;
   final bool autofocusFirst;
+
+  /// Left/right inset of the row's cards; the heading sits 12 px further in (over the card artwork).
+  final double horizontalPadding;
 
   @override
   State<MediaRow> createState() => _MediaRowState();
@@ -52,7 +56,7 @@ class _MediaRowState extends State<MediaRow> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(54, 0, 48, 2),
+                padding: EdgeInsets.fromLTRB(widget.horizontalPadding + 12, 0, 48, 2),
                 child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
               ),
               SizedBox(
@@ -63,7 +67,7 @@ class _MediaRowState extends State<MediaRow> {
                         policy: ReadingOrderTraversalPolicy(),
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 42),
+                          padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
                           itemCount: items.length,
                           itemBuilder: (context, i) {
                             final it = items[i];
