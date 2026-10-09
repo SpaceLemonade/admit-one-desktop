@@ -56,7 +56,7 @@ class SessionStore {
     await directory.create(recursive: true);
     final tmp = File('${_sessionFile.path}.tmp');
     await tmp.writeAsString('${const JsonEncoder.withIndent('  ').convert(session.toJson())}\n', flush: true);
-    if (!Platform.isWindows) await Process.run('chmod', ['600', tmp.path]);
+    if (!Platform.isWindows) Process.runSync('chmod', ['600', tmp.path]);
     await tmp.rename(_sessionFile.path);
   }
 

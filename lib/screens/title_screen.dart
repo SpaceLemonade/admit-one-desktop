@@ -1,0 +1,454 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../api/api.dart';
+import '../app/app_scope.dart';
+import '../app/playback.dart';
+import '../theme/ember.dart';
+import '../widgets/ember_button.dart';
+import '../widgets/media_row.dart';
+
+/// Starts playback of an item and completes when the player closes; [playItem] unless a test replaces it.
+typedef PlayFunction = Future<void> Function(BuildContext context, BaseItem item, {bool fromStart});
+
+/// The title page for a film, show or episode: artwork across the window, the details in one
+/// column on the left, Play first. Shows list their seasons and episodes underneath, then
+/// "More like this". Arrows move, Enter activates, Esc goes back.
+class TitleScreen extends StatefulWidget {
+  const TitleScreen(this.item, {super.key, this.play = playItem});
+
+  /// What the caller already has (from a row or grid); the full details are loaded on top.
+  final BaseItem item;
+  final PlayFunction play;
+
+  @override
+  State<TitleScreen> createState() => _TitleScreenState();
+}
+
+class _TitleScreenState extends State<TitleScreen> {
+  late BaseItem _item = widget.item;
+  JellyfinClient? _api;
+  List<BaseItem> _trailers = const [];
+  List<BaseItem> _seasons = const [];
+  List<BaseItem> _episodes = const [];
+  String? _seasonId;
+  BaseItem? _nextEpisode;
+  bool _starting = false;
+  String? _error;
+  final _playFocus = FocusNode();
+  final _seasonChip = GlobalKey();
+
+  JellyfinClient get api => _api!;
+  bool get _isSeries => _item.isSeries;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_api == null) {
+      _api = AppScope.of(context).api;
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _playFocus.dispose();
+    super.dispose();
+  }
+
+  /// A part that fails to load leaves its section out; only the item itself is essential.
+  Future<T> _or<T>(Future<T> f, T fallback) => f.catchError((Object _) => fallback);
+
+  Future<void> _load() async {
+    final id = widget.item.id;
+    try {
+      final item = await api.item(id);
+      if (!mounted) return;
+      setState(() {
+        _item = item;
+        _error = null;
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e is JellyfinException && e.statusCode == 0 ? "Can't reach the server." : "Couldn't load the details.");
+    }
+    final extras = await Future.wait([
+      _or(api.localTrailers(id), const <BaseItem>[]),
+      if (_isSeries) _or(api.seasons(id, fields: const []), const <BaseItem>[]),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _trailers = extras[0];
+      if (_isSeries) _seasons = extras[1];
+    });
+    if (_isSeries) await _loadShowProgress(pickSeason: true);
+  }
+
+  /// For a show: which episode Play starts, and the episodes of the season on screen.
+  Future<void> _loadShowProgress({bool pickSeason = false}) async {
+    const none = ItemsResult(items: [], totalRecordCount: 0);
+    // an episode stopped partway comes first; otherwise the one after the last watched
+    final next = (await _or(api.resume(parentId: _item.id, limit: 1), none)).items.where((e) => e.isEpisode).firstOrNull ?? (await _or(api.nextUp(seriesId: _item.id, limit: 1), none)).items.firstOrNull;
+    if (!mounted) return;
+    setState(() => _nextEpisode = next);
+    if (pickSeason || _seasonId == null) {
+      final season = _seasons.where((s) => s.id == next?.seasonId).firstOrNull ?? _seasons.where((s) => (s.indexNumber ?? 0) > 0).firstOrNull ?? _seasons.firstOrNull;
+      if (season != null) await _showSeason(season.id);
+    } else {
+      await _showSeason(_seasonId!);
+    }
+  }
+
+  Future<void> _showSeason(String seasonId) async {
+    setState(() => _seasonId = seasonId);
+    // with many seasons the chosen one can be off to the side: bring it into view
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _seasonChip.currentContext;
+      if (chip != null) Scrollable.ensureVisible(chip, alignment: 0.5, duration: const Duration(milliseconds: 200), alignmentPolicy: ScrollPositionAlignmentPolicy.explicit);
+    });
+    final episodes = await _or(api.episodes(_item.id, seasonId: seasonId, fields: const ['Overview']), const <BaseItem>[]);
+    if (!mounted || _seasonId != seasonId) return;
+    setState(() => _episodes = episodes);
+  }
+
+  /// After the player closes, or a watched/favourite toggle: read the new state.
+  Future<void> _refresh() async {
+    final item = await _or<BaseItem?>(api.item(_item.id), null);
+    if (!mounted) return;
+    if (item != null) setState(() => _item = item);
+    if (_isSeries) await _loadShowProgress();
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // actions
+
+  Future<void> _play(BaseItem? target, {bool fromStart = false}) async {
+    if (_starting) return;
+    setState(() {
+      _starting = true;
+      _error = null;
+    });
+    try {
+      // a show plays its next episode, or its very first one when nothing has been watched
+      target ??= _nextEpisode ?? (await api.episodes(_item.id, fields: const [])).firstOrNull;
+      if (target == null) throw StateError('nothing to play');
+      if (!mounted) return;
+      await widget.play(context, target, fromStart: fromStart);
+      if (mounted) await _refresh();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e is JellyfinException && e.statusCode == 0 ? "Can't reach the server." : "Couldn't start playback.");
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  Future<void> _toggle(Future<void> Function() change) async {
+    try {
+      await change();
+    } on Object {
+      if (mounted) setState(() => _error = "Couldn't save that change.");
+    }
+    await _refresh();
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // layout
+
+  static String _runtime(Duration d) => d.inHours > 0 ? '${d.inHours}h ${d.inMinutes % 60}m' : '${d.inMinutes}m';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final backdrop = api.backdropUrl(_item, maxWidth: (size.width * dpr).clamp(1280, 3840).round());
+    final logo = api.logoUrl(_item, maxWidth: 900);
+    final side = size.width < 900 ? 28.0 : 64.0;
+    final data = _item.userData;
+    final resumable = !_isSeries && (data?.playbackPositionTicks ?? 0) > 0;
+    final playTarget = _isSeries ? _nextEpisode : _item;
+    final playLabel = _isSeries
+        ? (_nextEpisode == null ? 'Play' : '${(_nextEpisode!.userData?.playbackPositionTicks ?? 0) > 0 ? 'Resume' : 'Play'} ${_nextEpisode!.episodeCode ?? ''}'.trim())
+        : (resumable ? 'Resume' : 'Play');
+    final remaining = resumable && _item.runTime != null ? _item.runTime! - data!.position : null;
+    final played = data?.played ?? false;
+    final favourite = data?.isFavorite ?? false;
+    final video = _item.mediaStreams.where((s) => s.isVideo).firstOrNull;
+    final audio = _item.mediaStreams.where((s) => s.isAudio).fold<int>(0, (m, s) => (s.channels ?? 0) > m ? s.channels! : m);
+    final meta = <String>[
+      if (_item.productionYear != null) '${_item.productionYear}',
+      if (_item.runTime != null && !_isSeries) _runtime(_item.runTime!),
+      if (_isSeries && _seasons.isNotEmpty) '${_seasons.where((s) => (s.indexNumber ?? 1) > 0).length} season${_seasons.where((s) => (s.indexNumber ?? 1) > 0).length == 1 ? '' : 's'}',
+    ];
+    final badges = <String>[
+      if (_item.officialRating != null) _item.officialRating!,
+      if (video != null) (video.width ?? 0) >= 3800 ? '4K' : ((video.width ?? 0) >= 1900 ? 'HD' : 'SD'),
+      if (audio >= 6) audio == 8 ? '7.1' : '5.1',
+    ];
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.backspace): () => Navigator.of(context).maybePop(),
+      },
+      child: Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // artwork, vivid (no tint or blur), anchored top right; fades into the ground on the left and bottom
+            if (backdrop != null)
+              Align(
+                alignment: Alignment.topRight,
+                child: SizedBox(
+                  width: size.width * 0.78,
+                  height: size.height * 0.86,
+                  child: Image.network(backdrop.toString(), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink(), frameBuilder: (_, child, frame, sync) => AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 350), child: child)),
+                ),
+              ),
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Ember.ground, Ember.ground, Color(0x992F3128), Color(0x002F3128)], stops: [0, 0.22, 0.48, 0.8]))),
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.5, 0.86]))),
+            FocusTraversalGroup(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(0, size.height < 760 ? 48 : 96, 0, 56),
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: side),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 620),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_item.isEpisode && _item.seriesName != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('${_item.seriesName}${_item.episodeCode == null ? '' : '  ·  ${_item.episodeCode}'}', style: t.titleLarge!.copyWith(color: Ember.accent))),
+                            if (logo != null)
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxHeight: 170, maxWidth: 480),
+                                child: Image.network(logo.toString(), fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: _item.name, errorBuilder: (_, _, _) => Text(_item.name.toUpperCase(), style: t.displayLarge)),
+                              )
+                            else
+                              Text(_item.name.toUpperCase(), style: t.displayLarge, maxLines: 3, overflow: TextOverflow.ellipsis),
+                            const SizedBox(height: 18),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (meta.isNotEmpty) Text(meta.join('   ·   '), style: t.bodyLarge!.copyWith(color: Ember.white, fontWeight: FontWeight.w700)),
+                                if (_item.communityRating != null)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.star_rounded, size: 18, color: Ember.accent),
+                                      const SizedBox(width: 3),
+                                      Text(_item.communityRating!.toStringAsFixed(1), style: t.bodyLarge!.copyWith(color: Ember.white, fontWeight: FontWeight.w700)),
+                                    ],
+                                  ),
+                                for (final b in badges)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(border: Border.all(color: Ember.textMuted), borderRadius: BorderRadius.circular(4)),
+                                    child: Text(b, style: t.bodyMedium!.copyWith(color: Ember.text, fontWeight: FontWeight.w700, fontSize: 12)),
+                                  ),
+                              ],
+                            ),
+                            if (_item.genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_item.genres.take(4).join('  ·  '), style: t.bodyMedium!.copyWith(color: Ember.textMuted))),
+                            const SizedBox(height: 22),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 12,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                EmberButton(label: playLabel, icon: Icons.play_arrow_rounded, primary: true, autofocus: true, focusNode: _playFocus, busy: _starting, onPressed: () => _play(playTarget)),
+                                if (resumable) EmberButton(label: 'Start over', icon: Icons.replay_rounded, onPressed: () => _play(_item, fromStart: true)),
+                                if (_trailers.isNotEmpty) EmberButton(label: 'Trailer', icon: Icons.movie_outlined, onPressed: () => _play(_trailers.first, fromStart: true)),
+                                EmberButton(icon: played ? Icons.check_circle_rounded : Icons.check_rounded, tooltip: played ? 'Mark as not watched' : 'Mark as watched', onPressed: () => _toggle(() => played ? api.markUnplayed(_item.id) : api.markPlayed(_item.id))),
+                                EmberButton(icon: favourite ? Icons.favorite_rounded : Icons.favorite_border_rounded, tooltip: favourite ? 'Remove from favourites' : 'Add to favourites', onPressed: () => _toggle(() => api.setFavorite(_item.id, !favourite))),
+                              ],
+                            ),
+                            if (remaining != null && remaining > Duration.zero) ...[
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  SizedBox(width: 220, child: _Progress((data?.playedPercentage ?? 0) / 100)),
+                                  const SizedBox(width: 12),
+                                  Text('${_runtime(remaining)} left', style: t.bodyMedium!.copyWith(color: Ember.textMuted)),
+                                ],
+                              ),
+                            ],
+                            if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error!, style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w700))),
+                            if (_item.overview?.isNotEmpty ?? false) ...[
+                              const SizedBox(height: 22),
+                              Text(_item.overview!, style: t.bodyLarge, maxLines: 7, overflow: TextOverflow.ellipsis),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_isSeries && _seasons.isNotEmpty) ...[
+                    const SizedBox(height: 44),
+                    if (_seasons.length > 1)
+                      SizedBox(
+                        height: 52,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: EdgeInsets.symmetric(horizontal: side - 5, vertical: 3),
+                          child: Row(
+                            children: [
+                              for (final season in _seasons)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                                  child: _SeasonChip(key: season.id == _seasonId ? _seasonChip : null, label: season.name, selected: season.id == _seasonId, onPressed: () => _showSeason(season.id)),
+                                ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Padding(padding: EdgeInsets.symmetric(horizontal: side), child: Text(_seasons.single.name, style: t.titleLarge)),
+                    const SizedBox(height: 10),
+                    for (final e in _episodes)
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: side - 12, vertical: 2),
+                        child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 980), child: _EpisodeTile(episode: e, thumb: api.posterUrl(e, maxWidth: 400)?.toString(), upNext: e.id == _nextEpisode?.id, runtime: e.runTime == null ? null : _runtime(e.runTime!), onPressed: () => _play(e)))),
+                      ),
+                  ],
+                  const SizedBox(height: 36),
+                  MediaRow(
+                    key: ValueKey('similar-${_item.id}'),
+                    title: 'More like this',
+                    load: () => api.similar(_item.id, limit: 14, fields: const []),
+                    onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(item, play: widget.play))),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Progress extends StatelessWidget {
+  const _Progress(this.fraction);
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: LinearProgressIndicator(value: fraction.clamp(0, 1), minHeight: 4, color: Ember.accent, backgroundColor: Ember.line),
+      );
+}
+
+/// Shared focus/hover/activate plumbing for the tiles below.
+class _Pressable extends StatefulWidget {
+  const _Pressable({required this.onPressed, required this.builder});
+  final VoidCallback onPressed;
+  final Widget Function(BuildContext context, bool focused, bool hovered) builder;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _focused = false, _hovered = false;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        shortcuts: const {SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.space): ActivateIntent()},
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed())},
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        child: GestureDetector(onTap: widget.onPressed, behavior: HitTestBehavior.opaque, child: widget.builder(context, _focused, _hovered)),
+      );
+}
+
+class _SeasonChip extends StatelessWidget {
+  const _SeasonChip({super.key, required this.label, required this.selected, required this.onPressed});
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => _Pressable(
+        onPressed: onPressed,
+        builder: (context, focused, hovered) {
+          final lit = focused || hovered;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: lit ? Ember.white : (selected ? Ember.accent : Ember.raised), borderRadius: BorderRadius.circular(23)),
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: lit || selected ? Ember.groundDeep : Ember.white)),
+          );
+        },
+      );
+}
+
+class _EpisodeTile extends StatelessWidget {
+  const _EpisodeTile({required this.episode, required this.onPressed, this.thumb, this.runtime, this.upNext = false});
+  final BaseItem episode;
+  final String? thumb;
+  final String? runtime;
+  final bool upNext;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final data = episode.userData;
+    final progress = (data?.playedPercentage ?? 0) / 100;
+    return _Pressable(
+      onPressed: onPressed,
+      builder: (context, focused, hovered) {
+        final strong = focused ? Ember.groundDeep : Ember.white;
+        final soft = focused ? Ember.groundDeep.withValues(alpha: 0.75) : Ember.textMuted;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: focused ? Ember.white : (hovered ? Ember.raised : Colors.transparent), borderRadius: BorderRadius.circular(12)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 192,
+                  height: 108,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const ColoredBox(color: Ember.groundDeep),
+                      if (thumb != null) Image.network(thumb!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                      if (data?.played ?? false) const Align(alignment: Alignment.topRight, child: Padding(padding: EdgeInsets.all(6), child: Icon(Icons.check_circle_rounded, size: 20, color: Ember.accent))),
+                      if (progress > 0 && !(data?.played ?? false)) Align(alignment: Alignment.bottomCenter, child: _Progress(progress)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Flexible(child: Text('${episode.indexNumber == null ? '' : '${episode.indexNumber}.  '}${episode.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleLarge!.copyWith(fontSize: 18, color: strong))),
+                        if (upNext) Padding(padding: const EdgeInsets.only(left: 10), child: Text('UP NEXT', style: t.bodyMedium!.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1, color: focused ? Ember.groundDeep : Ember.accent))),
+                      ],
+                    ),
+                    if (runtime != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(runtime!, style: t.bodyMedium!.copyWith(color: soft))),
+                    if (episode.overview?.isNotEmpty ?? false) Padding(padding: const EdgeInsets.only(top: 6), child: Text(episode.overview!, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.bodyMedium!.copyWith(color: soft))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

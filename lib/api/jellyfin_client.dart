@@ -209,8 +209,9 @@ class JellyfinClient {
       _getItemList('/Items/Latest', {'userId': _user, 'parentId': parentId, 'includeItemTypes': includeItemTypes, 'limit': limit, 'fields': fields});
 
   /// Continue Watching: items stopped partway through.
-  Future<ItemsResult> resume({int limit = 20, List<String> fields = defaultFields}) async =>
-      ItemsResult.fromJson(await _getMap('/UserItems/Resume', {'userId': _user, 'limit': limit, 'mediaTypes': 'Video', 'fields': fields}));
+  /// [parentId] narrows it to one library or one show.
+  Future<ItemsResult> resume({int limit = 20, String? parentId, List<String> fields = defaultFields}) async =>
+      ItemsResult.fromJson(await _getMap('/UserItems/Resume', {'userId': _user, 'limit': limit, 'parentId': parentId, 'mediaTypes': 'Video', 'fields': fields}));
 
   /// The next unwatched episode of each show in progress.
   Future<ItemsResult> nextUp({int limit = 20, String? seriesId, List<String> fields = defaultFields}) async =>
