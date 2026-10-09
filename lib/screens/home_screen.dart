@@ -1,0 +1,204 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../api/api.dart';
+import '../app/app_scope.dart';
+import '../app/playback.dart';
+import '../theme/ember.dart';
+import '../widgets/ember_button.dart';
+import '../widgets/media_row.dart';
+import '../widgets/top_bar.dart';
+
+/// Home: the featured banner, then Continue Watching, Next Up, Recently Added, and a row for each
+/// genre. Opening a title goes to [onOpenItem] (the title page, when it exists) and Play on the
+/// banner starts playback directly.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.onOpenItem, required this.onTopBar});
+
+  final void Function(BaseItem item) onOpenItem;
+  final void Function(TopBarItem item) onTopBar;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final JellyfinClient _api = AppScope.of(context).api;
+  late final Future<BaseItem?> _featured = _loadFeatured();
+  late final Future<List<BaseItem>> _views = _api.userViews();
+  late final Future<List<BaseItem>> _genres = _loadGenres();
+  final _scroll = ScrollController();
+
+  Future<BaseItem?> _loadFeatured() async {
+    final latest = await _api.latest(includeItemTypes: const ['Movie'], limit: 24);
+    final withArt = latest.where((m) => m.backdropImageTags.isNotEmpty).toList();
+    if (withArt.isEmpty) return null;
+    return withArt[Random().nextInt(withArt.length)];
+  }
+
+  Future<List<BaseItem>> _loadGenres() async {
+    final views = await _views;
+    final genres = views.where((v) => v.collectionType == 'boxsets').firstOrNull;
+    if (genres == null) return const [];
+    return (await _api.items(parentId: genres.id, sortBy: const [SortBy.sortName], limit: 50)).items;
+  }
+
+  Future<String?> _viewId(String collectionType) async =>
+      (await _views).where((v) => v.collectionType == collectionType).firstOrNull?.id;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(
+        children: [
+          TopBar(active: TopBarItem.home, onSelect: widget.onTopBar),
+          Expanded(
+            child: FocusTraversalGroup(
+              child: ListView(
+                controller: _scroll,
+                cacheExtent: 800,
+                children: [
+                  FutureBuilder<BaseItem?>(
+                    future: _featured,
+                    builder: (context, snap) => _Hero(item: snap.data, onPlay: (it) => playItem(context, it), onMore: widget.onOpenItem),
+                  ),
+                  const SizedBox(height: 8),
+                  MediaRow(
+                    title: 'Continue watching',
+                    wide: true,
+                    height: 150,
+                    showProgress: true,
+                    load: () async => (await _api.resume(limit: 30)).items,
+                    onOpen: (it) => playItem(context, it),
+                  ),
+                  MediaRow(
+                    title: 'Next up',
+                    wide: true,
+                    height: 150,
+                    load: () async => (await _api.nextUp(limit: 30)).items,
+                    onOpen: (it) => playItem(context, it),
+                  ),
+                  MediaRow(
+                    title: 'Recently added in Movies',
+                    load: () async => _api.latest(parentId: await _viewId('movies'), includeItemTypes: const ['Movie'], limit: 30),
+                    onOpen: widget.onOpenItem,
+                  ),
+                  MediaRow(
+                    title: 'Recently added in Shows',
+                    load: () async => _api.latest(parentId: await _viewId('tvshows'), includeItemTypes: const ['Series'], limit: 30),
+                    onOpen: widget.onOpenItem,
+                  ),
+                  FutureBuilder<List<BaseItem>>(
+                    future: _genres,
+                    builder: (context, snap) => Column(
+                      children: [
+                        for (final g in snap.data ?? const <BaseItem>[])
+                          MediaRow(
+                            key: ValueKey('genre-${g.id}'),
+                            title: g.name,
+                            load: () async => (await _api.items(parentId: g.id, sortBy: const [SortBy.random], limit: 20)).items,
+                            onOpen: widget.onOpenItem,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The featured title at the top: its backdrop fading into the olive ground, a label, title,
+/// facts, a short description, and Play / More Info.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.item, required this.onPlay, required this.onMore});
+
+  final BaseItem? item;
+  final void Function(BaseItem) onPlay;
+  final void Function(BaseItem) onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = AppScope.of(context).api;
+    final it = item;
+    final backdrop = it == null ? null : api.backdropUrl(it, maxWidth: 1600);
+    final facts = it == null
+        ? ''
+        : [
+            if (it.productionYear != null) '${it.productionYear}',
+            if (it.officialRating != null) it.officialRating!,
+            if (it.runTime != null) '${it.runTime!.inMinutes} min',
+          ].join('   ');
+    return SizedBox(
+      height: 440,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (backdrop != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: FractionallySizedBox(
+                widthFactor: 0.66,
+                heightFactor: 1,
+                child: Image.network(backdrop.toString(), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+              ),
+            ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [Ember.ground, Ember.ground, Color(0x002F3128)], stops: [0, 0.36, 0.72]),
+            ),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x992F3128), Color(0x002F3128), Color(0x002F3128), Ember.ground],
+                stops: [0, 0.25, 0.6, 1],
+              ),
+            ),
+          ),
+          if (it != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(54, 40, 0, 0),
+              child: FractionallySizedBox(
+                alignment: Alignment.topLeft,
+                widthFactor: 0.46,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('NEW TO YOUR LIBRARY',
+                        style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
+                    const SizedBox(height: 4),
+                    Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayLarge),
+                    const SizedBox(height: 6),
+                    Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+                    const SizedBox(height: 10),
+                    Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
+                    const SizedBox(height: 18),
+                    FocusTraversalGroup(
+                      child: Row(
+                        children: [
+                          EmberButton(label: 'Play', icon: Icons.play_arrow_rounded, onPressed: () => onPlay(it), autofocus: true),
+                          const SizedBox(width: 10),
+                          EmberButton(label: 'More Info', onPressed: () => onMore(it)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

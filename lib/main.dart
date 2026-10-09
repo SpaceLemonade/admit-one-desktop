@@ -3,20 +3,27 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
-import 'player/player_screen.dart';
+import 'api/api.dart';
+import 'app/app_scope.dart';
+import 'screens/home_screen.dart';
 import 'theme/ember.dart';
+import 'widgets/top_bar.dart';
 
-/// Blockbuster for the desktop. Step 1: prove playback. Run with
-///   flutter run -d linux --dart-define=ITEM=`jellyfin item id` [--dart-define=TITLE=...]
-/// It plays that item straight from the Pi through mpv, using the laptop's Jellyfin API key.
-const _server = 'http://192.0.2.10:8096';
-const _item = String.fromEnvironment('ITEM', defaultValue: '716f5426e4e4fc33b50a4338770c7ae5');
-const _title = String.fromEnvironment('TITLE', defaultValue: '28 Years Later');
+const _defaultServer = 'http://192.0.2.10:8096';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  runApp(const BlockbusterApp());
+  final store = SessionStore();
+  final deviceId = await store.deviceId();
+  var session = await store.load();
+  // Until the sign-in screen lands: BLOCKBUSTER_DEV_KEY=1 signs in with the laptop's API key.
+  if (session == null && Platform.environment['BLOCKBUSTER_DEV_KEY'] == '1') {
+    final key = File('${Platform.environment['HOME']}/.config/send-to-jellyfin/api-key').readAsStringSync().trim();
+    session = Session(serverUrl: _defaultServer, userId: '43bae058534e488e9b94f26d672088c3', accessToken: key, userName: 'SpaceLemonade');
+  }
+  final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
+  runApp(AppScope(store: store, deviceId: deviceId, client: client, child: const BlockbusterApp()));
 }
 
 class BlockbusterApp extends StatelessWidget {
@@ -24,14 +31,41 @@ class BlockbusterApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyFile = File('${Platform.environment['HOME']}/.config/send-to-jellyfin/api-key');
-    final key = keyFile.existsSync() ? keyFile.readAsStringSync().trim() : '';
-    final url = '$_server/Videos/$_item/stream?static=true&api_key=$key';
+    final scope = AppScope.of(context);
     return MaterialApp(
       title: 'Blockbuster',
       debugShowCheckedModeBanner: false,
       theme: Ember.theme(),
-      home: PlayerScreen(url: url, title: _title),
+      home: ValueListenableBuilder<JellyfinClient?>(
+        valueListenable: scope.client,
+        builder: (context, client, _) => client == null ? const _NoSession() : const _Shell(),
+      ),
+    );
+  }
+}
+
+/// Placeholder until the sign-in screen exists.
+class _NoSession extends StatelessWidget {
+  const _NoSession();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        body: Center(child: Text('NOT SIGNED IN', style: TextStyle(fontFamily: Ember.titleFont, fontSize: 48, color: Ember.accent))),
+      );
+}
+
+/// The signed-in app: top-bar destinations and the title page are wired here.
+class _Shell extends StatelessWidget {
+  const _Shell();
+
+  @override
+  Widget build(BuildContext context) {
+    return HomeScreen(
+      onOpenItem: (item) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Title page coming: ${item.name}'))),
+      onTopBar: (where) {
+        if (where == TopBarItem.home) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${where.name} coming')));
+      },
     );
   }
 }
