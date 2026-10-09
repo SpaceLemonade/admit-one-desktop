@@ -143,7 +143,13 @@ void main() {
       return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('PLAYER'))));
     }
 
-    setUp(played.clear);
+    final trailers = <BaseItem>[];
+    Future<void> trailer(BuildContext context, BaseItem item) async => trailers.add(item);
+
+    setUp(() {
+      played.clear();
+      trailers.clear();
+    });
 
     testWidgets('film: details, badges, and Play starts from the beginning', (tester) async {
       final c = client((r) => switch (r.url.path) {
@@ -152,7 +158,7 @@ void main() {
             '/Items/m1/Similar' => {'Items': [{'Id': 'm2', 'Name': 'Aliens', 'Type': 'Movie'}]},
             _ => [],
           });
-      await show(tester, TitleScreen(stub, play: player), client: c);
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
       expect(find.text('ALIEN'), findsOneWidget);
       expect(find.textContaining('1979'), findsOneWidget);
       expect(find.textContaining('1h 57m'), findsOneWidget);
@@ -178,7 +184,7 @@ void main() {
             '/Items/m1/PlaybackInfo' || '/Items/t1/PlaybackInfo' => {'PlaySessionId': 'ps', 'MediaSources': [{'Id': 'src'}]},
             _ => [],
           });
-      await show(tester, TitleScreen(stub, play: player), client: c);
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
       expect(find.text('Resume'), findsOneWidget);
       expect(find.text('58m left'), findsOneWidget);
       await tester.tap(find.text('Resume'));
@@ -193,7 +199,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Trailer'));
       await tester.pumpAndSettle();
-      expect(played.last.$1, 't1');
+      expect(trailers.single.id, 'm1', reason: 'the trailer player is handed the film and chooses the source');
+    });
+
+    testWidgets('Trailer shows for an online trailer alone, and not when there is neither kind', (tester) async {
+      var online = true;
+      final c = client((r) => r.url.path == '/Items/m1' ? {...movie(), if (online) 'RemoteTrailers': [{'Url': 'https://www.youtube.com/watch?v=abc', 'Name': 'Official Trailer'}]} : []);
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
+      expect(find.text('Trailer'), findsOneWidget);
+      await tester.tap(find.text('Trailer'));
+      await tester.pumpAndSettle();
+      expect(trailers.single.remoteTrailers.single.url, 'https://www.youtube.com/watch?v=abc');
+      online = false;
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
+      expect(find.text('Trailer'), findsNothing);
     });
 
     testWidgets('watched and favourite buttons call the server and show the new state', (tester) async {
@@ -202,7 +222,7 @@ void main() {
         if (r.url.path == '/UserPlayedItems/m1') isPlayed = r.method == 'POST';
         return switch (r.url.path) { '/Items/m1' => movie(played: isPlayed), '/UserPlayedItems/m1' || '/UserFavoriteItems/m1' => {}, _ => [] };
       });
-      await show(tester, TitleScreen(stub, play: player), client: c);
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
       await tester.tap(find.byTooltip('Mark as watched'));
       await tester.pumpAndSettle();
       expect(log, contains('POST /UserPlayedItems/m1'));
@@ -224,7 +244,7 @@ void main() {
             _ when r.url.path.endsWith('/PlaybackInfo') => {'PlaySessionId': 'ps', 'MediaSources': [{'Id': 'src'}]},
             _ => [],
           });
-      await show(tester, TitleScreen(const BaseItem(id: 'sh', name: 'Fall', type: 'Series'), play: player), client: c);
+      await show(tester, TitleScreen(const BaseItem(id: 'sh', name: 'Fall', type: 'Series'), play: player, trailer: trailer), client: c);
       expect(find.text('Resume S02E02'), findsOneWidget);
       expect(find.textContaining('2 seasons'), findsOneWidget);
       expect(find.text('2.  Episode e22'), findsOneWidget, reason: 'opens on the season being watched');
@@ -252,7 +272,7 @@ void main() {
         store: SessionStore(directory: dir),
         deviceId: 'dev1',
         client: c,
-        child: MaterialApp(theme: Ember.theme(), home: Builder(builder: (context) => Scaffold(body: TextButton(autofocus: true, onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(stub, play: player))), child: const Text('HOME'))))),
+        child: MaterialApp(theme: Ember.theme(), home: Builder(builder: (context) => Scaffold(body: TextButton(autofocus: true, onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(stub, play: player, trailer: trailer))), child: const Text('HOME'))))),
       ));
       await tester.tap(find.text('HOME'));
       await tester.pumpAndSettle();
@@ -272,7 +292,7 @@ void main() {
 
     testWidgets('server down: says so and still shows what it was given', (tester) async {
       final c = client((_) => 500);
-      await show(tester, TitleScreen(stub, play: player), client: c);
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
       expect(find.text('ALIEN'), findsOneWidget);
       expect(find.text("Couldn't load the details."), findsOneWidget);
     });

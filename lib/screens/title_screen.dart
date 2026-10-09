@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/playback.dart';
+import '../app/trailers.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
@@ -16,11 +17,14 @@ typedef PlayFunction = Future<void> Function(BuildContext context, BaseItem item
 /// "More like this". A person (from search) shows their portrait, biography and what they appear
 /// in. Arrows move, Enter activates, Esc goes back.
 class TitleScreen extends StatefulWidget {
-  const TitleScreen(this.item, {super.key, this.play = playItem});
+  const TitleScreen(this.item, {super.key, this.play = playItem, this.trailer = playTrailer});
 
   /// What the caller already has (from a row or grid); the full details are loaded on top.
   final BaseItem item;
   final PlayFunction play;
+
+  /// Plays the item's trailer (online first, the server's file as a fallback); [playTrailer] unless a test replaces it.
+  final Future<void> Function(BuildContext context, BaseItem item) trailer;
 
   @override
   State<TitleScreen> createState() => _TitleScreenState();
@@ -268,7 +272,7 @@ class _TitleScreenState extends State<TitleScreen> {
                               children: [
                                 EmberButton(label: playLabel, icon: Icons.play_arrow_rounded, primary: true, autofocus: true, focusNode: _playFocus, busy: _starting, onPressed: () => _play(playTarget)),
                                 if (resumable) EmberButton(label: 'Start over', icon: Icons.replay_rounded, onPressed: () => _play(_item, fromStart: true)),
-                                if (_trailers.isNotEmpty) EmberButton(label: 'Trailer', icon: Icons.movie_outlined, onPressed: () => _play(_trailers.first, fromStart: true)),
+                                if (_item.remoteTrailers.isNotEmpty || _trailers.isNotEmpty) EmberButton(label: 'Trailer', icon: Icons.movie_outlined, onPressed: () => widget.trailer(context, _item)),
                                 EmberButton(icon: played ? Icons.check_circle_rounded : Icons.check_rounded, tooltip: played ? 'Mark as not watched' : 'Mark as watched', onPressed: () => _toggle(() => played ? api.markUnplayed(_item.id) : api.markPlayed(_item.id))),
                                 EmberButton(icon: favourite ? Icons.favorite_rounded : Icons.favorite_border_rounded, tooltip: favourite ? 'Remove from favourites' : 'Add to favourites', onPressed: () => _toggle(() => api.setFavorite(_item.id, !favourite))),
                               ],
@@ -329,7 +333,7 @@ class _TitleScreenState extends State<TitleScreen> {
                     load: () => _isPerson
                         ? api.items(personIds: [_item.id], includeItemTypes: const ['Movie', 'Series'], recursive: true, sortBy: const [SortBy.premiereDate], descending: true, limit: 60, fields: const []).then((r) => r.items)
                         : api.similar(_item.id, limit: 14, fields: const []),
-                    onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(item, play: widget.play))),
+                    onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(item, play: widget.play, trailer: widget.trailer))),
                   ),
                 ],
               ),
