@@ -5,7 +5,8 @@ import '../theme/ember.dart';
 
 /// The Ember button, as on the TV app: a pill that turns solid white when it has focus (or the
 /// mouse is over it). [primary] is orange at rest, others are olive. With no [label] it is round.
-/// Enter, Space or a click activates it.
+/// A round button shows its [tooltip] as a small label underneath while it has focus or the mouse
+/// is over it. Enter, Space or a click activates it.
 class EmberButton extends StatefulWidget {
   const EmberButton({super.key, this.label, this.icon, required this.onPressed, this.primary = false, this.autofocus = false, this.focusNode, this.tooltip, this.busy = false});
 
@@ -65,7 +66,35 @@ class _EmberButtonState extends State<EmberButton> {
         ),
       ),
     );
-    if (widget.tooltip != null) child = Tooltip(message: widget.tooltip, waitDuration: const Duration(milliseconds: 500), child: child);
+    // Our own label, not Material's Tooltip: wrapped in a Tooltip the icon was not drawn at all
+    // in the real window (release build), although it was in tests.
+    if (widget.tooltip != null) {
+      child = Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
+        children: [
+          child,
+          Positioned(
+            top: 52,
+            left: -90,
+            right: -90,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _focused || _hovered ? 1 : 0,
+                duration: const Duration(milliseconds: 120),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(6)),
+                    child: Text(widget.tooltip!, maxLines: 1, softWrap: false, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: Ember.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Semantics(
       button: true,
       enabled: enabled,

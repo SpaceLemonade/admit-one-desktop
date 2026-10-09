@@ -223,13 +223,13 @@ void main() {
         return switch (r.url.path) { '/Items/m1' => movie(played: isPlayed), '/UserPlayedItems/m1' || '/UserFavoriteItems/m1' => {}, _ => [] };
       });
       await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);
-      await tester.tap(find.byTooltip('Mark as watched'));
+      await tester.tap(find.bySemanticsLabel('Mark as watched'));
       await tester.pumpAndSettle();
       expect(log, contains('POST /UserPlayedItems/m1'));
-      await tester.tap(find.byTooltip('Mark as not watched'));
+      await tester.tap(find.bySemanticsLabel('Mark as not watched'));
       await tester.pumpAndSettle();
       expect(log, contains('DELETE /UserPlayedItems/m1'));
-      await tester.tap(find.byTooltip('Add to favourites'));
+      await tester.tap(find.bySemanticsLabel('Add to favourites'));
       await tester.pumpAndSettle();
       expect(log, contains('POST /UserFavoriteItems/m1'));
     });
