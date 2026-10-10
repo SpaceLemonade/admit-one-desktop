@@ -1,0 +1,245 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app/app_scope.dart';
+import '../app/settings.dart';
+import '../theme/ember.dart';
+
+/// Settings, one per row. Up and Down move between rows; Left and Right change the value of the
+/// row in focus (Enter also flips a switch or steps to the next choice); Esc goes back. Every
+/// change is saved as it is made.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  /// Languages offered for audio and subtitles: Jellyfin's three-letter code and a name.
+  static const languages = <(String, String)>[
+    ('eng', 'English'),
+    ('spa', 'Spanish'),
+    ('fre', 'French'),
+    ('ger', 'German'),
+    ('ita', 'Italian'),
+    ('por', 'Portuguese'),
+    ('jpn', 'Japanese'),
+    ('kor', 'Korean'),
+    ('chi', 'Chinese'),
+  ];
+
+  static String _languageName(String code) => languages.where((l) => l.$1 == code).firstOrNull?.$2 ?? code.toUpperCase();
+
+  /// The language [step] places along from [code]; a code not in the list counts as before the first.
+  static String _languageAfter(String code, int step) {
+    final i = languages.indexWhere((l) => l.$1 == code);
+    return languages[((i < 0 ? (step > 0 ? -1 : 0) : i) + step) % languages.length].$1;
+  }
+
+  static String _delay(int ms) => ms == 0 ? 'None' : '${ms > 0 ? '+' : '−'}${ms.abs()} ms';
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppScope.of(context);
+    final s = scope.settings;
+    final t = Theme.of(context).textTheme;
+    final api = scope.client.value;
+    Widget section(String title) => Padding(padding: const EdgeInsets.fromLTRB(16, 26, 16, 8), child: Text(title.toUpperCase(), style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w800, letterSpacing: 1.2, fontSize: 12)));
+    _Row toggle(String title, String note, bool value, ValueChanged<bool> set, {bool autofocus = false}) =>
+        _Row(title: title, note: note, value: value ? 'On' : 'Off', autofocus: autofocus, onStep: (step) => set(step > 0), onActivate: () => set(!value), isSwitch: true, switchOn: value);
+
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop()},
+      child: Scaffold(
+        body: ListenableBuilder(
+          listenable: s,
+          builder: (context, _) => FocusTraversalGroup(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(54, 40, 54, 48),
+              children: [
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(padding: const EdgeInsets.only(left: 16), child: Text('SETTINGS', style: t.displayMedium)),
+                        section('Sound'),
+                        _Row(
+                          title: 'Audio delay',
+                          note: 'Plays the sound later (+) or earlier (−) than the picture, in steps of ${Settings.audioDelayStepMs} ms. Use it if voices and lips are out of step.',
+                          value: _delay(s.audioDelayMs),
+                          autofocus: true,
+                          onStep: (step) => s.audioDelayMs += step * Settings.audioDelayStepMs,
+                          canStepDown: s.audioDelayMs > Settings.audioDelayMinMs,
+                          canStepUp: s.audioDelayMs < Settings.audioDelayMaxMs,
+                        ),
+                        _Row(
+                          title: 'Audio language',
+                          note: 'The track chosen when a film has more than one.',
+                          value: _languageName(s.preferredAudioLanguage),
+                          onStep: (step) => s.preferredAudioLanguage = _languageAfter(s.preferredAudioLanguage, step),
+                          onActivate: () => s.preferredAudioLanguage = _languageAfter(s.preferredAudioLanguage, 1),
+                        ),
+                        section('Subtitles'),
+                        toggle('Show subtitles', 'Start every film and episode with subtitles on.', s.subtitlesOn, (v) => s.subtitlesOn = v),
+                        _Row(
+                          title: 'Subtitle language',
+                          note: 'The subtitles chosen when they are on.',
+                          value: _languageName(s.preferredSubtitleLanguage),
+                          onStep: (step) => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, step),
+                          onActivate: () => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, 1),
+                        ),
+                        section('Playback and window'),
+                        toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
+                        toggle('Start fullscreen', 'Open Blockbuster filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
+                        section('Account'),
+                        if (api != null)
+                          _Row(
+                            title: api.userName == null ? 'Signed in' : 'Signed in as ${api.userName}',
+                            note: 'Server: ${api.serverUrl}',
+                            value: 'Switch user',
+                            onActivate: scope.signOut,
+                          ),
+                        _Row(title: 'Reset settings', note: 'Put everything on this page back to how it started.', value: 'Reset', onActivate: s.reset),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One setting: title and note on the left, value on the right. White when it has focus.
+class _Row extends StatefulWidget {
+  const _Row({required this.title, required this.note, required this.value, this.onStep, this.onActivate, this.autofocus = false, this.canStepDown = true, this.canStepUp = true, this.isSwitch = false, this.switchOn = false});
+
+  final String title;
+  final String note;
+  final String value;
+
+  /// Left (-1) or Right (+1); null for a row that is only an action.
+  final void Function(int step)? onStep;
+
+  /// Enter, Space or a click on the row; null when only Left and Right do anything.
+  final VoidCallback? onActivate;
+  final bool autofocus;
+  final bool canStepDown;
+  final bool canStepUp;
+  final bool isSwitch;
+  final bool switchOn;
+
+  @override
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  bool _focused = false, _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final strong = _focused ? Ember.groundDeep : Ember.white;
+    final soft = _focused ? Ember.groundDeep.withValues(alpha: 0.72) : Ember.textMuted;
+    final step = widget.onStep;
+    Widget arrow(IconData icon, int direction, bool can) => Opacity(
+      opacity: can ? 1 : 0.25,
+      child: GestureDetector(
+        onTap: can ? () => step!(direction) : null,
+        behavior: HitTestBehavior.opaque,
+        child: MouseRegion(cursor: can ? SystemMouseCursors.click : SystemMouseCursors.basic, child: Padding(padding: const EdgeInsets.all(6), child: Icon(icon, size: 22, color: strong))),
+      ),
+    );
+    final Widget value;
+    if (widget.isSwitch) {
+      value = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.value, style: t.labelLarge!.copyWith(color: strong)),
+          const SizedBox(width: 12),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 46,
+            height: 26,
+            padding: const EdgeInsets.all(3),
+            alignment: widget.switchOn ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(color: widget.switchOn ? Ember.accent : (_focused ? Ember.textMuted : Ember.line), borderRadius: BorderRadius.circular(13)),
+            child: Container(width: 20, height: 20, decoration: BoxDecoration(color: _focused && !widget.switchOn ? Ember.groundDeep : Ember.white, shape: BoxShape.circle)),
+          ),
+        ],
+      );
+    } else if (step != null) {
+      value = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          arrow(Icons.chevron_left_rounded, -1, widget.canStepDown),
+          SizedBox(width: 110, child: Text(widget.value, textAlign: TextAlign.center, style: t.labelLarge!.copyWith(color: strong))),
+          arrow(Icons.chevron_right_rounded, 1, widget.canStepUp),
+        ],
+      );
+    } else {
+      value = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(border: Border.all(color: _focused ? Ember.groundDeep : Ember.line), borderRadius: BorderRadius.circular(18)),
+        child: Text(widget.value, style: t.labelLarge!.copyWith(color: strong)),
+      );
+    }
+    return Semantics(
+      label: '${widget.title}: ${widget.value}',
+      child: FocusableActionDetector(
+        autofocus: widget.autofocus,
+        mouseCursor: widget.onActivate == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+        shortcuts: {
+          if (step != null && widget.canStepDown) const SingleActivator(LogicalKeyboardKey.arrowLeft): const _StepIntent(-1),
+          if (step != null && widget.canStepUp) const SingleActivator(LogicalKeyboardKey.arrowRight): const _StepIntent(1),
+          // at either end of a range Left and Right do nothing, rather than wander off the row
+          if (step != null && !widget.canStepDown) const SingleActivator(LogicalKeyboardKey.arrowLeft): const DoNothingIntent(),
+          if (step != null && !widget.canStepUp) const SingleActivator(LogicalKeyboardKey.arrowRight): const DoNothingIntent(),
+          if (widget.onActivate != null) ...const {SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.space): ActivateIntent()},
+        },
+        actions: {
+          _StepIntent: CallbackAction<_StepIntent>(onInvoke: (i) => step?.call(i.step)),
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onActivate?.call()),
+        },
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onFocusChange: (has) {
+          if (has) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 160), alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        },
+        child: GestureDetector(
+          onTap: widget.onActivate,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(color: _focused ? Ember.white : (_hovered ? Ember.raised : Colors.transparent), borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.title, style: t.titleLarge!.copyWith(fontSize: 18, color: strong)),
+                      const SizedBox(height: 2),
+                      Text(widget.note, style: t.bodyMedium!.copyWith(color: soft)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 24),
+                value,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepIntent extends Intent {
+  const _StepIntent(this.step);
+  final int step;
+}
