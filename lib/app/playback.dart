@@ -21,7 +21,11 @@ String _trackLabel(MediaStream s) => s.displayTitle ?? [if (s.title != null) s.t
 /// One way of playing [item]: the original file when [maxBitrate] is null (or the server allows it
 /// at that cap), otherwise a stream the server converts on the fly.
 Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitrate, int? audioStreamIndex}) async {
-  final info = await api.playbackInfo(item.id, maxStreamingBitrate: maxBitrate, audioStreamIndex: audioStreamIndex);
+  // Each quality is a picture size with a bit rate behind it; pass both, so a larger picture is
+  // converted down even when its bit rate would fit.
+  final choice = Settings.qualityChoices.indexWhere((c) => c.$2 == maxBitrate);
+  final maxHeight = choice < 0 ? null : Settings.qualityHeights[choice];
+  final info = await api.playbackInfo(item.id, maxStreamingBitrate: maxBitrate, maxHeight: maxHeight, audioStreamIndex: audioStreamIndex);
   if (info.mediaSources.isEmpty) return null;
   final source = info.mediaSources.first;
   final session = info.playSessionId;
