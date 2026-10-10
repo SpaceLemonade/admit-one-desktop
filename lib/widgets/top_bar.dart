@@ -64,10 +64,11 @@ class TopBar extends StatelessWidget {
                   child: _BackArrow(onPressed: onBack ?? () {}),
                 ),
               ),
-              // The logo: the Admit One ticket, drawn on the bar's own ground.
+              // The logo: the Admit One ticket with a soft shadow (the picture includes the shadow's margin,
+            // so it is drawn a little larger than the ticket itself).
               Image.asset(
                 'assets/brand/ticket.png',
-                height: tiny ? 40 : (compact ? 48 : 58),
+                height: tiny ? 44 : (compact ? 53 : 63),
                 filterQuality: FilterQuality.medium,
                 semanticLabel: 'Admit One',
               ),
