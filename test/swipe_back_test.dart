@@ -101,7 +101,7 @@ void main() {
         onForward: () => went.add('forward'),
         child: Column(
           children: [
-            const SizedBox(height: 200), // open space above the row
+            const SizedBox(height: 200, width: double.infinity, child: ColoredBox(color: Colors.black)), // open page above the row
             SwipeBack.rowArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 30), // the row's heading and margins count too
