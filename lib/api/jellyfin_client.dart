@@ -364,7 +364,11 @@ class JellyfinClient {
   /// Tells the server to stop converting for [playSessionId] and delete its temporary files.
   /// Call it when a converted stream is closed or replaced (a quality change, a seek that
   /// restarts the stream); harmless when nothing is being converted.
-  Future<void> stopEncoding(String playSessionId) => _send('DELETE', '/Videos/ActiveEncodings', query: {'deviceId': deviceId, 'playSessionId': playSessionId});
+  /// Does nothing without a play session id (the server answers 400 to an empty one).
+  Future<void> stopEncoding(String? playSessionId) async {
+    if (playSessionId == null || playSessionId.isEmpty) return;
+    await _send('DELETE', '/Videos/ActiveEncodings', query: {'deviceId': deviceId, 'playSessionId': playSessionId});
+  }
 
   /// The original file, untouched, for mpv to play directly.
   Uri streamUrl(String itemId, {required String mediaSourceId, String? playSessionId}) => _uri('/Videos/$itemId/stream', {
