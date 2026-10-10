@@ -135,6 +135,16 @@ void main() {
     }
   });
 
+  live('built-in genres list, and a genre lists its films', () async {
+    final genres = await c.genres(includeItemTypes: const ['Movie']);
+    expect(genres, isNotEmpty);
+    expect(genres.every((g) => g.id.isNotEmpty && g.name.isNotEmpty), isTrue);
+    expect(genres.map((g) => g.name).toList(), orderedEquals([...genres.map((g) => g.name)]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()))));
+    final films = await c.items(genres: [genres.first.name], includeItemTypes: const ['Movie'], recursive: true, limit: 5);
+    expect(films.items, isNotEmpty);
+    expect(films.items.every((f) => f.genres.contains(genres.first.name)), isTrue);
+  });
+
   live('seasons and episodes', () async {
     final show = (await c.items(includeItemTypes: const ['Series'], recursive: true, sortBy: const [SortBy.sortName], limit: 1)).items.single;
     final seasons = await c.seasons(show.id);

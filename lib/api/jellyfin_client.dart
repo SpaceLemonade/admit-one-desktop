@@ -33,7 +33,7 @@ class JellyfinClient {
     required String serverUrl,
     required this.deviceId,
     this.clientName = 'Admit One',
-    this.deviceName = 'laptop',
+    String? deviceName,
     this.version = '0.1',
     this.accessToken,
     this.userId,
@@ -41,11 +41,25 @@ class JellyfinClient {
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 20),
   })  : serverUrl = serverUrl.replaceAll(RegExp(r'/+$'), ''),
+        deviceName = deviceName ?? localDeviceName(),
         _http = httpClient ?? http.Client();
 
   /// A client for a saved [session].
   factory JellyfinClient.withSession(Session session, {required String deviceId, http.Client? httpClient}) =>
       JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, userName: session.userName, httpClient: httpClient);
+
+  /// This machine's host name, made safe for a header (plain ASCII, no quotes); "Computer" when
+  /// it cannot be read.
+  static String localDeviceName() {
+    String name;
+    try {
+      name = Platform.localHostname;
+    } on Object {
+      name = '';
+    }
+    name = name.replaceAll(RegExp(r'[^\x20-\x7E]|["\\,]'), '').trim();
+    return name.isEmpty ? 'Computer' : name;
+  }
 
   /// The fields the list screens ask for with every item.
   static const List<String> defaultFields = ['Overview', 'Genres', 'MediaStreams', 'ProductionYear', 'OfficialRating', 'RunTimeTicks', 'RemoteTrailers'];
@@ -53,6 +67,8 @@ class JellyfinClient {
   final String serverUrl;
   final String deviceId;
   final String clientName;
+
+  /// How this device is listed on the server: the machine's host name unless one is given.
   final String deviceName;
   final String version;
   final Duration timeout;
@@ -211,6 +227,13 @@ class JellyfinClient {
         'personIds': personIds,
         'enableTotalRecordCount': true,
       }));
+
+  /// Jellyfin's own genres (the ones read from each title's metadata), by name. Narrow them to
+  /// one library with [parentId] or to kinds of title with [includeItemTypes] (e.g. `['Movie']`),
+  /// so only genres that have such titles come back. Each has an id, a name and maybe a Primary
+  /// image; list a genre's titles with `items(genres: [name], recursive: true, ...)`.
+  Future<List<BaseItem>> genres({String? parentId, List<String> includeItemTypes = const [], int? limit}) =>
+      _getItemList('/Genres', {'userId': _user, 'parentId': parentId, 'includeItemTypes': includeItemTypes, 'sortBy': 'SortName', 'sortOrder': 'Ascending', 'limit': limit});
 
   /// Recently added items, newest first, optionally within one library.
   Future<List<BaseItem>> latest({String? parentId, List<String> includeItemTypes = const [], int limit = 20, List<String> fields = defaultFields}) =>
