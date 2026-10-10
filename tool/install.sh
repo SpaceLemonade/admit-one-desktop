@@ -1,7 +1,8 @@
 #!/bin/bash
 # Install Blockbuster for this user, so it starts from the app launcher like any other program.
 #   tool/install.sh            install the release build that is already in build/
-#   tool/install.sh --build    build the release first (flutter build linux --release), then install
+#   tool/install.sh --build    build the release first, then install
+#                              (flutter build linux --release --no-tree-shake-icons)
 #   tool/install.sh --remove   take it out again (the emulator launcher is put back)
 # What it does (no root needed; safe to run again after every build):
 #   ~/.local/share/blockbuster/                     the app (a copy of build/linux/x64/release/bundle)
@@ -35,9 +36,15 @@ if [ "${1:-}" = "--remove" ]; then
 fi
 
 if [ "${1:-}" = "--build" ]; then
-  flutter build linux --release
+  # the full icon font: the trimmed one drew wrong and missing icons in the real window
+  flutter build linux --release --no-tree-shake-icons
 fi
 [ -x "$BUNDLE/blockbuster" ] || { echo "No release build at $BUNDLE. Run: tool/install.sh --build" >&2; exit 1; }
+FONT=$BUNDLE/data/flutter_assets/fonts/MaterialIcons-Regular.otf
+if [ ! -f "$FONT" ] || [ "$(stat -c %s "$FONT")" -lt 500000 ]; then
+  echo "This build has the trimmed icon font, which shows wrong icons. Rebuild with: tool/install.sh --build" >&2
+  exit 1
+fi
 if pgrep -f "^$APP/blockbuster" >/dev/null; then
   echo "Blockbuster is running from $APP. Close it, then run this again." >&2
   exit 1
