@@ -13,7 +13,7 @@ magick "$T/alpha.png" "$T/alpha0.png" -compose darken -composite "$T/alpha.png"
 # where the ink is (everything opaque that is not the orange stock)
 magick "$T/src.png" -alpha off -fuzz 22% -fill white -opaque '#F56E0F' -fill black +opaque white -negate "$T/ink0.png"
 magick "$T/ink0.png" "$T/alpha0.png" -compose multiply -composite "$T/ink.png"
-# paper stock: faded orange card with fibres, blotches and darker, dirtier edges (every layer only darkens)
+# paper stock: the app's orange (it comes out within a few shades of #F56E0F), as card with fibres, blotches and darker, dirtier edges (every layer only darkens)
 g() { local o="${@: -1}"; magick "${@:1:$#-1}" -colorspace Gray -alpha off "$o"; }
 g -size ${W}x${H} xc: -seed 3 +noise Gaussian -motion-blur 0x14+8 -auto-level "$T/fib1.png"
 g -size ${W}x${H} xc: -seed 4 +noise Gaussian -motion-blur 0x9+97 -auto-level "$T/fib2.png"
@@ -23,8 +23,8 @@ magick "$T/alpha0.png" -blur 0x30 -level 50%,100% "$T/inner.png"                
 lvl() { magick "$1" -colorspace Gray -evaluate multiply "$2" -evaluate add "$3" "$4"; }   # squeeze a texture into a narrow range near white
 lvl "$T/fib1.png" 0.14 90% "$T/m1.png"; lvl "$T/fib2.png" 0.10 93% "$T/m2.png"
 lvl "$T/blotch.png" 0.30 74% "$T/m3.png"; lvl "$T/grain.png" 0.12 92% "$T/m4.png"; lvl "$T/inner.png" 0.30 70% "$T/m5.png"
-magick -size ${W}x${H} xc:'#FF9236' "$T/m1.png" -compose multiply -composite "$T/m2.png" -composite "$T/m3.png" -composite "$T/m4.png" -composite "$T/m5.png" -composite \
-  -modulate 100,86,100 "$T/paper.png"
+magick -size ${W}x${H} xc:'#FF7E18' "$T/m1.png" -compose multiply -composite "$T/m2.png" -composite "$T/m3.png" -composite "$T/m4.png" -composite "$T/m5.png" -composite \
+  -modulate 100,112,100 "$T/paper.png"
 # the ink: near-black letterpress, thin in places, with flecks of paper showing through
 g -size ${W}x${H} xc: -seed 31 +noise Random -blur 0x0.9 -auto-level -threshold 70% -blur 0x0.5 "$T/fleck.png"
 g -size ${W}x${H} -seed 33 plasma:fractal -blur 0x12 -auto-level "$T/thin.png"
@@ -67,4 +67,4 @@ magick "$T/worn.png" \
   \( -size ${W}x${H} xc:'#f6ead6' \) \( "$T/tearrim.png" -evaluate multiply 0.95 \) -compose over -composite \
   "$T/worn.png"
 magick "$T/alpha.png" \( "$T/tear.png" -negate \) -compose multiply -composite "$T/alpha.png"
-magick "$T/worn.png" "$T/alpha.png" -alpha off -compose copyopacity -composite -filter Lanczos -resize 50% -unsharp 0x0.6+0.5+0 "$OUT"
+magick "$T/worn.png" "$T/alpha.png" -alpha off -compose copyopacity -composite -channel RGB -sigmoidal-contrast 3x55% +channel -filter Lanczos -resize 50% -unsharp 0x0.6+0.5+0 "$OUT"
