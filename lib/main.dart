@@ -71,7 +71,7 @@ Future<void> main() async {
       for (final t in timings) {
         final ms = t.totalSpan.inMicroseconds / 1000;
         // ignore: avoid_print
-        if (ms > 16.7) print('FRAME +${(t.timestampInMicroseconds(FramePhase.vsyncStart) / 1000).round()} ms: total ${ms.toStringAsFixed(1)} build ${(t.buildDuration.inMicroseconds / 1000).toStringAsFixed(1)} raster ${(t.rasterDuration.inMicroseconds / 1000).toStringAsFixed(1)}');
+        if (ms > _slowFrameMs) print('FRAME +${(t.timestampInMicroseconds(FramePhase.vsyncStart) / 1000).round()} ms: total ${ms.toStringAsFixed(1)} build ${(t.buildDuration.inMicroseconds / 1000).toStringAsFixed(1)} raster ${(t.rasterDuration.inMicroseconds / 1000).toStringAsFixed(1)}');
       }
     });
   }
@@ -105,6 +105,10 @@ class AdmitOneApp extends StatelessWidget {
     );
   }
 }
+
+/// Development aid: ADMITONE_FRAMES_MS=<n> changes which frames ADMITONE_FRAMES=1 prints (default:
+/// over 16.7 ms; 0 prints every frame, to see how many fit a 120 Hz screen's 8.3 ms).
+final double _slowFrameMs = double.tryParse(Platform.environment['ADMITONE_FRAMES_MS'] ?? '') ?? 16.7;
 
 /// The signed-in app: the top bar's destinations, the title page, and the fullscreen key (F11 or F).
 class _Shell extends StatefulWidget {
