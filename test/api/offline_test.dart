@@ -214,6 +214,9 @@ void main() {
 
     test('stop encoding, and the play method on reports', () async {
       final c = client((_) => null);
+      await c.stopEncoding('');
+      await c.stopEncoding(null);
+      expect(seen, isEmpty, reason: 'no play session: nothing to stop, nothing sent');
       await c.stopEncoding('ps2');
       expect(seen.single.method, 'DELETE');
       expect(seen.single.url.path, '/Videos/ActiveEncodings');
