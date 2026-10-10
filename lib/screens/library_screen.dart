@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/genres.dart';
+import '../app/transitions.dart';
 import '../theme/ember.dart';
 import '../widgets/poster_card.dart';
 import '../widgets/top_bar.dart';
@@ -47,6 +48,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (_loading || (_total != null && _items.length >= _total!)) return;
     _loading = true;
     final api = AppScope.of(context).api;
+    final settled = afterPageTransition(context); // the grid's posters wait for the slide to finish
     if (widget.allGenres || widget.parent!.type == 'Genre') {
       final ItemsResult result;
       if (widget.allGenres) {
@@ -55,6 +57,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       } else {
         result = await genreTitles(api, widget.parent!, startIndex: _items.length, limit: _page);
       }
+      await settled;
       if (!mounted) return;
       setState(() {
         _items.addAll(result.items);
@@ -78,6 +81,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       startIndex: _items.length,
       limit: _page,
     );
+    await settled;
     if (!mounted) return;
     setState(() {
       _items.addAll(result.items);

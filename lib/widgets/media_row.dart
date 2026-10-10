@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/transitions.dart';
 import '../theme/ember.dart';
 import 'poster_card.dart';
 
@@ -40,7 +41,13 @@ class MediaRow extends StatefulWidget {
 }
 
 class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin {
-  late final Future<List<BaseItem>> _items = widget.load();
+  late final Future<List<BaseItem>> _items = _load();
+
+  Future<List<BaseItem>> _load() async {
+    final items = await widget.load();
+    if (mounted) await afterPageTransition(context); // don't add artwork while the page is sliding in
+    return items;
+  }
 
   /// Keep a row's items and sideways position when it scrolls off the page, so coming back to it
   /// (or returning from a title) finds it as it was, and shuffled rows don't reshuffle.

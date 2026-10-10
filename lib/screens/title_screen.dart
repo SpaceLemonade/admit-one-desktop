@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/transitions.dart';
 import '../app/playback.dart';
 import '../app/trailers.dart';
 import '../theme/ember.dart';
@@ -70,6 +71,8 @@ class _TitleScreenState extends State<TitleScreen> {
     final id = widget.item.id;
     try {
       final item = await api.item(id);
+      if (!mounted) return;
+      await afterPageTransition(context); // details land after the slide, not in the middle of it
       if (!mounted) return;
       setState(() {
         _item = item;

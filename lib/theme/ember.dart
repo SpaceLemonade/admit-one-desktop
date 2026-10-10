@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 /// The Ember look, shared with the TV app: olive ground, orange accent, white selection,
@@ -49,17 +51,33 @@ class _SlidePages extends PageTransitionsBuilder {
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     if (route.settings.name == 'player') return FadeTransition(opacity: animation, child: child);
     final from = route.settings.arguments == -1 ? -1.0 : 1.0;
-    return FadeTransition(
-      opacity: Tween<double>(begin: 1, end: 0.55).animate(secondaryAnimation),
-      child: AnimatedBuilder(
-        animation: animation,
-        child: child,
-        builder: (context, child) {
-          final leaving = animation.status == AnimationStatus.reverse;
-          final t = (leaving ? Curves.easeInCubic.flipped : Curves.easeOutCubic).transform(animation.value);
-          return FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child);
-        },
-      ),
+    // Each page is its own layer, so sliding it only moves a finished picture: nothing on the page
+    // is redrawn per frame. (Dimming the page underneath was dropped: fading a whole page costs a
+    // full-screen blend every frame, which showed as stutter when opening a title.)
+    final page = RepaintBoundary(child: child);
+    if (Platform.environment['ADMITONE_OLD_TRANSITION'] == '1') {
+      // Development aid: the earlier transition, for comparing frame times.
+      return FadeTransition(
+        opacity: Tween<double>(begin: 1, end: 0.55).animate(secondaryAnimation),
+        child: AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) {
+            final leaving = animation.status == AnimationStatus.reverse;
+            final t = (leaving ? Curves.easeInCubic.flipped : Curves.easeOutCubic).transform(animation.value);
+            return FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child);
+          },
+        ),
+      );
+    }
+    return AnimatedBuilder(
+      animation: animation,
+      child: page,
+      builder: (context, child) {
+        final leaving = animation.status == AnimationStatus.reverse;
+        final t = (leaving ? Curves.easeInCubic.flipped : Curves.easeOutCubic).transform(animation.value);
+        return FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child);
+      },
     );
   }
 }

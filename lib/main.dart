@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer';
+import 'dart:ui' show FramePhase;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
@@ -48,6 +51,16 @@ Future<void> main() async {
     signal.watch().listen((_) async {
       await stopPlaybackForExit();
       exit(0);
+    });
+  }
+  // Development aid: ADMITONE_FRAMES=1 prints every frame that took longer than one refresh at 60 Hz.
+  if (Platform.environment['ADMITONE_FRAMES'] == '1') {
+    SchedulerBinding.instance.addTimingsCallback((timings) {
+      for (final t in timings) {
+        final ms = t.totalSpan.inMicroseconds / 1000;
+        // ignore: avoid_print
+        if (ms > 16.7) print('FRAME +${(t.timestampInMicroseconds(FramePhase.vsyncStart) / 1000).round()} ms: total ${ms.toStringAsFixed(1)} build ${(t.buildDuration.inMicroseconds / 1000).toStringAsFixed(1)} raster ${(t.rasterDuration.inMicroseconds / 1000).toStringAsFixed(1)}');
+      }
     });
   }
   runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: settings, child: const AdmitOneApp()));
@@ -116,7 +129,23 @@ class _ShellState extends State<_Shell> {
     if (open != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final item = await AppScope.of(context).api.item(open);
+        // Development aid: ADMITONE_OPEN_DELAY=<seconds> waits for the home screen to settle first.
+        await Future<void>.delayed(Duration(seconds: int.tryParse(Platform.environment['ADMITONE_OPEN_DELAY'] ?? '') ?? 0));
+        // ignore: avoid_print
+        if (Platform.environment['ADMITONE_FRAMES'] == '1') print('FRAME --- opening title now @${(Timeline.now / 1000).round()}');
         _openItem(item);
+        // Development aid: ADMITONE_REOPEN=1 goes back and opens the same title again, to compare a
+        // first visit with a repeat one.
+        if (Platform.environment['ADMITONE_REOPEN'] == '1') {
+          await Future<void>.delayed(const Duration(seconds: 4));
+          // ignore: avoid_print
+          print('FRAME --- going back @${(Timeline.now / 1000).round()}');
+          _back();
+          await Future<void>.delayed(const Duration(seconds: 3));
+          // ignore: avoid_print
+          print('FRAME --- opening title again @${(Timeline.now / 1000).round()}');
+          _openItem(item);
+        }
         // Development aids: ADMITONE_PLAY=1 starts playing it; ADMITONE_TRAILER=1 its trailer.
         if (Platform.environment['ADMITONE_PLAY'] == '1') {
           await Future<void>.delayed(const Duration(seconds: 2));
@@ -159,7 +188,7 @@ class _ShellState extends State<_Shell> {
       );
       return;
     }
-    _nav.currentState!.push(MaterialPageRoute(builder: (_) => TitleScreen(item)));
+    _openTitle(item);
   }
 
   /// A page for a top-bar item: it slides in from the side that item lies on, relative to where we are.
@@ -167,6 +196,23 @@ class _ShellState extends State<_Shell> {
     settings: RouteSettings(name: 'tab:${where.name}', arguments: where.index < _routes.activeTab.index ? -1 : 1),
     builder: builder,
   );
+
+  /// Open a title page. Its large backdrop is fetched and decoded first (briefly), so that work
+  /// doesn't land in the middle of the slide and make it stutter.
+  Future<void> _openTitle(BaseItem item) async {
+    final ctx = _nav.currentContext;
+    if (ctx != null && Platform.environment['ADMITONE_NO_PRECACHE'] != '1') {
+      final width = (MediaQuery.sizeOf(ctx).width * MediaQuery.devicePixelRatioOf(ctx)).clamp(1280, 3840).round();
+      final backdrop = AppScope.of(ctx).api.backdropUrl(item, maxWidth: width); // the same address the title page asks for
+      if (backdrop != null) {
+        try {
+          await precacheImage(NetworkImage(backdrop.toString()), ctx).timeout(const Duration(milliseconds: 600));
+        } catch (_) {}
+      }
+    }
+    if (!mounted) return;
+    _nav.currentState!.push(MaterialPageRoute(builder: (_) => TitleScreen(item)));
+  }
 
   Future<void> _goTo(TopBarItem where) async {
     final nav = _nav.currentState!;

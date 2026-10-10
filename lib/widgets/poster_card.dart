@@ -116,13 +116,6 @@ class _PosterCardState extends State<PosterCard> {
                                   widget.imageUrl.toString(),
                                   fit: BoxFit.cover,
                                   gaplessPlayback: true,
-                                  frameBuilder: (_, child, frame, sync) => sync
-                                      ? child
-                                      : AnimatedOpacity(
-                                          opacity: frame == null ? 0 : 1,
-                                          duration: const Duration(milliseconds: 200),
-                                          child: child,
-                                        ),
                                   errorBuilder: (_, _, _) =>
                                       const Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
                                 )
