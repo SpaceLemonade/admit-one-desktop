@@ -93,6 +93,8 @@ void main() {
     expect((cast.position - paused).inMilliseconds.abs(), lessThan(600), reason: 'the clock stands still while paused');
 
     await cast.seekTo(const Duration(seconds: 60));
+    await Future<void>.delayed(const Duration(seconds: 3));
+    expect(cast.playing, isFalse, reason: 'a paused film stays paused after a seek');
     await cast.togglePlay();
     await until(() => cast.playing && cast.position >= const Duration(seconds: 60) && cast.position < const Duration(seconds: 90), 'it is playing from the new place');
 

@@ -68,6 +68,14 @@ Map<String, dynamic> castProfile({required bool hevc, int? maxStreamingBitrate, 
       {'Type': 'Audio', 'Container': 'mp3', 'Protocol': 'http', 'Context': 'Streaming', 'AudioCodec': 'mp3', 'MaxAudioChannels': '2'},
     ],
     'CodecProfiles': [
+      // Stereo only: many TVs' Cast players refuse a stream whose sound is 5.1 AAC (found on a real
+      // TV; the emulator plays it). The server then converts just the sound, which is light work.
+      {
+        'Type': 'VideoAudio',
+        'Conditions': [
+          {'Condition': 'LessThanEqual', 'Property': 'AudioChannels', 'Value': '2', 'IsRequired': false},
+        ],
+      },
       {
         'Type': 'Video',
         'Codec': 'h264',

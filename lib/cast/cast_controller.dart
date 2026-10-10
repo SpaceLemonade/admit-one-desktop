@@ -145,8 +145,14 @@ class CastController extends ChangeNotifier {
       // First the way that keeps the file as it is where the device can take it; if the device
       // turns that down (an older Chromecast and an HEVC film, say), the plain way: H.264.
       for (final hevc in [if (tryHevc) true, false]) {
-        final plan = await _plan(api, what, hevc: hevc, maxBitrate: maxBitrate, maxHeight: maxHeight);
+        var plan = await _plan(api, what, hevc: hevc, maxBitrate: maxBitrate, maxHeight: maxHeight);
         if (plan == null) throw const CastException("The server has nothing to play for that.");
+        // The HEVC-capable answer packs converted streams as fMP4, which fewer devices take; when
+        // the film is not HEVC after all, ask the plain way straight off.
+        if (hevc && !plan.usesHevc && plan.transcoding) {
+          unawaited(api.stopEncoding(plan.playSessionId).catchError((_) {}));
+          continue;
+        }
         try {
           await session.load(CastMedia(url: plan.url, contentType: plan.contentType, title: title!, imageUrl: imageUrl, hlsSegments: plan.hlsSegments), start: start);
           _played = _Played(what.id, plan);
@@ -186,10 +192,11 @@ class CastController extends ChangeNotifier {
     if (s == null || !active) return;
     final d = _duration;
     final target = to < Duration.zero ? Duration.zero : (d != null && to > d ? d : to);
-    _status = CastMediaStatus(state: CastPlayerState.buffering, position: target, duration: d);
+    final wasPaused = _status?.state == CastPlayerState.paused; // a paused film stays paused at the new place
+    _status = CastMediaStatus(state: wasPaused ? CastPlayerState.paused : CastPlayerState.buffering, position: target, duration: d);
     _statusAt = DateTime.now();
     notifyListeners();
-    await _quietly(s.seek(target));
+    await _quietly(s.seek(target, play: !wasPaused));
   }
 
   Future<void> seekBy(Duration by) => seekTo(position + by);

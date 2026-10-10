@@ -180,7 +180,9 @@ class CastSession {
 
   Future<void> play() => _mediaCommand('PLAY');
   Future<void> pause() => _mediaCommand('PAUSE');
-  Future<void> seek(Duration to) => _mediaCommand('SEEK', {'currentTime': to.inMilliseconds / 1000, 'resumeState': 'PLAYBACK_START'});
+  /// Jump to [to]; afterwards it plays, or stays paused when [play] is false.
+  Future<void> seek(Duration to, {bool play = true}) =>
+      _mediaCommand('SEEK', {'currentTime': to.inMilliseconds / 1000, 'resumeState': play ? 'PLAYBACK_START' : 'PLAYBACK_PAUSE'});
 
   /// Stop the video (the device goes back to the player's idle screen).
   Future<void> stopMedia() => _mediaCommand('STOP');
