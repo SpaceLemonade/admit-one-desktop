@@ -1,0 +1,206 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app/app_scope.dart';
+import '../app/disk_cache.dart';
+import '../theme/ember.dart';
+import '../widgets/ember_button.dart';
+import 'cast_controller.dart';
+
+/// The remote control for what is playing on the cast device: where it is, play and pause, skip
+/// back and forward, stop, and the device's volume. Leaving this screen leaves the video playing.
+class CastScreen extends StatefulWidget {
+  const CastScreen({super.key});
+
+  @override
+  State<CastScreen> createState() => _CastScreenState();
+}
+
+class _CastScreenState extends State<CastScreen> {
+  CastController? _cast;
+  double? _dragging; // seconds, while the position slider is held
+  bool _sawActive = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final cast = AppScope.of(context).cast;
+    if (cast != _cast) {
+      _cast?.removeListener(_changed);
+      _cast = cast..addListener(_changed);
+      _sawActive = cast.active;
+    }
+  }
+
+  @override
+  void dispose() {
+    _cast?.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final cast = _cast!;
+    if (cast.active) _sawActive = true;
+    // the video ended (or was stopped) without an error to show: nothing left to control
+    if (_sawActive && !cast.active && cast.error == null && mounted) {
+      _sawActive = false;
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  static String _clock(Duration d) {
+    final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}' : '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppScope.of(context);
+    final cast = scope.cast;
+    final t = Theme.of(context).textTheme;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.backspace): () => Navigator.of(context).maybePop(),
+        const SingleActivator(LogicalKeyboardKey.keyK): cast.togglePlay,
+      },
+      child: Scaffold(
+        body: ListenableBuilder(
+          listenable: cast,
+          builder: (context, _) {
+            final item = cast.item;
+            final backdrop = item == null ? null : scope.client.value?.backdropUrl(item, maxWidth: 1920);
+            final total = cast.duration;
+            final position = cast.position;
+            final seconds = _dragging ?? position.inMilliseconds / 1000;
+            final max = total == null ? 0.0 : total.inMilliseconds / 1000;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                if (backdrop != null)
+                  Opacity(opacity: 0.28, child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+                const DecoratedBox(
+                  decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x662F3128), Ember.ground], stops: [0, 0.92])),
+                ),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 860),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.cast_connected_rounded, size: 18, color: Ember.accent),
+                              const SizedBox(width: 8),
+                              Text(
+                                (cast.connected ? 'Casting to ${cast.device?.name ?? 'your TV'}' : 'Not connected').toUpperCase(),
+                                style: t.labelLarge?.copyWith(color: Ember.accent, letterSpacing: 2.2, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            cast.title ?? (cast.error != null ? "That didn't play" : 'Nothing is playing'),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 56, height: 1.0, color: Ember.white),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            height: 24,
+                            child: Text(
+                              cast.error ?? (cast.buffering ? 'Getting it ready on the TV…' : (cast.active && !cast.playing ? 'Paused' : '')),
+                              style: t.bodyLarge?.copyWith(color: cast.error != null ? Ember.accent : Ember.textMuted),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              activeTrackColor: Ember.accent,
+                              inactiveTrackColor: Ember.line,
+                              thumbColor: Ember.white,
+                              overlayColor: const Color(0x33F56E0F),
+                              trackHeight: 5,
+                            ),
+                            child: Slider(
+                              value: max <= 0 ? 0 : seconds.clamp(0, max).toDouble(),
+                              max: max <= 0 ? 1 : max,
+                              onChanged: !cast.active || max <= 0 ? null : (v) => setState(() => _dragging = v),
+                              onChangeEnd: (v) {
+                                setState(() => _dragging = null);
+                                unawaited(cast.seekTo(Duration(milliseconds: (v * 1000).round())));
+                              },
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(_clock(Duration(milliseconds: (seconds * 1000).round())), style: t.bodyLarge?.copyWith(color: Ember.textMuted)),
+                                Text(total == null ? '' : _clock(total), style: t.bodyLarge?.copyWith(color: Ember.textMuted)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              EmberButton(icon: Icons.replay_10_rounded, tooltip: 'Back 10 seconds', onPressed: cast.active ? () => cast.seekBy(const Duration(seconds: -10)) : null),
+                              EmberButton(
+                                autofocus: true,
+                                primary: true,
+                                icon: cast.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                label: cast.playing ? 'Pause' : 'Play',
+                                busy: cast.buffering,
+                                onPressed: cast.active ? cast.togglePlay : null,
+                              ),
+                              EmberButton(icon: Icons.forward_30_rounded, tooltip: 'Forward 30 seconds', onPressed: cast.active ? () => cast.seekBy(const Duration(seconds: 30)) : null),
+                              EmberButton(icon: Icons.stop_rounded, label: 'Stop', onPressed: cast.active ? cast.stop : null),
+                              EmberButton(
+                                icon: Icons.cast_rounded,
+                                label: 'Disconnect',
+                                onPressed: () async {
+                                  await cast.disconnect();
+                                  if (context.mounted) await Navigator.of(context).maybePop();
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 26),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 380),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.volume_down_rounded, color: Ember.textMuted),
+                                Expanded(
+                                  child: SliderTheme(
+                                    data: SliderTheme.of(context).copyWith(activeTrackColor: Ember.text, inactiveTrackColor: Ember.line, thumbColor: Ember.white, trackHeight: 3),
+                                    child: Slider(value: cast.volume.clamp(0, 1), onChanged: cast.connected ? cast.setVolume : null),
+                                  ),
+                                ),
+                                const Icon(Icons.volume_up_rounded, color: Ember.textMuted),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

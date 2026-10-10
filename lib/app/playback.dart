@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/api.dart';
+import '../cast/cast_screen.dart';
 import '../player/player_screen.dart';
 import 'app_scope.dart';
 import 'settings.dart';
@@ -11,9 +14,38 @@ Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = fal
   final api = AppScope.of(context).api;
   final navigator = Navigator.of(context);
   final settings = AppScope.of(context).settings;
+  final cast = AppScope.of(context).cast;
+  if (cast.connected) {
+    // A TV is connected: play it there, and show the remote here.
+    final choice = Settings.qualityChoices.indexWhere((c) => c.$2 == settings.maxStreamingBitrate);
+    unawaited(cast.cast(
+      api,
+      item,
+      start: fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero),
+      maxBitrate: settings.maxStreamingBitrate,
+      maxHeight: choice < 0 ? null : Settings.qualityHeights[choice],
+      imageUrl: api.posterUrl(item, maxHeight: 720)?.toString(),
+    ));
+    await openCastRemote(navigator);
+    return;
+  }
   final route = await _playerRoute(api, navigator, settings, item, fromStart: fromStart);
   if (route == null || !navigator.mounted) return;
   await navigator.push(route);
+}
+
+bool _remoteOpen = false;
+
+/// Show the remote-control screen for what is playing on the cast device (once: asking again while
+/// it is up does nothing). Completes when it is closed.
+Future<void> openCastRemote(NavigatorState navigator) async {
+  if (_remoteOpen) return;
+  _remoteOpen = true;
+  try {
+    await navigator.push(MaterialPageRoute<void>(settings: const RouteSettings(name: 'cast'), builder: (_) => const CastScreen()));
+  } finally {
+    _remoteOpen = false;
+  }
 }
 
 String _trackLabel(MediaStream s) => s.displayTitle ?? [if (s.title != null) s.title!, if (s.language != null) s.language!.toUpperCase()].join('  ·  ');

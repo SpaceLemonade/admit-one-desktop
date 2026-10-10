@@ -12,6 +12,9 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
+import 'cast/cast_button.dart';
+import 'cast/cast_controller.dart';
+import 'cast/cast_discovery.dart';
 import 'app/disk_cache.dart';
 import 'app/genres.dart';
 import 'app/playback.dart';
@@ -55,6 +58,7 @@ Future<void> main() async {
   for (final signal in [ProcessSignal.sigterm, ProcessSignal.sigint]) {
     signal.watch().listen((_) async {
       await stopPlaybackForExit();
+      await stopCastForExit();
       exit(0);
     });
   }
@@ -75,6 +79,7 @@ class _CloseHandler with WindowListener {
   @override
   void onWindowClose() async {
     await stopPlaybackForExit();
+    await stopCastForExit();
     await windowManager.destroy();
   }
 }
@@ -135,6 +140,13 @@ class _ShellState extends State<_Shell> {
     });
     // Development aid: ADMITONE_START=movies|shows|genres opens that screen at launch.
     final start = Platform.environment['ADMITONE_START'];
+    // Development aid: ADMITONE_CAST_DIALOG=1 opens the list of cast devices at start.
+    if (Platform.environment['ADMITONE_CAST_DIALOG'] == '1') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _nav.currentContext;
+        if (ctx != null) showCastDevices(ctx);
+      });
+    }
     final open = Platform.environment['ADMITONE_OPEN']; // an item id to open on the title page
     if (open != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -157,6 +169,10 @@ class _ShellState extends State<_Shell> {
           _openItem(item);
         }
         // Development aids: ADMITONE_PLAY=1 starts playing it; ADMITONE_TRAILER=1 its trailer.
+        // Development aid: ADMITONE_CAST_CONNECT=1 first connects to the device named by ADMITONE_CAST_HOST.
+        if (Platform.environment['ADMITONE_CAST_CONNECT'] == '1' && CastDiscovery.manualDevices.isNotEmpty && mounted) {
+          await AppScope.of(context).cast.connect(CastDiscovery.manualDevices.first);
+        }
         if (Platform.environment['ADMITONE_PLAY'] == '1') {
           await Future<void>.delayed(const Duration(seconds: 2));
           final ctx = _nav.currentContext;
@@ -224,6 +240,8 @@ class _ShellState extends State<_Shell> {
     _nav.currentState!.push(MaterialPageRoute(builder: (_) => TitleScreen(item)));
   }
 
+  void _openCastRemote() => openCastRemote(_nav.currentState!);
+
   Future<void> _goTo(TopBarItem where) async {
     final nav = _nav.currentState!;
     if (where == _routes.activeTab && _routes.onTabRoot) return;
@@ -287,8 +305,15 @@ class _ShellState extends State<_Shell> {
                           onSelect: _goTo,
                           onBack: _routes.depth > 1 ? _back : null,
                           activeFocusNode: _barFocus,
-                          trailing: UserMenu(
-                            onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CastButton(onOpenRemote: _openCastRemote),
+                              const SizedBox(width: 6),
+                              UserMenu(
+                                onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+                              ),
+                            ],
                           ),
                         ),
                 ),

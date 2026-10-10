@@ -337,6 +337,7 @@ class JellyfinClient {
     int? maxHeight,
     bool enableDirectPlay = true,
     bool enableDirectStream = true,
+    Map<String, dynamic>? profile,
   }) async {
     final r = await _send('POST', '/Items/$itemId/PlaybackInfo', body: {
       'UserId': _user,
@@ -349,7 +350,8 @@ class JellyfinClient {
       'EnableDirectStream': enableDirectStream,
       'EnableTranscoding': true,
       'AutoOpenLiveStream': false,
-      'DeviceProfile': deviceProfile(maxStreamingBitrate: maxStreamingBitrate, maxHeight: maxHeight),
+      // [profile] describes another device this app is sending the stream to (a Chromecast)
+      'DeviceProfile': profile ?? deviceProfile(maxStreamingBitrate: maxStreamingBitrate, maxHeight: maxHeight),
     });
     return PlaybackInfo.fromJson(r is Map<String, dynamic> ? r : const {});
   }
