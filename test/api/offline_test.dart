@@ -147,6 +147,77 @@ void main() {
       expect(named.deviceName, isNot(contains('"')));
     });
 
+    test('playback info: the original file when nothing limits it', () async {
+      final c = client((_) => {
+            'PlaySessionId': 'ps1',
+            'MediaSources': [
+              {'Id': 'src1', 'Container': 'mkv', 'Bitrate': 24000000, 'SupportsDirectPlay': true, 'SupportsDirectStream': true, 'SupportsTranscoding': true, 'MediaStreams': [{'Index': 0, 'Type': 'Video', 'Codec': 'hevc'}]}
+            ]
+          });
+      final info = await c.playbackInfo('i1');
+      final body = jsonDecode(seen.single.body) as Map<String, dynamic>;
+      expect(seen.single.method, 'POST');
+      expect(seen.single.url.toString(), 'http://pi:8096/Items/i1/PlaybackInfo');
+      expect(body['UserId'], 'u1');
+      expect(body.containsKey('MaxStreamingBitrate'), isFalse, reason: 'no limit is sent as no field at all');
+      expect([body['EnableDirectPlay'], body['EnableDirectStream'], body['EnableTranscoding'], body['AutoOpenLiveStream']], [true, true, true, false]);
+      final profile = body['DeviceProfile'] as Map<String, dynamic>;
+      expect(profile['DirectPlayProfiles'], [{'Type': 'Video'}, {'Type': 'Audio'}]);
+      expect(profile.containsKey('MaxStreamingBitrate'), isFalse);
+      final video = (profile['TranscodingProfiles'] as List).first as Map<String, dynamic>;
+      expect([video['Type'], video['Container'], video['Protocol'], video['Context'], video['VideoCodec'], video['AudioCodec'], video['MaxAudioChannels'], video['BreakOnNonKeyFrames']], ['Video', 'ts', 'hls', 'Streaming', 'h264', 'aac', '2', true]);
+      final subs = (profile['SubtitleProfiles'] as List).cast<Map<String, dynamic>>();
+      expect(subs, containsAll([{'Format': 'srt', 'Method': 'External'}, {'Format': 'ass', 'Method': 'External'}, {'Format': 'pgs', 'Method': 'Embed'}, {'Format': 'srt', 'Method': 'Embed'}]));
+      final source = info.mediaSources.single;
+      expect(info.playSessionId, 'ps1');
+      expect([source.supportsDirectPlay, source.supportsDirectStream, source.supportsTranscoding, source.needsTranscoding], [true, true, true, false]);
+      expect(source.bitrate, 24000000);
+      expect(source.transcodingUrl, isNull);
+      expect(c.transcodeUrl(source), isNull);
+    });
+
+    test('playback info: a bitrate limit is sent, and a converted stream comes back', () async {
+      const path = '/videos/i1/master.m3u8?DeviceId=dev1&MediaSourceId=src1&VideoCodec=h264&AudioCodec=aac&VideoBitrate=5616000&AudioBitrate=384000&PlaySessionId=ps2&api_key=tok&TranscodeReasons=ContainerBitrateExceedsLimit';
+      final c = client((_) => {
+            'PlaySessionId': 'ps2',
+            'MediaSources': [
+              {'Id': 'src1', 'Container': 'mkv', 'Bitrate': 24000000, 'SupportsDirectPlay': false, 'SupportsDirectStream': false, 'SupportsTranscoding': true, 'TranscodingUrl': path, 'TranscodingSubProtocol': 'hls', 'TranscodingContainer': 'ts'}
+            ]
+          });
+      final info = await c.playbackInfo('i1', mediaSourceId: 'src1', audioStreamIndex: 1, subtitleStreamIndex: 3, startTimeTicks: 600000000, maxStreamingBitrate: 6000000);
+      final body = jsonDecode(seen.single.body) as Map<String, dynamic>;
+      expect([body['MaxStreamingBitrate'], body['MediaSourceId'], body['AudioStreamIndex'], body['SubtitleStreamIndex'], body['StartTimeTicks']], [6000000, 'src1', 1, 3, 600000000]);
+      expect((body['DeviceProfile'] as Map)['MaxStreamingBitrate'], 6000000);
+      final source = info.mediaSources.single;
+      expect(source.needsTranscoding, isTrue);
+      expect(source.supportsDirectPlay, isFalse);
+      expect(c.transcodeUrl(source).toString(), 'http://pi:8096$path', reason: 'the server\'s path and query are kept exactly');
+    });
+
+    test('playback info: conversion can be forced; an absolute transcoding address is used as it is', () async {
+      final c = client((_) => {'MediaSources': [{'Id': 's', 'SupportsDirectPlay': false, 'TranscodingUrl': 'https://cdn.example/v/master.m3u8?x=1'}]});
+      final info = await c.playbackInfo('i1', enableDirectPlay: false, enableDirectStream: false, maxStreamingBitrate: 1000000);
+      final body = jsonDecode(seen.single.body) as Map<String, dynamic>;
+      expect([body['EnableDirectPlay'], body['EnableDirectStream'], body['EnableTranscoding']], [false, false, true]);
+      expect(c.transcodeUrl(info.mediaSources.single).toString(), 'https://cdn.example/v/master.m3u8?x=1');
+    });
+
+    test('stop encoding, and the play method on reports', () async {
+      final c = client((_) => null);
+      await c.stopEncoding('ps2');
+      expect(seen.single.method, 'DELETE');
+      expect(seen.single.url.path, '/Videos/ActiveEncodings');
+      expect(seen.single.url.queryParameters, {'deviceId': 'dev1', 'playSessionId': 'ps2'});
+      await c.reportPlaybackStart(itemId: 'i1', playSessionId: 'ps2', playMethod: 'Transcode');
+      expect((jsonDecode(seen.last.body) as Map)['PlayMethod'], 'Transcode');
+      await c.reportPlaybackProgress(itemId: 'i1', positionTicks: 5, playMethod: 'DirectStream');
+      expect((jsonDecode(seen.last.body) as Map)['PlayMethod'], 'DirectStream');
+      await c.reportPlaybackProgress(itemId: 'i1', positionTicks: 5);
+      expect((jsonDecode(seen.last.body) as Map)['PlayMethod'], 'DirectPlay');
+      await c.reportPlaybackStopped(itemId: 'i1', positionTicks: 9, playSessionId: 'ps2', playMethod: 'Transcode');
+      expect(jsonDecode(seen.last.body), {'ItemId': 'i1', 'PlaySessionId': 'ps2', 'PositionTicks': 9});
+    });
+
     test('progress report body', () async {
       final c = client((_) => null);
       await c.reportPlaybackProgress(itemId: 'i1', positionTicks: 123, isPaused: true, mediaSourceId: 'm1', playSessionId: 'ps');

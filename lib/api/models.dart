@@ -85,7 +85,7 @@ class MediaStream {
 
 /// One playable version of an item (usually exactly one file).
 class MediaSource {
-  const MediaSource({required this.id, this.name, this.container, this.path, this.size, this.bitrate, this.runTimeTicks, this.supportsDirectPlay = true, this.mediaStreams = const []});
+  const MediaSource({required this.id, this.name, this.container, this.path, this.size, this.bitrate, this.runTimeTicks, this.supportsDirectPlay = true, this.supportsDirectStream = true, this.supportsTranscoding = true, this.transcodingUrl, this.mediaStreams = const []});
 
   final String id;
   final String? name;
@@ -94,8 +94,21 @@ class MediaSource {
   final int? size;
   final int? bitrate;
   final int? runTimeTicks;
+
+  /// Whether the file can be played as it is, under the limits given to `playbackInfo`.
   final bool supportsDirectPlay;
+
+  /// Whether the server can repackage the file without re-encoding it.
+  final bool supportsDirectStream;
+  final bool supportsTranscoding;
+
+  /// Where the converted stream is, when the server decided to convert: a path and query relative
+  /// to the server, already carrying the access key. Null when the file is to be played directly.
+  final String? transcodingUrl;
   final List<MediaStream> mediaStreams;
+
+  /// True when the server's answer is to play a converted stream rather than the file itself.
+  bool get needsTranscoding => (transcodingUrl?.isNotEmpty ?? false) && !supportsDirectPlay;
 
   factory MediaSource.fromJson(Map<String, dynamic> j) => MediaSource(
         id: _as<String>(j['Id']) ?? '',
@@ -106,6 +119,9 @@ class MediaSource {
         bitrate: _int(j['Bitrate']),
         runTimeTicks: _int(j['RunTimeTicks']),
         supportsDirectPlay: j['SupportsDirectPlay'] != false,
+        supportsDirectStream: j['SupportsDirectStream'] != false,
+        supportsTranscoding: j['SupportsTranscoding'] != false,
+        transcodingUrl: _as<String>(j['TranscodingUrl']),
         mediaStreams: _list(j['MediaStreams'], MediaStream.fromJson),
       );
 }
