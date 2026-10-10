@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../screens/settings_screen.dart';
 import '../theme/ember.dart';
+import 'user_menu.dart';
 
 enum TopBarItem { home, genres, movies, shows, search, roulette }
 
@@ -14,7 +16,7 @@ class TopBar extends StatelessWidget {
   final TopBarItem active;
   final void Function(TopBarItem item) onSelect;
 
-  /// Shown at the right, before the clock (the user menu).
+  /// Shown at the right, before the clock. Defaults to the user menu (Settings, Switch user, Sign out).
   final Widget? trailing;
 
   @override
@@ -48,7 +50,8 @@ class TopBar extends StatelessWidget {
                 ),
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            const SizedBox(width: 8),
+            trailing ?? UserMenu(onSettings: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))),
             if (!compact) ...[const SizedBox(width: 16), const _Clock()],
           ],
         ),

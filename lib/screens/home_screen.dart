@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
@@ -29,6 +31,45 @@ class _HomeScreenState extends State<HomeScreen> {
   late final Future<List<BaseItem>> _views = _api.userViews();
   late final Future<List<BaseItem>> _genres = _loadGenres();
   final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.environment['BLOCKBUSTER_BENCH'] == '1') _bench();
+  }
+
+  /// Development aid (BLOCKBUSTER_BENCH=1): scroll the whole home page down and back while recording
+  /// how long each frame took to build and to draw, then print a summary.
+  Future<void> _bench() async {
+    await Future<void>.delayed(const Duration(seconds: 8));
+    final build = <double>[], raster = <double>[], total = <double>[];
+    void record(List<FrameTiming> timings) {
+      for (final t in timings) {
+        build.add(t.buildDuration.inMicroseconds / 1000);
+        raster.add(t.rasterDuration.inMicroseconds / 1000);
+        total.add(t.totalSpan.inMicroseconds / 1000);
+      }
+    }
+
+    SchedulerBinding.instance.addTimingsCallback(record);
+    for (var pass = 0; pass < 2; pass++) {
+      await _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(seconds: 12), curve: Curves.linear);
+      await _scroll.animateTo(0, duration: const Duration(seconds: 6), curve: Curves.linear);
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    SchedulerBinding.instance.removeTimingsCallback(record);
+    String stat(List<double> v) {
+      final s = [...v]..sort();
+      double pct(double p) => s[((s.length - 1) * p).round()];
+      return 'median ${pct(0.5).toStringAsFixed(1)} ms, 90th ${pct(0.9).toStringAsFixed(1)}, 99th ${pct(0.99).toStringAsFixed(1)}, worst ${s.last.toStringAsFixed(1)}';
+    }
+
+    final hz = View.of(context).display.refreshRate;
+    final budget = 1000 / hz;
+    // ignore: avoid_print
+    print('BENCH frames ${total.length} at ${hz.toStringAsFixed(0)} Hz (budget ${budget.toStringAsFixed(1)} ms): over budget ${total.where((t) => t > budget).length}\n'
+        'BENCH build  ${stat(build)}\nBENCH raster ${stat(raster)}\nBENCH total  ${stat(total)}');
+  }
 
   Future<BaseItem?> _loadFeatured() async {
     final latest = await _api.latest(includeItemTypes: const ['Movie'], limit: 24);

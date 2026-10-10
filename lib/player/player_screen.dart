@@ -174,8 +174,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   static bool _sameLanguage(String? a, String b) {
     if (a == null) return false;
+    // Files carry either form of the three-letter code (fre/fra, ger/deu, chi/zho ...) or two letters.
+    const same = {'fra': 'fre', 'fr': 'fre', 'deu': 'ger', 'de': 'ger', 'zho': 'chi', 'zh': 'chi', 'en': 'eng', 'es': 'spa', 'it': 'ita', 'pt': 'por', 'ja': 'jpn', 'ko': 'kor'};
     final x = a.toLowerCase(), y = b.toLowerCase();
-    return x == y || (x.length >= 2 && y.length >= 2 && x.substring(0, 2) == y.substring(0, 2));
+    return (same[x] ?? x) == (same[y] ?? y);
   }
 
   Future<void> _onCompleted() async {
