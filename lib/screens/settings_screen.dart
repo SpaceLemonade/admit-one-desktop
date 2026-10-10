@@ -6,6 +6,7 @@ import '../app/settings.dart';
 import '../app/trailers.dart';
 import '../theme/ember.dart';
 import '../widgets/top_bar.dart';
+import 'approve_code.dart';
 import 'change_password.dart';
 
 /// Settings, one per row. Up and Down move between rows; Left and Right change the value of the
@@ -128,6 +129,7 @@ class SettingsScreen extends StatelessWidget {
                             value: 'Switch user',
                             onActivate: scope.signOut,
                           ),
+                        if (api != null) _Row(title: 'Sign in another device', note: 'Type the Quick Connect code a TV, phone or browser shows on its sign-in screen to sign it in to this account.', value: 'Enter code', onActivate: () => showApproveCode(context, api)),
                         if (api != null) _Row(title: 'Password', note: 'Change the password of this account. You need the current one.', value: 'Change', onActivate: () => showChangePassword(context, api)),
                         _Row(title: 'Reset settings', note: 'Put everything on this page back to how it started.', value: 'Reset', onActivate: s.reset),
                       ],

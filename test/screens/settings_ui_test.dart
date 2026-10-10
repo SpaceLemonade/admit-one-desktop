@@ -23,11 +23,13 @@ void main() {
   late Map<String, dynamic> serverConfig;
   final configSent = <Map<String, dynamic>>[];
   final passwordSent = <Map<String, dynamic>>[];
+  final codesSent = <String>[];
   setUp(() {
     dir = Directory.systemTemp.createTempSync('admit-one-settings-ui-');
     calls.clear();
     configSent.clear();
     passwordSent.clear();
+    codesSent.clear();
     serverConfig = {'AudioLanguagePreference': 'eng', 'SubtitleLanguagePreference': 'eng', 'SubtitleMode': 'Default', 'PlayDefaultAudioTrack': true, 'EnableNextEpisodeAutoPlay': true, 'OrderedViews': ['a', 'b']};
   });
   tearDown(() => dir.deleteSync(recursive: true));
@@ -45,6 +47,10 @@ void main() {
         serverConfig = jsonDecode(r.body) as Map<String, dynamic>;
         configSent.add(serverConfig);
         return http.Response('', 204);
+      }
+      if (r.url.path == '/QuickConnect/Authorize') {
+        codesSent.add(r.url.queryParameters['code']!);
+        return r.url.queryParameters['code'] == '482913' ? http.Response('true', 200, headers: json) : http.Response('', 404);
       }
       if (r.url.path == '/Users/Password') {
         final body = jsonDecode(r.body) as Map<String, dynamic>;
@@ -198,6 +204,18 @@ void main() {
       expect(find.text('SETTINGS'), findsOneWidget);
     });
 
+    testWidgets('the Account section also opens the code panel', (tester) async {
+      await show(tester, const SettingsScreen());
+      await tester.ensureVisible(find.text('Sign in another device'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign in another device'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Code'), findsOneWidget);
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(find.widgetWithText(TextField, 'Code'), findsNothing);
+      expect(codesSent, isEmpty);
+    });
+
     testWidgets('change password by keyboard: Enter moves down the fields, Esc closes without changing', (tester) async {
       await show(tester, const SettingsScreen());
       await tester.ensureVisible(find.text('Password'));
@@ -280,6 +298,34 @@ void main() {
       expect(find.text('Sign out'), findsNothing);
       expect(scope.client.value, isNotNull);
       expect(opened, 0);
+    });
+
+    testWidgets('Sign in another device: a code nobody is showing is refused, the right one approved', (tester) async {
+      final scope = await show(tester, bar());
+      await key(tester, LogicalKeyboardKey.tab);
+      await key(tester, LogicalKeyboardKey.enter);
+      await tester.tap(find.text('Sign in another device'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, 'Code');
+      await tester.enterText(field, '48x29');
+      expect(tester.widget<TextField>(field).controller!.text, '4829', reason: 'digits only');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('The code has six digits.'), findsOneWidget);
+      expect(codesSent, isEmpty);
+      await tester.enterText(field, '111111');
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      expect(find.text('No device is waiting with that code. Check it and try again.'), findsOneWidget);
+      await tester.enterText(field, '482913');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(codesSent, ['111111', '482913']);
+      expect(find.text('APPROVED'), findsOneWidget);
+      expect(find.textContaining('signing in as Sam Carter'), findsOneWidget);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.text('APPROVED'), findsNothing);
+      expect(scope.client.value, isNotNull, reason: 'this computer stays signed in');
     });
 
     testWidgets('Switch user signs out here only', (tester) async {

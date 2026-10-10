@@ -182,4 +182,4 @@ bool isUnprotectedRemote(String address) => address.toLowerCase().startsWith('ht
 /// [text] with access keys blanked, safe to print or log. Stream, subtitle and converted-stream
 /// addresses carry the user's key in their query; never log one without passing it through here.
 String redactSecrets(String text) =>
-    text.replaceAllMapped(RegExp(r'''((?:api_key|apikey|access_token|token)=)[^&\s"']+''', caseSensitive: false), (m) => '${m[1]}[hidden]').replaceAllMapped(RegExp(r'(Token=")[^"]*(")'), (m) => '${m[1]}[hidden]${m[2]}');
+    text.replaceAllMapped(RegExp(r'''((?:api_key|apikey|access_token|token|secret)=)[^&\s"']+''', caseSensitive: false), (m) => '${m[1]}[hidden]').replaceAllMapped(RegExp(r'(Token=")[^"]*(")'), (m) => '${m[1]}[hidden]${m[2]}');

@@ -17,14 +17,20 @@ import '../widgets/ember_button.dart';
 /// is enough). Then the user: pick one (when the server lists them) or type a name, type the
 /// password, Enter. On success the client goes to [AppScope.signedIn] and the app shell swaps to
 /// Home, so this screen does no navigation. Tab and the up/down arrows move between fields.
+///
+/// When the server allows Quick Connect there is a second way in: this screen shows a six-digit
+/// code, a device that is already signed in approves it, and no password is typed here.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, this.httpClientFactory, this.discover = discoverServers});
+  const SignInScreen({super.key, this.httpClientFactory, this.discover = discoverServers, this.quickConnectPoll = const Duration(seconds: 2)});
 
   /// For tests: supplies the HTTP client for each request.
   final http.Client Function()? httpClientFactory;
 
   /// Finds servers on the local network; replaceable in tests.
   final Future<List<ServerInfo>> Function() discover;
+
+  /// How often the server is asked whether the Quick Connect code has been approved.
+  final Duration quickConnectPoll;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -46,6 +52,13 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _started = false;
   int _attempt = 0;
 
+  bool _quickEnabled = false; // the server offers Quick Connect
+  QuickConnect? _quick; // a code is on show, waiting to be approved
+  JellyfinClient? _quickClient;
+  Timer? _quickTimer;
+  int _quickMisses = 0;
+  final _quickFocus = FocusNode(), _cancelFocus = FocusNode();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -63,10 +76,12 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void dispose() {
     _attempt++;
+    _quickTimer?.cancel();
+    _quickClient?.close();
     for (final c in [_address, _name, _password]) {
       c.dispose();
     }
-    for (final f in [_addressFocus, _nameFocus, _passwordFocus]) {
+    for (final f in [_addressFocus, _nameFocus, _passwordFocus, _quickFocus, _cancelFocus]) {
       f.dispose();
     }
     super.dispose();
@@ -106,12 +121,21 @@ class _SignInScreenState extends State<SignInScreen> {
     });
     final server = await findServer(typed, httpClientFactory: widget.httpClientFactory);
     var users = const <PublicUser>[];
+    var quick = false;
     if (server != null) {
       final c = _client(server.address);
       try {
-        users = await c.publicUsers();
-      } on Object {
-        // a server that hides its users: the name is typed instead
+        final asked = (c.publicUsers(), c.quickConnectEnabled());
+        try {
+          users = await asked.$1;
+        } on Object {
+          // a server that hides its users: the name is typed instead
+        }
+        try {
+          quick = await asked.$2;
+        } on Object {
+          // an older server, or one that will not say: no Quick Connect offered
+        }
       } finally {
         c.close();
       }
@@ -121,6 +145,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _busy = false;
       _server = server;
       _users = users;
+      _quickEnabled = quick;
       if (server != null) {
         _address.text = server.address;
       } else if (!quiet) {
@@ -139,9 +164,11 @@ class _SignInScreenState extends State<SignInScreen> {
 
   void _changeServer() {
     _attempt++;
+    _endQuick();
     setState(() {
       _server = null;
       _users = const [];
+      _quickEnabled = false;
       _error = null;
       _busy = false;
       _password.clear();
@@ -204,6 +231,152 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   // -----------------------------------------------------------------------------------------------
+  // the other way in: Quick Connect
+
+  void _endQuick() {
+    _quickTimer?.cancel();
+    _quickTimer = null;
+    _quickClient?.close();
+    _quickClient = null;
+    _quick = null;
+    _quickMisses = 0;
+  }
+
+  /// Asks the server for a code and shows it; then keeps asking whether it has been approved.
+  Future<void> _startQuick() async {
+    final server = _server;
+    if (_busy || server == null || _quick != null) return;
+    final mine = ++_attempt;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final c = _client(server.address);
+    try {
+      final q = await c.quickConnectInitiate();
+      if (!mounted || mine != _attempt) return c.close();
+      setState(() {
+        _busy = false;
+        _quick = q;
+        _quickClient = c;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cancelFocus.requestFocus();
+      });
+      _quickTimer = Timer(widget.quickConnectPoll, () => _pollQuick(mine));
+    } on Object catch (e) {
+      c.close();
+      if (!mounted || mine != _attempt) return;
+      setState(() {
+        _busy = false;
+        _error = switch (e) {
+          JellyfinException(statusCode: 0) || TimeoutException() => "Can't reach the server at ${server.address}.",
+          JellyfinException(isUnauthorized: true) => 'Quick Connect is switched off on this server.',
+          _ => "Quick Connect didn't start. Sign in with your name and password instead.",
+        };
+      });
+    }
+  }
+
+  Future<void> _pollQuick(int mine) async {
+    final q = _quick, c = _quickClient;
+    if (!mounted || mine != _attempt || q == null || c == null) return;
+    final scope = AppScope.of(context);
+    try {
+      final now = await c.quickConnectState(q.secret);
+      if (!mounted || mine != _attempt) return;
+      _quickMisses = 0;
+      if (now.authenticated) {
+        await c.authenticateWithQuickConnect(q.secret);
+        if (!mounted || mine != _attempt) return;
+        _quickTimer = null;
+        _quickClient = null; // it is the app's client from here on
+        await scope.signedIn(c); // the shell replaces this screen
+        return;
+      }
+    } on Object catch (e) {
+      if (!mounted || mine != _attempt) return;
+      // A hiccup on the network is ridden out; the code running out, or the server going for good, ends it.
+      final gone = e is JellyfinException && e.statusCode != 0;
+      if (gone || ++_quickMisses >= 5) {
+        setState(() {
+          _endQuick();
+          _error = gone ? 'That code ran out before it was approved. Try again for a new one.' : "Can't reach the server at ${_server?.address}.";
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _quickFocus.requestFocus();
+        });
+        return;
+      }
+    }
+    _quickTimer = Timer(widget.quickConnectPoll, () => _pollQuick(mine));
+  }
+
+  void _cancelQuick() {
+    _attempt++;
+    setState(() {
+      _endQuick();
+      _error = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _quickFocus.requestFocus();
+    });
+  }
+
+  Widget _quickPanel(QuickConnect q, TextTheme t) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'On a device that is already signed in, approve this code:',
+        textAlign: TextAlign.center,
+        style: t.bodyLarge!.copyWith(color: Ember.white),
+      ),
+      const SizedBox(height: 16),
+      Semantics(
+        label: 'Code ${q.code.split('').join(' ')}',
+        child: ExcludeSemantics(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: Ember.groundDeep.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Ember.line),
+            ),
+            child: Text(
+              q.code,
+              textAlign: TextAlign.center,
+              style: t.displayLarge!.copyWith(color: Ember.accent, fontSize: 68, letterSpacing: 12, height: 1.1),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      Text(
+        'In Admit One: the user menu, then "Sign in another device".\nIn Jellyfin: Settings, then Quick Connect.',
+        textAlign: TextAlign.center,
+        style: t.bodyMedium!.copyWith(color: Ember.textMuted),
+      ),
+      const SizedBox(height: 18),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2.2, color: Ember.textMuted)),
+          const SizedBox(width: 12),
+          Text(
+            'Waiting for approval',
+            style: t.bodyMedium!.copyWith(color: Ember.textMuted, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Center(
+        child: EmberButton(label: 'Cancel', icon: Icons.close_rounded, focusNode: _cancelFocus, onPressed: _cancelQuick),
+      ),
+      const SizedBox(height: 24),
+    ],
+  );
+
+  // -----------------------------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -211,11 +384,21 @@ class _SignInScreenState extends State<SignInScreen> {
     final server = _server;
     final errorLine = SizedBox(
       height: 54,
-      child: Center(child: _error == null ? null : Text(_error!, textAlign: TextAlign.center, style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w700))),
+      child: Center(
+        child: _error == null
+            ? null
+            : Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w700),
+              ),
+      ),
     );
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(0, -0.5), radius: 1.2, colors: [Ember.raised, Ember.ground, Ember.groundDeep], stops: [0, 0.55, 1])),
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(center: Alignment(0, -0.5), radius: 1.2, colors: [Ember.raised, Ember.ground, Ember.groundDeep], stops: [0, 0.55, 1]),
+        ),
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
@@ -227,15 +410,26 @@ class _SignInScreenState extends State<SignInScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('ADMIT ONE', textAlign: TextAlign.center, style: t.displayLarge!.copyWith(color: Ember.accent, fontSize: 76, letterSpacing: 3)),
+                    Text(
+                      'ADMIT ONE',
+                      textAlign: TextAlign.center,
+                      style: t.displayLarge!.copyWith(color: Ember.accent, fontSize: 76, letterSpacing: 3),
+                    ),
                     const SizedBox(height: 6),
-                    Text(server == null ? 'Choose your Jellyfin server' : 'Sign in to ${server.name}', textAlign: TextAlign.center, style: t.bodyLarge!.copyWith(color: Ember.textMuted)),
+                    Text(
+                      server == null ? 'Choose your Jellyfin server' : 'Sign in to ${server.name}',
+                      textAlign: TextAlign.center,
+                      style: t.bodyLarge!.copyWith(color: Ember.textMuted),
+                    ),
                     const SizedBox(height: 28),
                     if (server == null) ...[
                       for (final (i, s) in _found.indexed)
                         FocusTraversalOrder(
                           order: NumericFocusOrder(1 + i / 1000),
-                          child: Padding(padding: const EdgeInsets.only(bottom: 8), child: _ServerTile(server: s, onPressed: _busy ? null : () => _connect(s.address))),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _ServerTile(server: s, onPressed: _busy ? null : () => _connect(s.address)),
+                          ),
                         ),
                       Padding(
                         padding: const EdgeInsets.only(top: 4, bottom: 14),
@@ -245,7 +439,10 @@ class _SignInScreenState extends State<SignInScreen> {
                           style: t.bodyMedium!.copyWith(color: Ember.textMuted),
                         ),
                       ),
-                      FocusTraversalOrder(order: const NumericFocusOrder(2), child: _field(_address, _addressFocus, 'Server address', icon: Icons.dns_outlined, autofocus: true, onSubmitted: _connect)),
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        child: _field(_address, _addressFocus, 'Server address', icon: Icons.dns_outlined, autofocus: true, onSubmitted: _connect),
+                      ),
                       const SizedBox(height: 18),
                       FocusTraversalOrder(
                         order: const NumericFocusOrder(3),
@@ -265,44 +462,70 @@ class _SignInScreenState extends State<SignInScreen> {
                         Container(
                           margin: const EdgeInsets.only(bottom: 20),
                           padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(12), border: Border.all(color: Ember.accent)),
+                          decoration: BoxDecoration(
+                            color: Ember.groundDeep.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Ember.accent),
+                          ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Icon(Icons.lock_open_rounded, size: 22, color: Ember.accent),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
-                                  'This connection is not encrypted. Your password and everything you watch would cross the internet in plain view. If your server has an https:// address, use that instead.',
-                                  style: t.bodyMedium!.copyWith(color: Ember.white),
-                                ),
+                                child: Text('This connection is not encrypted. Your password and everything you watch would cross the internet in plain view. If your server has an https:// address, use that instead.', style: t.bodyMedium!.copyWith(color: Ember.white)),
                               ),
                             ],
                           ),
                         ),
-                      if (_users.isNotEmpty) ...[
+                      if (_quick != null)
+                        FocusTraversalOrder(order: const NumericFocusOrder(1), child: _quickPanel(_quick!, t))
+                      else ...[
+                        if (_users.isNotEmpty) ...[
+                          FocusTraversalOrder(
+                            order: const NumericFocusOrder(1),
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 14,
+                              runSpacing: 14,
+                              children: [for (final u in _users) _UserTile(user: u, selected: u.name == _name.text.trim(), imageUrl: _avatar(u), onPressed: _busy ? null : () => _pickUser(u))],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
                         FocusTraversalOrder(
-                          order: const NumericFocusOrder(1),
+                          order: const NumericFocusOrder(2),
+                          child: _field(_name, _nameFocus, 'User name', icon: Icons.person_outline, autofocus: true, next: _passwordFocus, onChanged: (_) => setState(() {})),
+                        ),
+                        const SizedBox(height: 12),
+                        FocusTraversalOrder(
+                          order: const NumericFocusOrder(3),
+                          child: _field(_password, _passwordFocus, 'Password', icon: Icons.lock_outline, obscure: true, onSubmitted: (_) => _signIn()),
+                        ),
+                        const SizedBox(height: 18),
+                        FocusTraversalOrder(
+                          order: const NumericFocusOrder(4),
                           child: Wrap(
                             alignment: WrapAlignment.center,
-                            spacing: 14,
-                            runSpacing: 14,
-                            children: [for (final u in _users) _UserTile(user: u, selected: u.name == _name.text.trim(), imageUrl: _avatar(u), onPressed: _busy ? null : () => _pickUser(u))],
+                            spacing: 12,
+                            runSpacing: 12,
+                            children: [
+                              EmberButton(label: _busy ? 'Signing in' : 'Sign in', icon: Icons.login, primary: true, busy: _busy, onPressed: _signIn),
+                              if (_quickEnabled) EmberButton(label: 'Use a code', icon: Icons.pin_outlined, tooltip: 'Quick Connect: sign in by approving a code on another device', focusNode: _quickFocus, onPressed: _busy ? null : _startQuick),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        errorLine,
                       ],
-                      FocusTraversalOrder(order: const NumericFocusOrder(2), child: _field(_name, _nameFocus, 'User name', icon: Icons.person_outline, autofocus: true, next: _passwordFocus, onChanged: (_) => setState(() {}))),
-                      const SizedBox(height: 12),
-                      FocusTraversalOrder(order: const NumericFocusOrder(3), child: _field(_password, _passwordFocus, 'Password', icon: Icons.lock_outline, obscure: true, onSubmitted: (_) => _signIn())),
-                      const SizedBox(height: 18),
-                      FocusTraversalOrder(order: const NumericFocusOrder(4), child: Center(child: EmberButton(label: _busy ? 'Signing in' : 'Sign in', icon: Icons.login, primary: true, busy: _busy, onPressed: _signIn))),
-                      errorLine,
                       FocusTraversalOrder(
                         order: const NumericFocusOrder(5),
                         child: Column(
                           children: [
-                            Text(server.address, textAlign: TextAlign.center, style: t.bodyMedium!.copyWith(color: Ember.textMuted)),
+                            Text(
+                              server.address,
+                              textAlign: TextAlign.center,
+                              style: t.bodyMedium!.copyWith(color: Ember.textMuted),
+                            ),
                             const SizedBox(height: 10),
                             EmberButton(label: 'Change server', icon: Icons.dns_outlined, onPressed: _busy ? null : _changeServer),
                           ],
@@ -322,13 +545,13 @@ class _SignInScreenState extends State<SignInScreen> {
   String? _avatar(PublicUser u) => u.primaryImageTag == null ? null : '${_server!.address}/Users/${u.id}/Images/Primary?tag=${u.primaryImageTag}&maxWidth=160';
 
   Widget _field(TextEditingController controller, FocusNode focus, String label, {required IconData icon, bool obscure = false, bool autofocus = false, FocusNode? next, ValueChanged<String>? onChanged, ValueChanged<String>? onSubmitted}) {
-    OutlineInputBorder border(Color c, double w) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c, width: w));
+    OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: c, width: w),
+    );
     // up/down leave the field (a single-line field has nowhere else for them to go)
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () => focus.nextFocus(),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => focus.previousFocus(),
-      },
+      bindings: {const SingleActivator(LogicalKeyboardKey.arrowDown): () => focus.nextFocus(), const SingleActivator(LogicalKeyboardKey.arrowUp): () => focus.previousFocus()},
       child: TextField(
         controller: controller,
         focusNode: focus,
@@ -393,7 +616,11 @@ class _ServerTileState extends State<_ServerTile> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(color: _focused ? Ember.white : (_hovered ? Ember.raised : Ember.groundDeep.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(12), border: Border.all(color: _focused ? Ember.white : Ember.line)),
+            decoration: BoxDecoration(
+              color: _focused ? Ember.white : (_hovered ? Ember.raised : Ember.groundDeep.withValues(alpha: 0.6)),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _focused ? Ember.white : Ember.line),
+            ),
             child: Row(
               children: [
                 Icon(Icons.dns_rounded, size: 24, color: _focused ? Ember.groundDeep : Ember.accent),
@@ -402,8 +629,18 @@ class _ServerTileState extends State<_ServerTile> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.server.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleLarge!.copyWith(fontSize: 18, color: strong)),
-                      Text(widget.server.address, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyMedium!.copyWith(color: _focused ? Ember.groundDeep.withValues(alpha: 0.72) : Ember.textMuted)),
+                      Text(
+                        widget.server.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.titleLarge!.copyWith(fontSize: 18, color: strong),
+                      ),
+                      Text(
+                        widget.server.address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodyMedium!.copyWith(color: _focused ? Ember.groundDeep.withValues(alpha: 0.72) : Ember.textMuted),
+                      ),
                     ],
                   ),
                 ),
@@ -460,13 +697,21 @@ class _UserTileState extends State<_UserTile> {
                   width: 80,
                   height: 80,
                   clipBehavior: Clip.antiAlias,
-                  foregroundDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: lit ? Ember.white : (widget.selected ? Ember.accent : Colors.transparent), width: 3)),
+                  foregroundDecoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: lit ? Ember.white : (widget.selected ? Ember.accent : Colors.transparent), width: 3),
+                  ),
                   decoration: BoxDecoration(shape: BoxShape.circle, color: widget.selected ? Ember.accent : Ember.raised),
                   alignment: Alignment.center,
                   child: widget.imageUrl == null ? initial : Image(image: cachedImage(widget.imageUrl!), width: 80, height: 80, fit: BoxFit.cover, errorBuilder: (_, _, _) => initial),
                 ),
                 const SizedBox(height: 8),
-                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: lit || widget.selected ? Ember.white : Ember.textMuted, fontWeight: FontWeight.w700)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: lit || widget.selected ? Ember.white : Ember.textMuted, fontWeight: FontWeight.w700),
+                ),
               ],
             ),
           ),

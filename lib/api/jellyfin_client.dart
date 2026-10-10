@@ -133,9 +133,10 @@ class JellyfinClient {
 
   static final Object _cacheFirst = Object();
 
-  Future<Object?> _send(String method, String path, {Map<String, Object?> query = const {}, Object? body}) async {
+  /// [keep] false leaves a read-only request out of [responseCache] (its address holds a secret).
+  Future<Object?> _send(String method, String path, {Map<String, Object?> query = const {}, Object? body, bool keep = true}) async {
     final uri = _uri(path, query);
-    final cache = method == 'GET' ? responseCache : null;
+    final cache = method == 'GET' && keep ? responseCache : null;
     // The signed-in user is part of the key: the same address answers differently per user.
     final cacheKey = cache == null ? null : '${userId ?? ''} $uri';
     final use = Zone.current[_cacheFirst];
@@ -200,12 +201,50 @@ class JellyfinClient {
   /// Signs in with a name and password and keeps the token and user id on this client.
   Future<AuthResult> authenticateByName(String username, String password) async {
     final r = await _send('POST', '/Users/AuthenticateByName', body: {'Username': username, 'Pw': password});
-    final result = AuthResult.fromJson(r is Map<String, dynamic> ? r : const {});
-    if (result.accessToken.isEmpty || result.userId.isEmpty) throw JellyfinException(0, 'POST', '/Users/AuthenticateByName', 'no token in the reply');
+    return _signedIn(r, '/Users/AuthenticateByName', fallbackName: username);
+  }
+
+  AuthResult _signedIn(Object? reply, String path, {String? fallbackName}) {
+    final result = AuthResult.fromJson(reply is Map<String, dynamic> ? reply : const {});
+    if (result.accessToken.isEmpty || result.userId.isEmpty) throw JellyfinException(0, 'POST', path, 'no token in the reply');
     accessToken = result.accessToken;
     userId = result.userId;
-    userName = result.userName.isEmpty ? username : result.userName;
+    userName = result.userName.isEmpty ? fallbackName : result.userName;
     return result;
+  }
+
+  // Quick Connect: signing a device in without typing a password on it. The new device shows a
+  // code; a device already signed in approves that code; the new device is then let in.
+
+  /// Whether the server allows Quick Connect; works before signing in.
+  Future<bool> quickConnectEnabled() async => await _send('GET', '/QuickConnect/Enabled', keep: false) == true;
+
+  /// Starts a Quick Connect sign-in for this device and returns the code to show.
+  Future<QuickConnect> quickConnectInitiate() async {
+    final r = await _send('POST', '/QuickConnect/Initiate');
+    final q = QuickConnect.fromJson(r is Map<String, dynamic> ? r : const {});
+    if (q.secret.isEmpty || q.code.isEmpty) throw JellyfinException(0, 'POST', '/QuickConnect/Initiate', 'no code in the reply');
+    return q;
+  }
+
+  /// Where the sign-in started by [quickConnectInitiate] stands. The server answers 404 once the
+  /// code has run out.
+  Future<QuickConnect> quickConnectState(String secret) async {
+    final r = await _send('GET', '/QuickConnect/Connect', query: {'secret': secret}, keep: false);
+    return QuickConnect.fromJson(r is Map<String, dynamic> ? r : const {});
+  }
+
+  /// Finishes a Quick Connect sign-in that has been approved: keeps the token and user id here.
+  Future<AuthResult> authenticateWithQuickConnect(String secret) async {
+    final r = await _send('POST', '/Users/AuthenticateWithQuickConnect', body: {'Secret': secret});
+    return _signedIn(r, '/Users/AuthenticateWithQuickConnect');
+  }
+
+  /// Approves the [code] another device is showing, signing it in as this user. The server
+  /// answers 404 when no device is waiting with that code.
+  Future<void> quickConnectAuthorize(String code) async {
+    final r = await _send('POST', '/QuickConnect/Authorize', query: {'code': code, 'userId': _user});
+    if (r == false) throw JellyfinException(404, 'POST', '/QuickConnect/Authorize', 'not approved');
   }
 
   /// The signed-in user's settings as the server keeps them (Jellyfin's UserConfiguration: audio

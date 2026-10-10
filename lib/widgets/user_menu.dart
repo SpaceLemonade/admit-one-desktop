@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_scope.dart';
+import '../screens/approve_code.dart';
 import '../theme/ember.dart';
 
-enum _Choice { settings, switchUser, signOut }
+enum _Choice { settings, approveCode, switchUser, signOut }
 
 /// The signed-in user at the end of the top bar: initial and name (the initial alone when the
 /// window is narrower than [compactBelow], where the bar is short of room). Enter or a click opens a menu:
-/// Settings, Switch user, Sign out.
+/// Settings, Sign in another device (approve its Quick Connect code), Switch user, Sign out.
 ///
 /// Switch user goes back to the sign-in screen and leaves this device signed in on the server.
 /// Sign out also ends the session on the server, when it is one this app signed in itself.
@@ -26,6 +27,8 @@ class UserMenu extends StatefulWidget {
 }
 
 class _UserMenuState extends State<UserMenu> {
+  static const double _menuWidth = 260;
+
   bool _focused = false, _hovered = false;
 
   Future<void> _open() async {
@@ -41,13 +44,14 @@ class _UserMenuState extends State<UserMenu> {
     );
     final choice = await showMenu<_Choice>(
       context: context,
-      position: RelativeRect.fromLTRB(below.dx + box.size.width - 230, below.dy, overlay.size.width - below.dx - box.size.width, 0),
+      position: RelativeRect.fromLTRB(below.dx + box.size.width - _menuWidth, below.dy, overlay.size.width - below.dx - box.size.width, 0),
       color: Ember.raised,
       elevation: 12,
-      constraints: const BoxConstraints(minWidth: 230, maxWidth: 230),
+      constraints: const BoxConstraints(minWidth: _menuWidth, maxWidth: _menuWidth),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Ember.line)),
       items: [
         item(_Choice.settings, Icons.settings_outlined, 'Settings'),
+        item(_Choice.approveCode, Icons.phonelink_lock_outlined, 'Sign in another device'),
         item(_Choice.switchUser, Icons.switch_account_outlined, 'Switch user'),
         item(_Choice.signOut, Icons.logout_rounded, 'Sign out'),
       ],
@@ -56,6 +60,9 @@ class _UserMenuState extends State<UserMenu> {
     switch (choice) {
       case _Choice.settings:
         widget.onSettings();
+      case _Choice.approveCode:
+        final api = scope.client.value;
+        if (api != null) await showApproveCode(context, api);
       case _Choice.switchUser:
         await scope.signOut();
       case _Choice.signOut:
