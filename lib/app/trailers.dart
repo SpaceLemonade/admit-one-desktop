@@ -34,9 +34,9 @@ bool get canStreamOnline {
 
 /// The trailer to play for [item]: its best-named YouTube trailer, else the first trailer file on
 /// the server, else null. Online trailers need yt-dlp; without it only server files are used.
-Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item) async {
+Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item, {bool allowOnline = true}) async {
   final online = [...item.remoteTrailers.where((t) => t.url.contains('youtube.com/') || t.url.contains('youtu.be/'))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
-  if (online.isNotEmpty && canStreamOnline) return TrailerSource(url: online.first.url, online: true, name: online.first.name ?? 'Trailer');
+  if (online.isNotEmpty && allowOnline && canStreamOnline) return TrailerSource(url: online.first.url, online: true, name: online.first.name ?? 'Trailer');
   try {
     final local = await api.localTrailers(item.id);
     if (local.isNotEmpty) {
@@ -52,7 +52,8 @@ Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item) async {
 
 /// Play [item]'s trailer full-window. Does nothing when there is none.
 Future<void> playTrailer(BuildContext context, BaseItem item) async {
-  final source = await findTrailer(AppScope.of(context).api, item);
+  final scope = AppScope.of(context);
+  final source = await findTrailer(scope.api, item, allowOnline: scope.settings.streamTrailersOnline);
   if (source == null || !context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'player'), builder: (_) => PlayerScreen(url: source.url, title: '${item.name}: trailer')));
 }

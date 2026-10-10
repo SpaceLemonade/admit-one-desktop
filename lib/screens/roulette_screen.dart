@@ -86,8 +86,9 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     final it = _result;
     if (it == null) return;
     final api = AppScope.of(context).api;
+    final online = AppScope.of(context).settings.streamTrailersOnline;
     try {
-      final source = await findTrailer(api, it);
+      final source = await findTrailer(api, it, allowOnline: online);
       if (!mounted || _result?.id != it.id) return;
       if (source != null) {
         final p = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error));
