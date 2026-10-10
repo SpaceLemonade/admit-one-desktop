@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/settings.dart';
 import '../theme/ember.dart';
 import 'live_players.dart';
 
@@ -67,7 +68,7 @@ class PlayerQuality {
   final void Function(int? maxBitrate)? onChanged;
 }
 
-enum _Panel { none, audio, subtitles, quality }
+enum _Panel { none, audio, subtitles, quality, chapters }
 
 /// Full-window playback through mpv (media_kit), with an on-screen control bar.
 ///
@@ -93,6 +94,11 @@ class PlayerScreen extends StatefulWidget {
     this.serverAudio = const [],
     this.serverSubtitles = const [],
     this.serverAudioIndex,
+    this.segments = const [],
+    this.chapters = const [],
+    this.skipIntros = SegmentSkip.ask,
+    this.skipCredits = SegmentSkip.ask,
+    this.autoPlayNext = true,
   });
 
   final String url;
@@ -127,6 +133,17 @@ class PlayerScreen extends StatefulWidget {
   final List<ServerTrack> serverSubtitles;
   final int? serverAudioIndex;
 
+  /// Stretches the server has marked (intro, credits, ...) and the file's chapter markers.
+  final List<MediaSegment> segments;
+  final List<Chapter> chapters;
+
+  /// What to do on reaching a marked intro or the credits.
+  final SegmentSkip skipIntros;
+  final SegmentSkip skipCredits;
+
+  /// Whether the next episode starts by itself when this one ends (it can always be started by hand).
+  final bool autoPlayNext;
+
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -154,6 +171,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _buffering = true; // until the first picture arrives
   String? _problem; // shown when the stream could not be played
   bool _preRoll = false;
+
+  /// The marked intro or credits playback is inside right now, when a Skip button is offered.
+  MediaSegment? _inSegment;
+  final Set<MediaSegment> _skipped = {};
   bool _showStats = Platform.environment['ADMITONE_STATS'] == '1';
   bool _showBar = true;
   final bool _pinBar = Platform.environment['ADMITONE_PIN_BAR'] == '1'; // development aid: never hide the bar
@@ -196,6 +217,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (done) _onCompleted();
     }));
     _subs.add(_player.stream.tracks.listen((_) => _chooseTracks()));
+    _subs.add(_player.stream.position.listen(_onPosition));
     _subs.add(_player.stream.playing.listen((_) => mounted ? setState(() {}) : null));
     _subs.add(_player.stream.buffering.listen((b) => mounted ? setState(() => _buffering = b) : null));
     _subs.add(_player.stream.videoParams.listen((v) {
@@ -321,11 +343,51 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _onCompleted() async {
     if (_preRoll) {
       await _openFeature();
-    } else if (widget.onNext != null) {
+    } else if (widget.onNext != null && widget.autoPlayNext) {
       await _next();
     } else {
       _leave();
     }
+  }
+
+  // ---- marked intros and credits -----------------------------------------------------------------
+
+  void _onPosition(Duration pos) {
+    if (_preRoll || _switching || _leaving || !mounted) return;
+    final seg = widget.segments.where((s) => (s.isIntro || s.isCredits) && s.contains(pos)).firstOrNull;
+    final mode = seg == null ? SegmentSkip.off : (seg.isIntro ? widget.skipIntros : widget.skipCredits);
+    if (seg == null || mode == SegmentSkip.off) {
+      if (_inSegment != null) setState(() => _inSegment = null);
+      return;
+    }
+    if (mode == SegmentSkip.auto && !_skipped.contains(seg)) {
+      _skipSegment(seg);
+      return;
+    }
+    if (mode == SegmentSkip.ask && _inSegment != seg && !_skipped.contains(seg)) setState(() => _inSegment = seg);
+  }
+
+  /// Jump past [seg]. Credits that run to the end of the file count as the end of the film.
+  Future<void> _skipSegment(MediaSegment seg) async {
+    _skipped.add(seg);
+    if (mounted) setState(() => _inSegment = null);
+    final duration = _player.state.duration;
+    if (seg.isCredits && duration > Duration.zero && seg.end >= duration - const Duration(seconds: 3)) {
+      await _onCompleted();
+      return;
+    }
+    await _player.seek(seg.end);
+    _poke();
+  }
+
+  /// The chapter playback is in: the last one that starts at or before the position.
+  int _currentChapter() {
+    final pos = _player.state.position;
+    var at = -1;
+    for (final (i, c) in widget.chapters.indexed) {
+      if (c.start <= pos) at = i;
+    }
+    return at;
   }
 
   Future<void> _next() async {
@@ -412,6 +474,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (_stream.transcoding) return [('Off', _serverSubtitle == null), for (final t in _stream.subtitles) (t.label, t.index == _serverSubtitle)];
         final current = _player.state.track.subtitle.id;
         return [for (final t in _subtitleTracks) (_trackName(t.id, t.title, t.language), t.id == current || (t.id == 'no' && current == 'auto'))];
+      case _Panel.chapters:
+        final current = _currentChapter();
+        return [for (final (i, c) in widget.chapters.indexed) ('${_clock(c.start)}   ${c.name.isEmpty ? 'Chapter ${i + 1}' : c.name}', i == current)];
       case _Panel.none:
         return const [];
     }
@@ -428,6 +493,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _pick(int i) async {
     final panel = _panel;
+    if (panel == _Panel.chapters) {
+      await _player.seek(widget.chapters[i].start);
+      if (mounted) setState(() => _panel = _Panel.none);
+      _poke();
+      return;
+    }
     if (panel == _Panel.quality) {
       final choice = widget.quality!.choices[i];
       if (choice.$2 == _quality) {
@@ -492,13 +563,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() => _panelIndex = (_panelIndex - 1 + count) % count);
       } else if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) {
         _pick(_panelIndex);
-      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.keyS || k == LogicalKeyboardKey.keyV) {
+      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.keyS || k == LogicalKeyboardKey.keyV || k == LogicalKeyboardKey.keyC) {
         setState(() => _panel = _Panel.none);
         _poke();
       }
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.mediaPlayPause) {
+    if (k == LogicalKeyboardKey.enter && _inSegment != null) {
+      _skipSegment(_inSegment!); // the Skip button is up: Enter takes it
+    } else if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.mediaPlayPause) {
       _player.playOrPause();
     } else if (k == LogicalKeyboardKey.arrowRight) {
       _seekBy(const Duration(seconds: 10));
@@ -514,6 +587,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _openPanel(_Panel.subtitles);
     } else if (k == LogicalKeyboardKey.keyV && widget.quality != null) {
       _openPanel(_Panel.quality);
+    } else if (k == LogicalKeyboardKey.keyC && widget.chapters.isNotEmpty) {
+      _openPanel(_Panel.chapters);
     } else if (k == LogicalKeyboardKey.bracketLeft) {
       _nudgeDelay(-10);
     } else if (k == LogicalKeyboardKey.bracketRight) {
@@ -605,6 +680,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: AnimatedOpacity(opacity: _showBar ? 1 : 0, duration: const Duration(milliseconds: 250), child: _controlBar(context)),
                 ),
                 if (_panel != _Panel.none) _trackPanel(context),
+                if (_inSegment != null)
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 250),
+                    right: 40,
+                    bottom: _showBar ? 150 : 44,
+                    child: ExcludeFocus(
+                      child: _SkipButton(label: _inSegment!.isIntro ? 'Skip intro' : 'Skip credits', onTap: () => _skipSegment(_inSegment!)),
+                    ),
+                  ),
                 if (_problem != null)
                   Center(
                     child: Container(
@@ -703,6 +787,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       const SizedBox(width: 10),
                       Text('${_clock(shown)}  /  ${_clock(dur)}', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
                       const Spacer(),
+                      if (widget.chapters.isNotEmpty)
+                        _Ctl(icon: Icons.bookmarks_rounded, label: narrow ? null : 'Chapters', tip: 'Chapters (C)', active: _panel == _Panel.chapters, onTap: () => _openPanel(_Panel.chapters)),
                       if (widget.quality != null)
                         _Ctl(icon: Icons.hd_rounded, label: narrow ? null : _qualityLabel, tip: 'Quality (V)', active: _panel == _Panel.quality, onTap: () => _openPanel(_Panel.quality)),
                       _Ctl(icon: Icons.graphic_eq_rounded, label: narrow ? null : _audioLabel, tip: 'Audio track (A)', active: _panel == _Panel.audio, onTap: () => _openPanel(_Panel.audio)),
@@ -732,7 +818,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Widget _trackPanel(BuildContext context) {
     final rows = _panelRows(_panel);
-    final heading = switch (_panel) { _Panel.audio => 'AUDIO', _Panel.subtitles => 'SUBTITLES', _ => 'QUALITY' };
+    final heading = switch (_panel) { _Panel.audio => 'AUDIO', _Panel.subtitles => 'SUBTITLES', _Panel.chapters => 'CHAPTERS', _ => 'QUALITY' };
     return Positioned(
       right: 40,
       bottom: 150,
@@ -782,6 +868,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The "Skip intro" / "Skip credits" button: white, bottom right, while playback is inside a
+/// marked stretch. Enter takes it too.
+class _SkipButton extends StatefulWidget {
+  const _SkipButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_SkipButton> createState() => _SkipButtonState();
+}
+
+class _SkipButtonState extends State<_SkipButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.fromLTRB(18, 10, 14, 10),
+          decoration: BoxDecoration(
+            color: _hover ? Ember.accent : Ember.white,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 4))],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.label, style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, fontWeight: FontWeight.w700, color: Ember.groundDeep)),
+              const SizedBox(width: 6),
+              const Icon(Icons.skip_next_rounded, size: 20, color: Ember.groundDeep),
+            ],
+          ),
         ),
       ),
     );

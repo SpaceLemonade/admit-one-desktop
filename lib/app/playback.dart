@@ -26,6 +26,7 @@ Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = fal
       maxHeight: choice < 0 ? null : Settings.qualityHeights[choice],
       imageUrl: api.posterUrl(item, maxHeight: 720)?.toString(),
       subtitleLanguage: settings.subtitlesOn ? settings.preferredSubtitleLanguage : null,
+      autoNext: settings.autoPlayNextEpisode,
     ));
     await openCastRemote(navigator);
     return;
@@ -104,6 +105,18 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
     } catch (_) {}
   }
 
+  // Marked intros/credits and chapter markers, for the Skip button and the chapter list.
+  var segments = const <MediaSegment>[];
+  var chapters = item.chapters;
+  try {
+    segments = await api.mediaSegments(item.id);
+  } catch (_) {}
+  if (chapters.isEmpty) {
+    try {
+      chapters = (await api.item(item.id)).chapters;
+    } catch (_) {}
+  }
+
   // The episode after this one, if any.
   BaseItem? next;
   if (item.isEpisode && item.seriesId != null) {
@@ -136,6 +149,11 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
         open: (maxBitrate, position, audioStreamIndex) => _resolve(api, item, maxBitrate: maxBitrate, audioStreamIndex: audioStreamIndex),
         onChanged: (maxBitrate) => settings.maxStreamingBitrate = maxBitrate,
       ),
+      segments: segments,
+      chapters: chapters,
+      skipIntros: settings.skipIntros,
+      skipCredits: settings.skipCredits,
+      autoPlayNext: settings.autoPlayNextEpisode,
       nextLabel: next == null ? null : (next.episodeCode ?? 'Next'),
       onNext: next == null
           ? null

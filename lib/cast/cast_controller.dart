@@ -68,6 +68,7 @@ class CastController extends ChangeNotifier {
   Future<void> Function(BaseItem next)? _castNext;
   Duration? _closeAt;
   String? _subsLanguage;
+  bool _autoNext = true;
 
   /// True for the moment between one video and the next (so the remote does not close).
   bool switching = false;
@@ -148,7 +149,7 @@ class CastController extends ChangeNotifier {
 
   /// Play [item] on the connected device, from [start].
   /// [subtitleLanguage] turns subtitles on in that language when the film has them.
-  Future<void> cast(JellyfinClient api, BaseItem what, {Duration start = Duration.zero, int? maxBitrate, int? maxHeight, String? imageUrl, String? subtitleLanguage, bool tryHevc = true}) async {
+  Future<void> cast(JellyfinClient api, BaseItem what, {Duration start = Duration.zero, int? maxBitrate, int? maxHeight, String? imageUrl, String? subtitleLanguage, bool autoNext = true, bool tryHevc = true}) async {
     final session = _session;
     if (session == null || session.isClosed) return;
     switching = true; // the remote stays up while one video gives way to another
@@ -156,6 +157,7 @@ class CastController extends ChangeNotifier {
     _closeAt = null;
     switching = false;
     _subsLanguage = subtitleLanguage;
+    _autoNext = autoNext;
     _api = api;
     item = what;
     // As the TV shows it while loading and when paused: the name people know it by, and under
@@ -200,9 +202,9 @@ class CastController extends ChangeNotifier {
           _played = _Played(what.id, plan);
           subtitles = plan.subtitles;
           activeSubtitle = first;
-          _again = !plan.usesHevc ? null : () => cast(api, what, start: position, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: imageUrl, subtitleLanguage: subtitleLanguage, tryHevc: false);
+          _again = !plan.usesHevc ? null : () => cast(api, what, start: position, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: imageUrl, subtitleLanguage: subtitleLanguage, autoNext: autoNext, tryHevc: false);
           _subsLanguage = first?.language;
-          _castNext = (BaseItem n) => cast(api, n, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: api.posterUrl(n, maxHeight: 720)?.toString(), subtitleLanguage: _subsLanguage);
+          _castNext = (BaseItem n) => cast(api, n, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: api.posterUrl(n, maxHeight: 720)?.toString(), subtitleLanguage: _subsLanguage, autoNext: _autoNext);
           unawaited(_findNext(api, what));
           _startedAt = DateTime.now();
           break;
@@ -317,7 +319,7 @@ class CastController extends ChangeNotifier {
       if (s.failed) error = "${device?.name ?? 'The device'} couldn't play that.";
       // played to the end, stopped on the device, or replaced by someone else's cast
       final n = next, go = _castNext;
-      if (s.finished && n != null && go != null) {
+      if (s.finished && n != null && go != null && _autoNext) {
         _closeAt = _duration; // it played to the end: the server should count it as watched
         unawaited(go(n)); // on to the next episode (cast() closes this one off first)
         return;
