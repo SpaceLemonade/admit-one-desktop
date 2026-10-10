@@ -38,6 +38,10 @@ The app looks for Jellyfin servers on your network and lists them; pick one, or 
 `~/.config/admit-one/` (the access token in `session.json`, readable only by you; preferences in
 `settings.json`). Signing out removes the session and remembers the server's address.
 
+Most settings stay on this computer. Four belong to your Jellyfin account and are kept on the
+server as well, so every device signed in to it follows them: audio language, subtitles on or off,
+subtitle language, and playing the next episode by itself.
+
 ## Development
 
     flutter test                 # everything that needs no server

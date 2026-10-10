@@ -6,10 +6,12 @@ import '../app/settings.dart';
 import '../app/trailers.dart';
 import '../theme/ember.dart';
 import '../widgets/top_bar.dart';
+import 'change_password.dart';
 
 /// Settings, one per row. Up and Down move between rows; Left and Right change the value of the
 /// row in focus (Enter also flips a switch or steps to the next choice); Esc goes back. Every
-/// change is saved as it is made.
+/// change is saved as it is made. The rows marked as following the account (languages, subtitles,
+/// next episode) are also sent to the server, so the TV and Jellyfin's other apps use the same choice.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -33,6 +35,20 @@ class SettingsScreen extends StatelessWidget {
     final i = languages.indexWhere((l) => l.$1 == code);
     return languages[((i < 0 ? (step > 0 ? -1 : 0) : i) + step) % languages.length].$1;
   }
+
+  static const _skipNames = {SegmentSkip.off: 'Off', SegmentSkip.ask: 'Ask me', SegmentSkip.auto: 'Skip'};
+
+  static _Row _skipRow(String title, String note, SegmentSkip value, ValueChanged<SegmentSkip> set) => _Row(
+    title: title,
+    note: note,
+    value: _skipNames[value]!,
+    onStep: (step) => set(SegmentSkip.values[(value.index + step).clamp(0, SegmentSkip.values.length - 1)]),
+    canStepDown: value.index > 0,
+    canStepUp: value.index < SegmentSkip.values.length - 1,
+  );
+
+  /// Added to the note of a setting that is kept on the server.
+  static const _everywhere = ' Applies on every device signed in to this account.';
 
   static String _delay(int ms) => ms == 0 ? 'None' : '${ms > 0 ? '+' : '−'}${ms.abs()} ms';
 
@@ -75,16 +91,16 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         _Row(
                           title: 'Audio language',
-                          note: 'The track chosen when a film has more than one.',
+                          note: 'The track chosen when a film has more than one.$_everywhere',
                           value: _languageName(s.preferredAudioLanguage),
                           onStep: (step) => s.preferredAudioLanguage = _languageAfter(s.preferredAudioLanguage, step),
                           onActivate: () => s.preferredAudioLanguage = _languageAfter(s.preferredAudioLanguage, 1),
                         ),
                         section('Subtitles'),
-                        toggle('Show subtitles', 'Start every film and episode with subtitles on.', s.subtitlesOn, (v) => s.subtitlesOn = v),
+                        toggle('Show subtitles', 'Start every film and episode with subtitles on.$_everywhere', s.subtitlesOn, (v) => s.subtitlesOn = v),
                         _Row(
                           title: 'Subtitle language',
-                          note: 'The subtitles chosen when they are on.',
+                          note: 'The subtitles chosen when they are on.$_everywhere',
                           value: _languageName(s.preferredSubtitleLanguage),
                           onStep: (step) => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, step),
                           onActivate: () => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, 1),
@@ -98,6 +114,9 @@ class SettingsScreen extends StatelessWidget {
                           canStepDown: s.qualityIndex > 0,
                           canStepUp: s.qualityIndex < Settings.qualityChoices.length - 1,
                         ),
+                        toggle('Play the next episode', 'When an episode ends, start the next one without asking.$_everywhere', s.autoPlayNextEpisode, (v) => s.autoPlayNextEpisode = v),
+                        _skipRow('Intros', 'When an episode reaches its opening titles: do nothing, show a Skip button, or skip them without asking. Needs a server that marks them.', s.skipIntros, (v) => s.skipIntros = v),
+                        _skipRow('End credits', 'The same for the credits at the end.', s.skipCredits, (v) => s.skipCredits = v),
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
                         toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
                         toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
@@ -109,6 +128,7 @@ class SettingsScreen extends StatelessWidget {
                             value: 'Switch user',
                             onActivate: scope.signOut,
                           ),
+                        if (api != null) _Row(title: 'Password', note: 'Change the password of this account. You need the current one.', value: 'Change', onActivate: () => showChangePassword(context, api)),
                         _Row(title: 'Reset settings', note: 'Put everything on this page back to how it started.', value: 'Reset', onActivate: s.reset),
                       ],
                     ),

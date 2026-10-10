@@ -8,6 +8,12 @@ import '../api/api.dart';
 /// The user's preferences, kept in `~/.config/admit-one/settings.json`. Listen to it to follow
 /// changes; setting a value saves the file at once (it is a few hundred bytes). A missing or
 /// damaged file, or a value of the wrong type, just means the default.
+///
+/// Four of them belong to the account rather than to this computer, and are also kept on the
+/// server so the TV and Jellyfin's own apps follow the same choice: audio language, subtitles on
+/// or off, subtitle language and playing the next episode by itself ([serverKeys]). `SettingsSync`
+/// carries them to and from the server; the copy in the file is what applies when the server
+/// cannot be reached. Everything else stays on this computer.
 class Settings extends ChangeNotifier {
   /// Settings that live only in memory (tests, or when no file can be used).
   Settings() : _file = null;
@@ -63,6 +69,9 @@ class Settings extends ChangeNotifier {
     return qualityChoices.length - 1;
   }
 
+  /// The settings that are also kept on the server, by their names in the settings file.
+  static const Set<String> serverKeys = {'preferredAudioLanguage', 'subtitlesOn', 'preferredSubtitleLanguage', 'autoPlayNextEpisode'};
+
   static const int audioDelayStepMs = 10;
   static const int audioDelayMinMs = -1000;
   static const int audioDelayMaxMs = 1000;
@@ -79,6 +88,14 @@ class Settings extends ChangeNotifier {
   int? _maxStreamingBitrate;
   SegmentSkip _skipIntros = SegmentSkip.ask;
   SegmentSkip _skipCredits = SegmentSkip.ask;
+  bool _autoPlayNextEpisode = true;
+
+  /// Server-kept settings changed here that the server has not been told yet.
+  final Set<String> _unsent = {};
+
+  /// What the server's subtitle setting was when it was not "always": turning subtitles off here
+  /// puts that back, rather than flattening a choice made in another app.
+  String _subtitleModeWhenOff = 'Default';
 
   /// How much later (positive) or earlier (negative) the sound plays than the picture, in ms.
   int get audioDelayMs => _audioDelayMs;
@@ -86,15 +103,15 @@ class Settings extends ChangeNotifier {
 
   /// Three-letter language code (as Jellyfin reports them: eng, spa, jpn) of the audio track to pick.
   String get preferredAudioLanguage => _preferredAudioLanguage;
-  set preferredAudioLanguage(String v) => _set(() => _preferredAudioLanguage, (x) => _preferredAudioLanguage = x, v.trim().toLowerCase());
+  set preferredAudioLanguage(String v) => _set(() => _preferredAudioLanguage, (x) => _preferredAudioLanguage = x, v.trim().toLowerCase(), server: 'preferredAudioLanguage');
 
   /// Whether subtitles show by default.
   bool get subtitlesOn => _subtitlesOn;
-  set subtitlesOn(bool v) => _set(() => _subtitlesOn, (x) => _subtitlesOn = x, v);
+  set subtitlesOn(bool v) => _set(() => _subtitlesOn, (x) => _subtitlesOn = x, v, server: 'subtitlesOn');
 
   /// Three-letter language code of the subtitle track to pick when subtitles are on.
   String get preferredSubtitleLanguage => _preferredSubtitleLanguage;
-  set preferredSubtitleLanguage(String v) => _set(() => _preferredSubtitleLanguage, (x) => _preferredSubtitleLanguage = x, v.trim().toLowerCase());
+  set preferredSubtitleLanguage(String v) => _set(() => _preferredSubtitleLanguage, (x) => _preferredSubtitleLanguage = x, v.trim().toLowerCase(), server: 'preferredSubtitleLanguage');
 
   /// Whether the window opens fullscreen.
   bool get startFullscreen => _startFullscreen;
@@ -122,11 +139,87 @@ class Settings extends ChangeNotifier {
   SegmentSkip get skipCredits => _skipCredits;
   set skipCredits(SegmentSkip v) => _set(() => _skipCredits, (x) => _skipCredits = x, v);
 
-  /// Puts every setting back to its default.
+  /// Whether the next episode starts by itself when one ends.
+  bool get autoPlayNextEpisode => _autoPlayNextEpisode;
+  set autoPlayNextEpisode(bool v) => _set(() => _autoPlayNextEpisode, (x) => _autoPlayNextEpisode = x, v, server: 'autoPlayNextEpisode');
+
+  /// Puts every setting back to its default (the server-kept ones on the server too).
   void reset() {
+    final before = _serverValues();
+    final modeWhenOff = _subtitleModeWhenOff;
     _read(const {});
+    _subtitleModeWhenOff = modeWhenOff;
+    final after = _serverValues();
+    _unsent.addAll(serverKeys.where((k) => before[k] != after[k]));
     _save();
     notifyListeners();
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // the settings kept on the server (Jellyfin's per-user configuration)
+
+  Map<String, Object> _serverValues() => {
+    'preferredAudioLanguage': _preferredAudioLanguage,
+    'subtitlesOn': _subtitlesOn,
+    'preferredSubtitleLanguage': _preferredSubtitleLanguage,
+    'autoPlayNextEpisode': _autoPlayNextEpisode,
+  };
+
+  /// The server-kept settings changed here and not yet sent, with their values now.
+  Map<String, Object> get unsent => {
+    for (final e in _serverValues().entries)
+      if (_unsent.contains(e.key)) e.key: e.value,
+  };
+
+  /// Takes the server's copy ([config] is Jellyfin's UserConfiguration) for every server-kept
+  /// setting except those still waiting to be sent, which win: they are the newer choice.
+  void applyServer(Map<String, dynamic> config) {
+    final before = '${_serverValues()} $_subtitleModeWhenOff';
+    final audio = config['AudioLanguagePreference'], subs = config['SubtitleLanguagePreference'];
+    final mode = config['SubtitleMode'], auto = config['EnableNextEpisodeAutoPlay'];
+    // an empty language on the server means "no preference": the choice made here stays
+    if (!_unsent.contains('preferredAudioLanguage') && audio is String && audio.trim().isNotEmpty) _preferredAudioLanguage = audio.trim().toLowerCase();
+    if (!_unsent.contains('preferredSubtitleLanguage') && subs is String && subs.trim().isNotEmpty) _preferredSubtitleLanguage = subs.trim().toLowerCase();
+    if (mode is String && mode.isNotEmpty) {
+      if (mode != 'Always') _subtitleModeWhenOff = mode;
+      if (!_unsent.contains('subtitlesOn')) _subtitlesOn = mode == 'Always';
+    }
+    if (!_unsent.contains('autoPlayNextEpisode') && auto is bool) _autoPlayNextEpisode = auto;
+    if ('${_serverValues()} $_subtitleModeWhenOff' == before) return;
+    _save();
+    notifyListeners();
+  }
+
+  /// [config] with the [changed] settings (a snapshot of [unsent]) written over it, ready to send
+  /// back. Everything else in it is left exactly as the server gave it.
+  static Map<String, dynamic> mergeIntoServer(Map<String, dynamic> config, Map<String, Object> changed, {String subtitleModeWhenOff = 'Default'}) {
+    final out = Map<String, dynamic>.of(config);
+    if (changed['preferredAudioLanguage'] case final String v) {
+      out['AudioLanguagePreference'] = v;
+      out['PlayDefaultAudioTrack'] = false; // or Jellyfin's apps ignore the language and play the file's default track
+    }
+    if (changed['preferredSubtitleLanguage'] case final String v) out['SubtitleLanguagePreference'] = v;
+    if (changed['subtitlesOn'] case final bool v) out['SubtitleMode'] = v ? 'Always' : subtitleModeWhenOff;
+    if (changed['autoPlayNextEpisode'] case final bool v) out['EnableNextEpisodeAutoPlay'] = v;
+    return out;
+  }
+
+  /// The subtitle setting the server gets when subtitles are turned off here.
+  String get subtitleModeWhenOff => _subtitleModeWhenOff;
+
+  /// The server now has [sent] (a snapshot of [unsent]); a setting changed again since stays waiting.
+  void markSent(Map<String, Object> sent) {
+    final now = _serverValues();
+    final before = _unsent.length;
+    _unsent.removeWhere((k) => sent.containsKey(k) && sent[k] == now[k]);
+    if (_unsent.length != before) _save();
+  }
+
+  /// Forgets changes not yet sent: they were made for an account that has now signed out.
+  void forgetUnsent() {
+    if (_unsent.isEmpty) return;
+    _unsent.clear();
+    _save();
   }
 
   Map<String, dynamic> toJson() => {
@@ -140,6 +233,9 @@ class Settings extends ChangeNotifier {
     'maxStreamingBitrate': _maxStreamingBitrate,
     'skipIntros': _skipIntros.name,
     'skipCredits': _skipCredits.name,
+    'autoPlayNextEpisode': _autoPlayNextEpisode,
+    'subtitleModeWhenOff': _subtitleModeWhenOff,
+    if (_unsent.isNotEmpty) 'unsent': _unsent.toList()..sort(),
   };
 
   void _read(Map<String, dynamic> j) {
@@ -156,11 +252,19 @@ class Settings extends ChangeNotifier {
     _maxStreamingBitrate = qualityChoices[_qualityIndexFor(rate is int ? rate : null)].$2;
     _skipIntros = SegmentSkip.values.where((v) => v.name == j['skipIntros']).firstOrNull ?? SegmentSkip.ask;
     _skipCredits = SegmentSkip.values.where((v) => v.name == j['skipCredits']).firstOrNull ?? SegmentSkip.ask;
+    _autoPlayNextEpisode = pick<bool>('autoPlayNextEpisode', true);
+    _subtitleModeWhenOff = const {'Default', 'OnlyForced', 'None', 'Smart'}.contains(j['subtitleModeWhenOff']) ? j['subtitleModeWhenOff'] as String : 'Default';
+    final unsent = j['unsent'];
+    _unsent
+      ..clear()
+      ..addAll(unsent is List ? unsent.whereType<String>().where(serverKeys.contains) : const []);
   }
 
-  void _set<T>(T Function() current, void Function(T) assign, T value) {
+  /// [server] names a setting that is also kept on the server, so the change is noted for sending.
+  void _set<T>(T Function() current, void Function(T) assign, T value, {String? server}) {
     if (current() == value) return;
     assign(value);
+    if (server != null) _unsent.add(server);
     _save();
     notifyListeners();
   }

@@ -110,6 +110,36 @@ void main() {
       expect(c.session!.userId, 'u9');
     });
 
+    test('the user\'s settings are read from the user and sent back whole', () async {
+      final c = client((r) => r.method == 'GET' ? {'Id': 'u1', 'Configuration': {'SubtitleMode': 'Smart', 'OrderedViews': ['a']}} : null);
+      final config = await c.userConfiguration();
+      expect(seen.single.url.path, '/Users/u1');
+      expect(config, {'SubtitleMode': 'Smart', 'OrderedViews': ['a']});
+      await c.updateUserConfiguration({...config, 'SubtitleMode': 'Always'});
+      expect(seen.last.method, 'POST');
+      expect(seen.last.url.path, '/Users/Configuration');
+      expect(seen.last.url.queryParameters, {'userId': 'u1'});
+      expect(jsonDecode(seen.last.body), {'SubtitleMode': 'Always', 'OrderedViews': ['a']});
+    });
+
+    test('a reply with no settings in it is an error, not empty settings', () async {
+      final c = client((_) => {'Id': 'u1'});
+      await expectLater(c.userConfiguration(), throwsA(isA<JellyfinException>()));
+    });
+
+    test('change password sends both passwords; an older server gets the older address', () async {
+      final c = client((r) => r.url.path == '/Users/Password' ? 404 : null);
+      await c.changePassword(current: 'old', next: 'new');
+      expect([for (final r in seen) '${r.method} ${r.url.path}'], ['POST /Users/Password', 'POST /Users/u1/Password']);
+      expect(jsonDecode(seen.last.body), {'CurrentPw': 'old', 'NewPw': 'new'});
+    });
+
+    test('a wrong current password is reported as refused, with no second try', () async {
+      final c = client((_) => 403);
+      await expectLater(c.changePassword(current: 'bad', next: 'new'), throwsA(isA<JellyfinException>().having((e) => e.isUnauthorized, 'isUnauthorized', isTrue)));
+      expect(seen, hasLength(1));
+    });
+
     test('items query', () async {
       final c = client((_) => {'Items': [{'Id': 'a', 'Name': 'A', 'Type': 'Movie'}], 'TotalRecordCount': 40, 'StartIndex': 20});
       final r = await c.items(parentId: 'lib', includeItemTypes: const ['Movie'], sortBy: const [SortBy.sortName], limit: 20, startIndex: 20, recursive: true);

@@ -208,6 +208,33 @@ class JellyfinClient {
     return result;
   }
 
+  /// The signed-in user's settings as the server keeps them (Jellyfin's UserConfiguration: audio
+  /// and subtitle language, subtitle mode, next-episode autoplay and more), exactly as sent.
+  Future<Map<String, dynamic>> userConfiguration() async {
+    final user = await _getMap('/Users/$_user');
+    final config = user['Configuration'];
+    if (config is! Map<String, dynamic>) throw JellyfinException(0, 'GET', '/Users/$_user', 'no settings in the reply');
+    return config;
+  }
+
+  /// Replaces the user's settings on the server. The server keeps nothing that is left out, so
+  /// send what [userConfiguration] returned with only the wanted values changed.
+  Future<void> updateUserConfiguration(Map<String, dynamic> configuration) => _postForUser('Configuration', configuration);
+
+  /// Changes the signed-in user's password. A wrong [current] password is refused by the server
+  /// ([JellyfinException.isUnauthorized]). The server signs the account's other devices out.
+  Future<void> changePassword({required String current, required String next}) => _postForUser('Password', {'CurrentPw': current, 'NewPw': next});
+
+  /// POST /Users/[what]?userId=…, or /Users/{id}/[what] on a server from before that address existed.
+  Future<void> _postForUser(String what, Object body) async {
+    try {
+      await _send('POST', '/Users/$what', query: {'userId': _user}, body: body);
+    } on JellyfinException catch (e) {
+      if (e.statusCode != 404 && e.statusCode != 405) rethrow;
+      await _send('POST', '/Users/$_user/$what', body: body);
+    }
+  }
+
   /// Ends this session on the server and forgets the token.
   Future<void> signOut() async {
     try {

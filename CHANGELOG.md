@@ -42,6 +42,10 @@ The first version. Everything below is new.
   address (a host name or IP is enough).
 - Settings for audio delay, audio and subtitle language, subtitles on by default, streaming
   quality, the bumper, online trailers and starting fullscreen.
+- Audio language, subtitles on or off, subtitle language and playing the next episode by itself
+  belong to your account: they are read from the server and sent back when changed, so the TV and
+  Jellyfin's other apps follow the same choice. Without the server the last known values apply.
+- Change your password from Settings (the current one is required).
 - User menu with Settings, Switch user and Sign out.
 
 ### Installing

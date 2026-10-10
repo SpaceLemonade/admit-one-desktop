@@ -17,9 +17,18 @@ import 'package:http/testing.dart';
 void main() {
   late Directory dir;
   final calls = <String>[];
+
+  // The account's settings as the server holds them, what was sent to change them, and the
+  // password the server expects. Kept apart from [calls], which lists everything else.
+  late Map<String, dynamic> serverConfig;
+  final configSent = <Map<String, dynamic>>[];
+  final passwordSent = <Map<String, dynamic>>[];
   setUp(() {
     dir = Directory.systemTemp.createTempSync('admit-one-settings-ui-');
     calls.clear();
+    configSent.clear();
+    passwordSent.clear();
+    serverConfig = {'AudioLanguagePreference': 'eng', 'SubtitleLanguagePreference': 'eng', 'SubtitleMode': 'Default', 'PlayDefaultAudioTrack': true, 'EnableNextEpisodeAutoPlay': true, 'OrderedViews': ['a', 'b']};
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
@@ -30,6 +39,18 @@ void main() {
     userId: 'u1',
     userName: 'Sam Carter',
     httpClient: MockClient((r) async {
+      const json = {'content-type': 'application/json'};
+      if (r.url.path == '/Users/u1') return http.Response(jsonEncode({'Id': 'u1', 'Configuration': serverConfig}), 200, headers: json);
+      if (r.url.path == '/Users/Configuration') {
+        serverConfig = jsonDecode(r.body) as Map<String, dynamic>;
+        configSent.add(serverConfig);
+        return http.Response('', 204);
+      }
+      if (r.url.path == '/Users/Password') {
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        passwordSent.add(body);
+        return body['CurrentPw'] == 'old-pw' ? http.Response('', 204) : http.Response('Invalid user or password entered.', 403);
+      }
       calls.add('${r.method} ${r.url.path}');
       return http.Response(jsonEncode({}), 200, headers: {'content-type': 'application/json'});
     }),
@@ -109,6 +130,16 @@ void main() {
       expect(s.maxStreamingBitrate, 4000000);
       expect(find.text('720p'), findsOneWidget);
       expect(find.textContaining('Mbps'), findsNothing, reason: 'qualities are named by picture size only');
+      await key(tester, LogicalKeyboardKey.arrowDown); // play the next episode
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(s.autoPlayNextEpisode, isFalse);
+      await key(tester, LogicalKeyboardKey.arrowDown); // intros: Off, Ask me, Skip
+      expect(s.skipIntros, SegmentSkip.ask);
+      await key(tester, LogicalKeyboardKey.arrowRight, 2);
+      expect(s.skipIntros, SegmentSkip.auto, reason: 'stops at the end of the range');
+      await key(tester, LogicalKeyboardKey.arrowDown); // end credits
+      await key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(s.skipCredits, SegmentSkip.off);
       await key(tester, LogicalKeyboardKey.arrowDown); // bumper
       await key(tester, LogicalKeyboardKey.enter);
       expect(s.playBumper, isFalse);
@@ -118,6 +149,68 @@ void main() {
       await key(tester, LogicalKeyboardKey.arrowDown); // start fullscreen
       await key(tester, LogicalKeyboardKey.space);
       expect(s.startFullscreen, isTrue);
+    });
+
+    testWidgets('the account\'s settings come from the server, and a change goes back to it', (tester) async {
+      serverConfig['SubtitleMode'] = 'Always';
+      serverConfig['SubtitleLanguagePreference'] = 'spa';
+      final s = Settings();
+      await show(tester, const SettingsScreen(), settings: s);
+      expect(s.subtitlesOn, isTrue);
+      expect(find.text('Spanish'), findsOneWidget);
+      expect(configSent, isEmpty, reason: 'reading sends nothing');
+      await key(tester, LogicalKeyboardKey.arrowDown, 2); // show subtitles
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(s.subtitlesOn, isFalse);
+      expect(configSent.single, {'AudioLanguagePreference': 'eng', 'SubtitleLanguagePreference': 'spa', 'SubtitleMode': 'Default', 'PlayDefaultAudioTrack': true, 'EnableNextEpisodeAutoPlay': true, 'OrderedViews': ['a', 'b']});
+      await key(tester, LogicalKeyboardKey.arrowUp, 2); // audio delay stays on this computer
+      await key(tester, LogicalKeyboardKey.arrowRight);
+      expect(configSent, hasLength(1));
+    });
+
+    testWidgets('change password: mistakes are caught here, a wrong current password by the server', (tester) async {
+      await show(tester, const SettingsScreen());
+      await tester.ensureVisible(find.text('Password'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Password'));
+      await tester.pumpAndSettle();
+      expect(find.text('For Sam Carter, on every device.'), findsOneWidget);
+      Future<void> fill(String current, String next, String again) async {
+        await tester.enterText(find.widgetWithText(TextField, 'Current password'), current);
+        await tester.enterText(find.widgetWithText(TextField, 'New password'), next);
+        await tester.enterText(find.widgetWithText(TextField, 'New password again'), again);
+        await tester.tap(find.text('Change password'));
+        await tester.pumpAndSettle();
+      }
+
+      await fill('old-pw', 'new-pw', 'new-pW');
+      expect(find.text('The two new passwords are not the same.'), findsOneWidget);
+      await fill('old-pw', '', '');
+      expect(find.text('Type a new password.'), findsOneWidget);
+      expect(passwordSent, isEmpty, reason: 'nothing reaches the server until the form makes sense');
+      await fill('guess', 'new-pw', 'new-pw');
+      expect(find.text('The current password is wrong. Nothing was changed.'), findsOneWidget);
+      await fill('old-pw', 'new-pw', 'new-pw');
+      expect(passwordSent.last, {'CurrentPw': 'old-pw', 'NewPw': 'new-pw'});
+      expect(find.text('PASSWORD CHANGED'), findsOneWidget);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.text('PASSWORD CHANGED'), findsNothing);
+      expect(find.text('SETTINGS'), findsOneWidget);
+    });
+
+    testWidgets('change password by keyboard: Enter moves down the fields, Esc closes without changing', (tester) async {
+      await show(tester, const SettingsScreen());
+      await tester.ensureVisible(find.text('Password'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Password'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Current password'), 'old-pw');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, 'New password')).focusNode!.hasFocus, isTrue);
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(find.text('CHANGE PASSWORD'), findsNothing);
+      expect(passwordSent, isEmpty);
     });
 
     testWidgets('a language not in the list is shown as it is and steps into the list', (tester) async {
