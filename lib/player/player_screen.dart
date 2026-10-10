@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -538,6 +539,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _seekBy(Duration d) => _player.seek(_player.state.position + d);
 
+  // Two-finger sideways swipe on a trackpad scrubs: every 40 pixels of travel is five seconds,
+  // forwards for the motion that scrolls a page forwards.
+  double _scrub = 0;
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || _preRoll || _panel != _Panel.none) return;
+    final d = event.scrollDelta;
+    if (d.dx.abs() < d.dy.abs() * 1.5 || d.dx == 0) return;
+    _scrub += d.dx;
+    final steps = (_scrub / 40).truncate();
+    if (steps == 0) return;
+    _scrub -= steps * 40;
+    _seekBy(Duration(seconds: 5 * steps));
+    _poke();
+  }
+
   // ---- keys ----------------------------------------------------------------------------------
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -635,7 +652,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: MouseRegion(
         cursor: _showBar || _preRoll ? SystemMouseCursors.basic : SystemMouseCursors.none,
         onHover: (_) => _poke(),
-        child: Material(
+        child: Listener(
+          onPointerSignal: _onPointerSignal,
+          child: Material(
           color: Colors.black,
           child: Stack(
             fit: StackFit.expand,
@@ -715,6 +734,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 if (_switching) const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3))),
               ],
             ],
+          ),
           ),
         ),
       ),

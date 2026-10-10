@@ -30,6 +30,7 @@ import 'screens/sign_in_screen.dart';
 import 'screens/title_screen.dart';
 import 'theme/ember.dart';
 import 'screens/settings_screen.dart';
+import 'widgets/swipe_back.dart';
 import 'widgets/top_bar.dart';
 import 'widgets/user_menu.dart';
 
@@ -371,12 +372,17 @@ class _ShellState extends State<_Shell> {
                     children: [
                       Positioned.fill(
                         child: ClipRect(
-                          child: TopBarHost(
-                            child: Navigator(
-                              key: _nav,
-                              observers: [_routes],
-                              onGenerateRoute: (_) => MaterialPageRoute(
-                                builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+                          // Two-finger swipe on a trackpad goes back (not in the player, where it scrubs).
+                          child: SwipeBack(
+                            canGoBack: () => !_routes.inPlayer && (_nav.currentState?.canPop() ?? false),
+                            onBack: _back,
+                            child: TopBarHost(
+                              child: Navigator(
+                                key: _nav,
+                                observers: [_routes],
+                                onGenerateRoute: (_) => MaterialPageRoute(
+                                  builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+                                ),
                               ),
                             ),
                           ),
