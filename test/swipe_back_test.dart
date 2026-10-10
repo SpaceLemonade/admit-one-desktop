@@ -26,7 +26,7 @@ void main() {
   }
 
   Widget app({required VoidCallback onBack, bool canGoBack = true, Widget? child}) => MaterialApp(
-        home: SwipeBack(canGoBack: () => canGoBack, onBack: onBack, child: child ?? const ColoredBox(color: Colors.black)),
+        home: SwipeBack(canGoBack: (_) => canGoBack, onBack: onBack, child: child ?? const ColoredBox(color: Colors.black)),
       );
 
   testWidgets('a sideways swipe towards back goes back once, however far it coasts', (tester) async {
@@ -81,13 +81,57 @@ void main() {
   testWidgets('with a forward action, fingers moving left go forward and right go back', (tester) async {
     final went = <String>[];
     await tester.pumpWidget(MaterialApp(
-      home: SwipeBack(canGoBack: () => true, onBack: () => went.add('back'), canGoForward: () => true, onForward: () => went.add('forward'), child: const ColoredBox(color: Colors.black)),
+      home: SwipeBack(canGoBack: (overRow) => !overRow, onBack: () => went.add('back'), canGoForward: (overRow) => !overRow, onForward: () => went.add('forward'), child: const ColoredBox(color: Colors.black)),
     ));
     await pan(tester, const Offset(400, 300), const Offset(-SwipeBack.threshold * 2, 0));
     await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 2, 0));
     await swipe(tester, const Offset(400, 300), SwipeBack.threshold * 2);
     await tester.pump(const Duration(milliseconds: 400));
     expect(went, ['forward', 'back', 'forward']);
+  });
+
+  testWidgets('a swipe that starts over a row, or just after one was scrolled, is reported as such', (tester) async {
+    final went = <String>[];
+    final controller = ScrollController(initialScrollOffset: 600);
+    await tester.pumpWidget(MaterialApp(
+      home: SwipeBack(
+        canGoBack: (overRow) => !overRow,
+        onBack: () => went.add('back'),
+        canGoForward: (overRow) => !overRow,
+        onForward: () => went.add('forward'),
+        child: Column(
+          children: [
+            const SizedBox(height: 200), // open space above the row
+            SwipeBack.rowArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 30), // the row's heading and margins count too
+                child: SizedBox(
+                  height: 120,
+                  child: ListView.builder(controller: controller, scrollDirection: Axis.horizontal, itemCount: 12, itemBuilder: (_, i) => SizedBox(width: 200, child: Text('$i'))),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ));
+    // on the row's own margin: nothing scrolls there, but it still belongs to the row
+    await pan(tester, const Offset(400, 215), const Offset(-SwipeBack.threshold * 2, 0));
+    expect(went, isEmpty);
+    // the row at its end: a fresh swipe onwards must not become a page change
+    controller.jumpTo(controller.position.maxScrollExtent);
+    await tester.pump();
+    await pan(tester, const Offset(400, 290), const Offset(-SwipeBack.threshold * 2, 0));
+    expect(went, isEmpty);
+    // scroll the row, then at once swipe in the open space above it: still "for the rows"
+    await pan(tester, const Offset(400, 290), const Offset(300, 0));
+    await pan(tester, const Offset(400, 100), const Offset(-SwipeBack.threshold * 2, 0));
+    expect(went, isEmpty);
+    // a moment later the same swipe in open space is a page change
+    await tester.pumpAndSettle(); // the row's coasting has stopped
+    await tester.runAsync(() => Future<void>.delayed(SwipeBack.afterRowScroll + const Duration(milliseconds: 150)));
+    await pan(tester, const Offset(400, 100), const Offset(-SwipeBack.threshold * 2, 0));
+    expect(went, ['forward']);
   });
 
   group('as a trackpad pan (Linux)', () {

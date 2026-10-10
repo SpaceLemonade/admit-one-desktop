@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/ember.dart';
 
@@ -18,13 +19,24 @@ class SwipeBack extends StatefulWidget {
   final Widget child;
 
   /// Whether a swipe with the fingers moving right has anywhere to go (back a page, or to the
-  /// tab on the left). The arrow does not show otherwise.
-  final bool Function() canGoBack;
+  /// tab on the left). The arrow does not show otherwise. [overRow] is true when the swipe began
+  /// over a sideways row ([SwipeBack.rowArea]) or just after one was scrolled: the app should
+  /// then refuse anything as large as changing tabs.
+  final bool Function(bool overRow) canGoBack;
   final VoidCallback onBack;
 
   /// The same for the fingers moving left (the tab on the right). Null: no such gesture.
-  final bool Function()? canGoForward;
+  final bool Function(bool overRow)? canGoForward;
   final VoidCallback? onForward;
+
+  /// Wrap a sideways-scrolling row (its heading and the space around it too) in this, so that a
+  /// swipe meant for the row is never taken for a swipe between pages.
+  static Widget rowArea({required Widget child}) => MetaData(metaData: _rowMarker, behavior: HitTestBehavior.translucent, child: child);
+
+  static const Object _rowMarker = _RowMarker();
+
+  /// How long after a row last moved sideways a new swipe still counts as "for the rows".
+  static const Duration afterRowScroll = Duration(milliseconds: 900);
 
   /// Sideways travel, in logical pixels, that counts as "go back".
   static const double threshold = 180;
@@ -38,6 +50,8 @@ class _SwipeBackState extends State<SwipeBack> {
   bool _forward = false; // which way: fingers moving left
   bool _fired = false; // this swipe has already gone back (its coasting is ignored)
   bool _rowScrolled = false; // a row moved sideways during this swipe: the swipe was for the row
+  bool _overRow = false; // this swipe began over a row, or right after one was scrolled
+  DateTime _rowMovedAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _idle;
 
   // A trackpad swipe reaches the app in one of two forms. On Linux (and macOS) it is a "pan"
@@ -48,14 +62,25 @@ class _SwipeBackState extends State<SwipeBack> {
     _idle?.cancel();
     _fired = false;
     _rowScrolled = false;
+    _overRow = _startsOverRow(event.position, event.viewId);
     if (_travel != 0) setState(() => _travel = 0);
+  }
+
+  /// Whether a swipe starting at [position] belongs to the rows: it is over one, or one was being
+  /// scrolled a moment ago (the hand is still working the rows and drifted off).
+  bool _startsOverRow(Offset position, int viewId) {
+    if (DateTime.now().difference(_rowMovedAt) < SwipeBack.afterRowScroll) return true;
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, position, viewId);
+    return result.path.any((e) => e.target is RenderMetaData && (e.target as RenderMetaData).metaData == SwipeBack._rowMarker);
   }
 
   void _onPanUpdate(PointerPanZoomUpdateEvent event) {
     if (_fired || _rowScrolled) return;
     final pan = event.pan; // the fingers' travel so far: rightwards is positive
     final forward = pan.dx < 0;
-    if (pan.dx == 0 || pan.dx.abs() < pan.dy.abs() * 1.5 || !_can(forward)) {
+    // clearly sideways: twice as far across as up or down
+    if (pan.dx == 0 || pan.dx.abs() < pan.dy.abs() * 2 || !_can(forward)) {
       if (_travel != 0) setState(() => _travel = 0);
       return;
     }
@@ -70,6 +95,7 @@ class _SwipeBackState extends State<SwipeBack> {
     if (d.dx.abs() < d.dy.abs() * 1.5 || d.dx == 0) return; // mostly up-and-down: not ours
     // Inner scrollables register first and win; this only runs when none of them wanted it.
     GestureBinding.instance.pointerSignalResolver.register(event, (e) {
+      if (_travel == 0 && !_fired) _overRow = _startsOverRow(e.position, e.viewId);
       _idle?.cancel();
       _idle = Timer(const Duration(milliseconds: 220), _end);
       if (_fired) return;
@@ -85,12 +111,13 @@ class _SwipeBackState extends State<SwipeBack> {
   bool _onScroll(ScrollNotification n) {
     if (n is ScrollUpdateNotification && n.metrics.axis == Axis.horizontal && (n.scrollDelta ?? 0) != 0) {
       _rowScrolled = true;
+      _rowMovedAt = DateTime.now();
       if (_travel != 0) setState(() => _travel = 0);
     }
     return false;
   }
 
-  bool _can(bool forward) => forward ? (widget.onForward != null && (widget.canGoForward?.call() ?? true)) : widget.canGoBack();
+  bool _can(bool forward) => forward ? (widget.onForward != null && (widget.canGoForward?.call(_overRow) ?? true)) : widget.canGoBack(_overRow);
 
   void _advance(double travel, bool forward) {
     final next = travel.clamp(0.0, SwipeBack.threshold * 1.2);
@@ -157,4 +184,8 @@ class _SwipeBackState extends State<SwipeBack> {
       ),
     );
   }
+}
+
+class _RowMarker {
+  const _RowMarker();
 }

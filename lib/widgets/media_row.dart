@@ -8,6 +8,7 @@ import '../app/disk_cache.dart';
 import '../app/transitions.dart';
 import '../theme/ember.dart';
 import 'poster_card.dart';
+import 'swipe_back.dart';
 
 /// A titled, horizontally scrolling row of cards. Loads its items when first built (so rows far
 /// down the page cost nothing until reached) and shows a quiet placeholder meanwhile.
@@ -65,7 +66,10 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       setState(() => _shown = saved);
       // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
       // ignore: avoid_print
-      if (Platform.environment['ADMITONE_TIMING'] == '1') print('ROW ${sinceStart.elapsedMilliseconds} ms: ${widget.title} (${fromCache ? 'saved copy' : 'from the server'}, ${saved.length} items)');
+      if (Platform.environment['ADMITONE_TIMING'] == '1')
+        print(
+          'ROW ${sinceStart.elapsedMilliseconds} ms: ${widget.title} (${fromCache ? 'saved copy' : 'from the server'}, ${saved.length} items)',
+        );
       if (!fromCache) return; // that was already the current list
       final fresh = await widget.load();
       if (mounted && widget.refresh == RowRefresh.visible) setState(() => _shown = fresh);
@@ -91,51 +95,55 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       builder: (context) {
         final items = _shown;
         if (items != null && items.isEmpty && widget.hideWhenEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(widget.horizontalPadding + 12, 0, 48, 2),
-                child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
-              ),
-              SizedBox(
-                height: widget.height + 12 + 44,
-                child: items == null
-                    ? const SizedBox.shrink()
-                    : FocusTraversalGroup(
-                        policy: ReadingOrderTraversalPolicy(),
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
-                          itemCount: items.length,
-                          itemBuilder: (context, i) {
-                            final it = items[i];
-                            final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
-                            final sub = it.isEpisode
-                                ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
-                                : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
-                            final pct = widget.showProgress ? it.userData?.playedPercentage : null;
-                            return PosterCard(
-                              item: it,
-                              wide: widget.wide,
-                              height: widget.height,
-                              autofocus: widget.autofocusFirst && i == 0,
-                              imageUrl: widget.wide
-                                  ? (api.backdropUrl(it, maxWidth: artPixels(context, widget.height * 16 / 9)) ?? api.posterUrl(it, maxHeight: artPixels(context, widget.height)))
-                                  : api.posterUrl(it, maxHeight: artPixels(context, widget.height)),
-                              progress: pct == null ? null : pct / 100,
-                              caption: caption,
-                              subcaption: sub,
-                              onOpen: () => widget.onOpen(it),
-                              onFocus: widget.onFocusItem == null ? null : () => widget.onFocusItem!(it),
-                            );
-                          },
+        // the whole band, heading and margins included, belongs to the row for trackpad swipes
+        return SwipeBack.rowArea(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(widget.horizontalPadding + 12, 0, 48, 2),
+                  child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+                ),
+                SizedBox(
+                  height: widget.height + 12 + 44,
+                  child: items == null
+                      ? const SizedBox.shrink()
+                      : FocusTraversalGroup(
+                          policy: ReadingOrderTraversalPolicy(),
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
+                            itemCount: items.length,
+                            itemBuilder: (context, i) {
+                              final it = items[i];
+                              final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
+                              final sub = it.isEpisode
+                                  ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
+                                  : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
+                              final pct = widget.showProgress ? it.userData?.playedPercentage : null;
+                              return PosterCard(
+                                item: it,
+                                wide: widget.wide,
+                                height: widget.height,
+                                autofocus: widget.autofocusFirst && i == 0,
+                                imageUrl: widget.wide
+                                    ? (api.backdropUrl(it, maxWidth: artPixels(context, widget.height * 16 / 9)) ??
+                                          api.posterUrl(it, maxHeight: artPixels(context, widget.height)))
+                                    : api.posterUrl(it, maxHeight: artPixels(context, widget.height)),
+                                progress: pct == null ? null : pct / 100,
+                                caption: caption,
+                                subcaption: sub,
+                                onOpen: () => widget.onOpen(it),
+                                onFocus: widget.onFocusItem == null ? null : () => widget.onFocusItem!(it),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         );
       },

@@ -398,9 +398,11 @@ class _ShellState extends State<_Shell> {
                           // side; deeper in (a title, a genre) a swipe right goes back. Not in the player, where
                           // they scrub.
                           child: SwipeBack(
-                            canGoBack: () => !_routes.inPlayer && (!_routes.onTabRoot || _tabIndex > 0),
+                            // A swipe that began over a row of posters (or just after scrolling one) may
+                            // go back a page, but never changes tabs: that is how rows got mistaken for tabs.
+                            canGoBack: (overRow) => !_routes.inPlayer && (_routes.onTabRoot ? (!overRow && _tabIndex > 0) : true),
                             onBack: () => _routes.onTabRoot ? _stepTab(-1) : _back(),
-                            canGoForward: () => !_routes.inPlayer && _routes.onTabRoot && _tabIndex < _tabs.length - 1,
+                            canGoForward: (overRow) => !overRow && !_routes.inPlayer && _routes.onTabRoot && _tabIndex < _tabs.length - 1,
                             onForward: () => _stepTab(1),
                             child: TopBarHost(
                               child: Navigator(
