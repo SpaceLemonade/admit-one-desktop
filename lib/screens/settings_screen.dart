@@ -90,7 +90,7 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         section('Playback and window'),
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
-                        toggle('Start fullscreen', 'Open Blockbuster filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
+                        toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
                         section('Account'),
                         if (api != null)
                           _Row(

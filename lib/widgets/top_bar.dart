@@ -49,7 +49,7 @@ class TopBar extends StatelessWidget {
               maintainState: true,
               child: Padding(padding: const EdgeInsets.only(right: 8), child: _BackArrow(onPressed: onBack ?? () {})),
             ),
-            Text(tiny ? 'BB' : 'BLOCKBUSTER',
+            Text(tiny ? 'A1' : 'ADMIT ONE',
                 style: TextStyle(fontFamily: Ember.titleFont, fontSize: compact ? 32 : 42, color: Ember.accent, letterSpacing: 1.5, height: 1)),
             SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
             Expanded(

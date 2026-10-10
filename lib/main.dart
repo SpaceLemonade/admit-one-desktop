@@ -28,28 +28,34 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await windowManager.ensureInitialized();
+  // The app used to be called Blockbuster: carry its saved sign-in and settings over once.
+  final home = Platform.environment['HOME'];
+  if (home != null) {
+    final oldDir = Directory('$home/.config/blockbuster'), newDir = Directory('$home/.config/admit-one');
+    if (oldDir.existsSync() && !newDir.existsSync()) oldDir.renameSync(newDir.path);
+  }
   final store = SessionStore();
   final deviceId = await store.deviceId();
   var session = await store.load();
-  // Until the sign-in screen lands: BLOCKBUSTER_DEV_KEY=1 signs in with the laptop's API key.
-  if (session == null && Platform.environment['BLOCKBUSTER_DEV_KEY'] == '1') {
+  // Until the sign-in screen lands: ADMITONE_DEV_KEY=1 signs in with the laptop's API key.
+  if (session == null && Platform.environment['ADMITONE_DEV_KEY'] == '1') {
     final key = File('${Platform.environment['HOME']}/.config/send-to-jellyfin/api-key').readAsStringSync().trim();
     session = Session(serverUrl: _defaultServer, userId: '43bae058534e488e9b94f26d672088c3', accessToken: key, userName: 'SpaceLemonade');
   }
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
   final settings = Settings.load();
   if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
-  runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: settings, child: const BlockbusterApp()));
+  runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: settings, child: const AdmitOneApp()));
 }
 
-class BlockbusterApp extends StatelessWidget {
-  const BlockbusterApp({super.key});
+class AdmitOneApp extends StatelessWidget {
+  const AdmitOneApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     return MaterialApp(
-      title: 'Blockbuster',
+      title: 'Admit One',
       debugShowCheckedModeBanner: false,
       theme: Ember.theme(),
       home: ValueListenableBuilder<JellyfinClient?>(
@@ -84,20 +90,20 @@ class _ShellState extends State<_Shell> {
   @override
   void initState() {
     super.initState();
-    // Development aid: BLOCKBUSTER_START=movies|shows|genres opens that screen at launch.
-    final start = Platform.environment['BLOCKBUSTER_START'];
-    final open = Platform.environment['BLOCKBUSTER_OPEN']; // an item id to open on the title page
+    // Development aid: ADMITONE_START=movies|shows|genres opens that screen at launch.
+    final start = Platform.environment['ADMITONE_START'];
+    final open = Platform.environment['ADMITONE_OPEN']; // an item id to open on the title page
     if (open != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final item = await AppScope.of(context).api.item(open);
         _openItem(item);
-        // Development aids: BLOCKBUSTER_PLAY=1 starts playing it; BLOCKBUSTER_TRAILER=1 its trailer.
-        if (Platform.environment['BLOCKBUSTER_PLAY'] == '1') {
+        // Development aids: ADMITONE_PLAY=1 starts playing it; ADMITONE_TRAILER=1 its trailer.
+        if (Platform.environment['ADMITONE_PLAY'] == '1') {
           await Future<void>.delayed(const Duration(seconds: 2));
           final ctx = _nav.currentContext;
-          if (ctx != null && ctx.mounted) await playItem(ctx, item, fromStart: Platform.environment['BLOCKBUSTER_FROM_START'] == '1');
+          if (ctx != null && ctx.mounted) await playItem(ctx, item, fromStart: Platform.environment['ADMITONE_FROM_START'] == '1');
         }
-        if (Platform.environment['BLOCKBUSTER_TRAILER'] == '1') {
+        if (Platform.environment['ADMITONE_TRAILER'] == '1') {
           await Future<void>.delayed(const Duration(seconds: 2));
           final ctx = _nav.currentContext;
           if (ctx != null && ctx.mounted) await playTrailer(ctx, item);

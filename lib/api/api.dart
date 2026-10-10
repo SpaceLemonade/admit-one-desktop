@@ -1,4 +1,4 @@
-/// The Blockbuster app's Jellyfin layer: client, models and saved session. Pure Dart.
+/// The Admit One app's Jellyfin layer: client, models and saved session. Pure Dart.
 library;
 
 export 'jellyfin_client.dart';

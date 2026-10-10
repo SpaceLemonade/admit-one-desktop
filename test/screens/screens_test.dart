@@ -2,12 +2,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blockbuster/api/api.dart';
-import 'package:blockbuster/app/app_scope.dart';
-import 'package:blockbuster/screens/sign_in_screen.dart';
-import 'package:blockbuster/screens/title_screen.dart';
-import 'package:blockbuster/theme/ember.dart';
-import 'package:blockbuster/widgets/ember_button.dart';
+import 'package:admit_one/api/api.dart';
+import 'package:admit_one/app/app_scope.dart';
+import 'package:admit_one/screens/sign_in_screen.dart';
+import 'package:admit_one/screens/title_screen.dart';
+import 'package:admit_one/theme/ember.dart';
+import 'package:admit_one/widgets/ember_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +26,7 @@ MockClient fake(Handler h, [List<String>? log]) => MockClient((r) async {
 
 void main() {
   late Directory dir;
-  setUp(() => dir = Directory.systemTemp.createTempSync('blockbuster-screens-'));
+  setUp(() => dir = Directory.systemTemp.createTempSync('admit-one-screens-'));
   tearDown(() => dir.deleteSync(recursive: true));
 
   Future<AppScope> show(WidgetTester tester, Widget screen, {JellyfinClient? client}) async {

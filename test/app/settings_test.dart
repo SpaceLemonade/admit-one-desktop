@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blockbuster/app/settings.dart';
+import 'package:admit_one/app/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   late Directory dir;
-  setUp(() => dir = Directory.systemTemp.createTempSync('blockbuster-settings-'));
+  setUp(() => dir = Directory.systemTemp.createTempSync('admit-one-settings-'));
   tearDown(() => dir.deleteSync(recursive: true));
   File file() => File('${dir.path}/settings.json');
 

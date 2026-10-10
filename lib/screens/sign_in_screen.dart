@@ -162,7 +162,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('BLOCKBUSTER', textAlign: TextAlign.center, style: t.displayLarge!.copyWith(color: Ember.accent, fontSize: 76, letterSpacing: 3)),
+                    Text('ADMIT ONE', textAlign: TextAlign.center, style: t.displayLarge!.copyWith(color: Ember.accent, fontSize: 76, letterSpacing: 3)),
                     const SizedBox(height: 6),
                     Text(_serverReachable ? (_serverName == null ? 'Sign in' : 'Sign in to $_serverName') : 'No Jellyfin server found at this address', textAlign: TextAlign.center, style: t.bodyLarge!.copyWith(color: _serverReachable ? Ember.textMuted : Ember.accent)),
                     const SizedBox(height: 28),

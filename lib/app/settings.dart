@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/api.dart';
 
-/// The user's preferences, kept in `~/.config/blockbuster/settings.json`. Listen to it to follow
+/// The user's preferences, kept in `~/.config/admit-one/settings.json`. Listen to it to follow
 /// changes; setting a value saves the file at once (it is a few hundred bytes). A missing or
 /// damaged file, or a value of the wrong type, just means the default.
 class Settings extends ChangeNotifier {

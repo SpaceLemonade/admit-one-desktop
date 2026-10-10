@@ -25,17 +25,17 @@ class Session {
   }
 }
 
-/// Reads and writes `~/.config/blockbuster/session.json` and the device id beside it.
+/// Reads and writes `~/.config/admit-one/session.json` and the device id beside it.
 class SessionStore {
   SessionStore({Directory? directory}) : directory = directory ?? defaultDirectory();
 
   final Directory directory;
 
-  /// `$XDG_CONFIG_HOME/blockbuster`, or `~/.config/blockbuster`.
+  /// `$XDG_CONFIG_HOME/admit-one`, or `~/.config/admit-one`.
   static Directory defaultDirectory() {
     final env = Platform.environment;
     final base = (env['XDG_CONFIG_HOME']?.isNotEmpty ?? false) ? env['XDG_CONFIG_HOME']! : '${env['HOME'] ?? '.'}/.config';
-    return Directory('$base/blockbuster');
+    return Directory('$base/admit-one');
   }
 
   File get _sessionFile => File('${directory.path}/session.json');
@@ -71,7 +71,7 @@ class SessionStore {
   Future<String> deviceId() async {
     try {
       final machine = (await File('/etc/machine-id').readAsString()).trim();
-      if (machine.isNotEmpty) return _hash('blockbuster-desktop:$machine');
+      if (machine.isNotEmpty) return _hash('admit-one-desktop:$machine');
     } on Object {
       // fall through to the saved random id
     }
@@ -102,7 +102,8 @@ class SessionStore {
         h ^= b;
         h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
       }
-      return h.toUnsigned(64).toRadixString(16).padLeft(16, '0');
+      // Two 32-bit halves: a 64-bit value with its top bit set would print with a minus sign.
+      return ((h >> 32) & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0') + (h & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
     }
 
     return pass(0xcbf29ce484222325) + pass(0x84222325cbf29ce4);

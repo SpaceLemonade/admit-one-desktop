@@ -45,7 +45,7 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "Blockbuster");
+    gtk_header_bar_set_title(header_bar, "Admit One");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     // A slim title bar, half the stock height (47 px -> 23 px): no room held
     // back for a subtitle, no minimum height, a smaller title and close button.
@@ -64,7 +64,7 @@ static void my_application_activate(GApplication* application) {
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "Blockbuster");
+    gtk_window_set_title(window, "Admit One");
   }
 
   gtk_window_set_default_size(window, 1600, 900);

@@ -1,20 +1,20 @@
 // Against the real server on the Pi, reading only. Uses the admin API key in
 // ~/.config/send-to-jellyfin/api-key as the token (so no password is needed) and the first
-// non-disabled user, or BLOCKBUSTER_TEST_USER. Skipped when the key or the server is missing.
-// Override the server with BLOCKBUSTER_TEST_SERVER.
+// non-disabled user, or ADMITONE_TEST_USER. Skipped when the key or the server is missing.
+// Override the server with ADMITONE_TEST_SERVER.
 @Tags(['live'])
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blockbuster/api/api.dart';
+import 'package:admit_one/api/api.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 void main() {
   final env = Platform.environment;
-  final server = env['BLOCKBUSTER_TEST_SERVER'] ?? 'http://192.0.2.10:8096';
+  final server = env['ADMITONE_TEST_SERVER'] ?? 'http://192.0.2.10:8096';
   final keyFile = File('${env['HOME']}/.config/send-to-jellyfin/api-key');
   final key = keyFile.existsSync() ? keyFile.readAsStringSync().trim() : '';
 
@@ -26,12 +26,12 @@ void main() {
       skip = 'no API key at ${keyFile.path}';
       return;
     }
-    c = JellyfinClient(serverUrl: server, deviceId: 'blockbuster-dart-test', deviceName: 'laptop (tests)', accessToken: key, timeout: const Duration(seconds: 30));
+    c = JellyfinClient(serverUrl: server, deviceId: 'admit-one-dart-test', deviceName: 'laptop (tests)', accessToken: key, timeout: const Duration(seconds: 30));
     try {
       await c.publicSystemInfo();
       final r = await http.get(Uri.parse('$server/Users'), headers: {'Authorization': 'MediaBrowser Token="$key"'});
       final users = (jsonDecode(r.body) as List).cast<Map<String, dynamic>>();
-      final wanted = env['BLOCKBUSTER_TEST_USER'];
+      final wanted = env['ADMITONE_TEST_USER'];
       final user = users.firstWhere((u) => wanted == null ? (u['Policy']?['IsDisabled'] != true) : u['Name'] == wanted);
       c.userId = user['Id'] as String;
     } on Object catch (e) {
@@ -166,7 +166,7 @@ void main() {
   });
 
   live('a wrong token is reported as unauthorized', () async {
-    final bad = JellyfinClient(serverUrl: server, deviceId: 'blockbuster-dart-test', accessToken: 'not-a-token', userId: c.userId);
+    final bad = JellyfinClient(serverUrl: server, deviceId: 'admit-one-dart-test', accessToken: 'not-a-token', userId: c.userId);
     addTearDown(bad.close);
     await expectLater(bad.userViews(), throwsA(isA<JellyfinException>().having((e) => e.isUnauthorized, 'isUnauthorized', isTrue)));
   });

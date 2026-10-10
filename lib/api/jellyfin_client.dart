@@ -1,4 +1,4 @@
-/// A small Jellyfin client: only the calls the Blockbuster app makes.
+/// A small Jellyfin client: only the calls the Admit One app makes.
 library;
 
 import 'dart:convert';
@@ -32,7 +32,7 @@ class JellyfinClient {
   JellyfinClient({
     required String serverUrl,
     required this.deviceId,
-    this.clientName = 'Blockbuster',
+    this.clientName = 'Admit One',
     this.deviceName = 'laptop',
     this.version = '0.1',
     this.accessToken,

@@ -35,10 +35,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    if (Platform.environment['BLOCKBUSTER_BENCH'] == '1') _bench();
+    if (Platform.environment['ADMITONE_BENCH'] == '1') _bench();
   }
 
-  /// Development aid (BLOCKBUSTER_BENCH=1): scroll the whole home page down and back while recording
+  /// Development aid (ADMITONE_BENCH=1): scroll the whole home page down and back while recording
   /// how long each frame took to build and to draw, then print a summary.
   Future<void> _bench() async {
     await Future<void>.delayed(const Duration(seconds: 8));

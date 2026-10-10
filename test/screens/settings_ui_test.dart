@@ -2,12 +2,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blockbuster/api/api.dart';
-import 'package:blockbuster/app/app_scope.dart';
-import 'package:blockbuster/app/settings.dart';
-import 'package:blockbuster/screens/settings_screen.dart';
-import 'package:blockbuster/theme/ember.dart';
-import 'package:blockbuster/widgets/user_menu.dart';
+import 'package:admit_one/api/api.dart';
+import 'package:admit_one/app/app_scope.dart';
+import 'package:admit_one/app/settings.dart';
+import 'package:admit_one/screens/settings_screen.dart';
+import 'package:admit_one/theme/ember.dart';
+import 'package:admit_one/widgets/user_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +18,7 @@ void main() {
   late Directory dir;
   final calls = <String>[];
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('blockbuster-settings-ui-');
+    dir = Directory.systemTemp.createTempSync('admit-one-settings-ui-');
     calls.clear();
   });
   tearDown(() => dir.deleteSync(recursive: true));

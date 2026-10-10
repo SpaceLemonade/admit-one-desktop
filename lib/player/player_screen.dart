@@ -77,7 +77,7 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player _player = Player(
-    configuration: const PlayerConfiguration(title: 'Blockbuster', bufferSize: 64 * 1024 * 1024, logLevel: MPVLogLevel.warn),
+    configuration: const PlayerConfiguration(title: 'Admit One', bufferSize: 64 * 1024 * 1024, logLevel: MPVLogLevel.warn),
   );
   late final VideoController _video = VideoController(_player, configuration: const VideoControllerConfiguration(enableHardwareAcceleration: true));
   final _focus = FocusNode();
@@ -85,9 +85,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   late int _audioDelayMs = widget.audioDelayMs;
   bool _preRoll = false;
-  bool _showStats = Platform.environment['BLOCKBUSTER_STATS'] == '1';
+  bool _showStats = Platform.environment['ADMITONE_STATS'] == '1';
   bool _showBar = true;
-  final bool _pinBar = Platform.environment['BLOCKBUSTER_PIN_BAR'] == '1'; // development aid: never hide the bar
+  final bool _pinBar = Platform.environment['ADMITONE_PIN_BAR'] == '1'; // development aid: never hide the bar
   bool _tracksChosen = false;
   bool _leaving = false;
   _Panel _panel = _Panel.none;

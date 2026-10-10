@@ -2,12 +2,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blockbuster/api/api.dart';
-import 'package:blockbuster/app/app_scope.dart';
-import 'package:blockbuster/screens/search_screen.dart';
-import 'package:blockbuster/screens/title_screen.dart';
-import 'package:blockbuster/theme/ember.dart';
-import 'package:blockbuster/widgets/top_bar.dart';
+import 'package:admit_one/api/api.dart';
+import 'package:admit_one/app/app_scope.dart';
+import 'package:admit_one/screens/search_screen.dart';
+import 'package:admit_one/screens/title_screen.dart';
+import 'package:admit_one/theme/ember.dart';
+import 'package:admit_one/widgets/top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,7 +55,7 @@ void main() {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final dir = Directory.systemTemp.createTempSync('blockbuster-search-');
+    final dir = Directory.systemTemp.createTempSync('admit-one-search-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final screen = SearchScreen(onOpenItem: opened.add, onTopBar: bar.add);
     await tester.pumpWidget(AppScope(
@@ -123,7 +123,7 @@ void main() {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final dir = Directory.systemTemp.createTempSync('blockbuster-search-');
+    final dir = Directory.systemTemp.createTempSync('admit-one-search-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final asked = <TraversalDirection>[];
     // as the app shell does: its own action for arrow keys, and the one top bar outside the page
@@ -140,7 +140,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('BLOCKBUSTER'), findsNothing, reason: 'the page leaves the bar to the shell');
+    expect(find.text('ADMIT ONE'), findsNothing, reason: 'the page leaves the bar to the shell');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
     expect(asked, [TraversalDirection.up]);
@@ -184,7 +184,7 @@ void main() {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final dir = Directory.systemTemp.createTempSync('blockbuster-search-');
+    final dir = Directory.systemTemp.createTempSync('admit-one-search-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final asked = <String>[];
     final c = JellyfinClient(

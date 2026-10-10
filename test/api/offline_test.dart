@@ -2,7 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blockbuster/api/api.dart';
+import 'package:admit_one/api/api.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -102,7 +102,7 @@ void main() {
       final r = await c.authenticateByName('Me', 'pw');
       expect(seen.single.method, 'POST');
       expect(seen.single.url.path, '/Users/AuthenticateByName');
-      expect(seen.single.headers['Authorization'], 'MediaBrowser Client="Blockbuster", Device="laptop", DeviceId="dev1", Version="0.1"');
+      expect(seen.single.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="laptop", DeviceId="dev1", Version="0.1"');
       expect(jsonDecode(seen.single.body), {'Username': 'Me', 'Pw': 'pw'});
       expect(r.userName, 'Me');
       expect(c.session!.accessToken, 'newtok');
@@ -152,7 +152,7 @@ void main() {
 
   group('session store', () {
     late Directory dir;
-    setUp(() => dir = Directory.systemTemp.createTempSync('blockbuster-test-'));
+    setUp(() => dir = Directory.systemTemp.createTempSync('admit-one-test-'));
     tearDown(() => dir.deleteSync(recursive: true));
 
     test('save, load, clear', () async {
