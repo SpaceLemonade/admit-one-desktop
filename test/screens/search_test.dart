@@ -84,9 +84,10 @@ void main() {
   testWidgets('results arrive while typing, grouped, with empty groups left out', (tester) async {
     await show(tester);
     await type(tester, 'ali');
-    // Movies and Shows are also words on the top bar, hence two of each
-    expect(find.text('Movies'), findsNWidgets(2));
-    expect(find.text('Shows'), findsNWidgets(2));
+    // (the bar's library pills come from the server's library list, which this screen's own bar
+    // is not given, so 'Movies' appears once: as the group heading)
+    expect(find.text('Movies'), findsOneWidget);
+    expect(find.text('Shows'), findsOneWidget);
     expect(find.text('People'), findsOneWidget);
     expect(find.text('Episodes'), findsNothing);
     expect(find.text('Genres'), findsOneWidget, reason: 'only the top bar entry');

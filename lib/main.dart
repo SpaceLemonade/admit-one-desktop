@@ -190,26 +190,73 @@ class _ShellState extends State<_Shell> {
     }
     if (start != null) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home)),
+        (_) async {
+          // movies/shows: the first library of that kind
+          if (start == 'movies' || start == 'shows') {
+            final view = await _view(start == 'movies' ? 'movies' : 'tvshows');
+            if (view != null) await _goToLibrary(BarLibrary(id: view.id, name: view.name, kind: view.collectionType));
+            return;
+          }
+          await _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home));
+        },
       );
     }
   }
 
-  /// Top-bar items the server has no library for.
-  Set<TopBarItem> get _hiddenTabs {
+  /// The kinds of library the app can browse. (Music, books, photos, live TV and playlists are not
+  /// offered: the app plays films and shows.) A null kind is a mixed-content folder.
+  static const _browsable = {'movies', 'tvshows', 'boxsets', 'homevideos', 'musicvideos', null};
+
+  /// The libraries that get a pill in the bar: every browsable one except the curated Genres
+  /// library, which is the Genres pill.
+  List<BaseItem> get _libraries {
     final views = _views;
-    if (views == null) return const {};
-    bool has(String type) => views.any((v) => v.collectionType == type);
-    return {if (!has('movies')) TopBarItem.movies, if (!has('tvshows')) TopBarItem.shows};
+    if (views == null) return const [];
+    final curated = curatedGenresLibrary(views);
+    return [
+      for (final v in views)
+        if (_browsable.contains(v.collectionType) && v.id != curated?.id) v,
+    ];
   }
 
+  List<BarLibrary> get _barLibraries => [for (final v in _libraries) BarLibrary(id: v.id, name: v.name, kind: v.collectionType)];
+
+  /// The first library of a kind ("movies", "tvshows"), for the start-up switch.
   Future<BaseItem?> _view(String collectionType) async {
     _views ??= await AppScope.of(context).api.userViews();
     return _views!.where((v) => v.collectionType == collectionType).firstOrNull;
   }
 
+  /// Left-to-right position of a destination in the bar, for the slide direction between tabs.
+  int _order(TopBarItem item, String? libraryId) {
+    final libs = _libraries;
+    return switch (item) {
+      TopBarItem.home => 0,
+      TopBarItem.genres => 1,
+      TopBarItem.library => 2 + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.length),
+      TopBarItem.search => 3 + libs.length,
+      TopBarItem.roulette => 4 + libs.length,
+    };
+  }
+
+  /// Show a library's contents as a tab.
+  Future<void> _goToLibrary(BarLibrary lib) async {
+    final nav = _nav.currentState!;
+    if (_routes.activeTab == TopBarItem.library && _routes.activeLibraryId == lib.id && _routes.onTabRoot) return;
+    _views ??= await AppScope.of(context).api.userViews();
+    final view = _views!.where((v) => v.id == lib.id).firstOrNull;
+    if (view == null) return;
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        settings: RouteSettings(name: 'tab:library:${lib.id}', arguments: _order(TopBarItem.library, lib.id) < _order(_routes.activeTab, _routes.activeLibraryId) ? -1 : 1),
+        builder: (_) => LibraryScreen(parent: view, active: TopBarItem.library, onOpenItem: _openItem, onTopBar: _goTo),
+      ),
+      (r) => r.isFirst,
+    );
+  }
+
   void _openItem(BaseItem item) {
-    if (item.type == 'BoxSet' || item.type == 'Genre') {
+    if (item.type == 'BoxSet' || item.type == 'Genre' || item.type == 'Folder' || item.type == 'CollectionFolder') {
       _nav.currentState!.push(
         MaterialPageRoute(
           builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
@@ -222,7 +269,7 @@ class _ShellState extends State<_Shell> {
 
   /// A page for a top-bar item: it slides in from the side that item lies on, relative to where we are.
   Route<void> _tab(TopBarItem where, WidgetBuilder builder) => MaterialPageRoute<void>(
-    settings: RouteSettings(name: 'tab:${where.name}', arguments: where.index < _routes.activeTab.index ? -1 : 1),
+    settings: RouteSettings(name: 'tab:${where.name}', arguments: _order(where, null) < _order(_routes.activeTab, _routes.activeLibraryId) ? -1 : 1),
     builder: builder,
   );
 
@@ -262,13 +309,10 @@ class _ShellState extends State<_Shell> {
           ),
           (r) => r.isFirst,
         );
-      case TopBarItem.movies || TopBarItem.shows:
-        final view = await _view(where == TopBarItem.movies ? 'movies' : 'tvshows');
-        if (view == null) return;
-        nav.pushAndRemoveUntil(
-          _tab(where, (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)),
-          (r) => r.isFirst,
-        );
+      case TopBarItem.library:
+        // (only reached by name; libraries are opened through _goToLibrary)
+        final first = _libraries.firstOrNull;
+        if (first != null) await _goToLibrary(BarLibrary(id: first.id, name: first.name, kind: first.collectionType));
       case TopBarItem.search:
         nav.pushAndRemoveUntil(_tab(where, (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
       case TopBarItem.roulette:
@@ -304,7 +348,9 @@ class _ShellState extends State<_Shell> {
                       ? const SizedBox(width: double.infinity)
                       : TopBar(
                           active: _routes.activeTab,
-                          hidden: _hiddenTabs,
+                          libraries: _barLibraries,
+                          activeLibraryId: _routes.activeLibraryId,
+                          onSelectLibrary: _goToLibrary,
                           onSelect: _goTo,
                           onBack: _routes.depth > 1 ? _back : null,
                           activeFocusNode: _barFocus,
@@ -424,12 +470,24 @@ class _RouteWatcher extends NavigatorObserver {
 
   /// The top-bar item the current page belongs to: the nearest tab page beneath it, else Home.
   TopBarItem get activeTab {
+    final name = _tabName;
+    if (name == null) return TopBarItem.home;
+    if (name.startsWith('library:')) return TopBarItem.library;
+    return TopBarItem.values.firstWhere((t) => t.name == name, orElse: () => TopBarItem.home);
+  }
+
+  /// Which library the current page belongs to, when [activeTab] is a library.
+  String? get activeLibraryId {
+    final name = _tabName;
+    return name != null && name.startsWith('library:') ? name.substring(8) : null;
+  }
+
+  String? get _tabName {
     for (final r in _stack.reversed) {
       final name = r.settings.name;
-      if (name != null && name.startsWith('tab:'))
-        return TopBarItem.values.firstWhere((t) => t.name == name.substring(4), orElse: () => TopBarItem.home);
+      if (name != null && name.startsWith('tab:')) return name.substring(4);
     }
-    return TopBarItem.home;
+    return null;
   }
 
   /// True when the current page is itself a top-bar destination (not a title or genre opened from one).

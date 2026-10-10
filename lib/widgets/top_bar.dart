@@ -7,9 +7,27 @@ import '../screens/settings_screen.dart';
 import '../theme/ember.dart';
 import 'user_menu.dart';
 
-enum TopBarItem { home, genres, movies, shows, search, roulette }
+/// The fixed destinations in the bar. Libraries (films, shows, collections, home videos) are not
+/// fixed: the server says which exist, and each gets its own pill under [TopBarItem.library].
+enum TopBarItem { home, genres, library, search, roulette }
 
-/// The bar along the top of every browsing screen: wordmark, Home / Genres / Movies / Shows /
+/// A library shown as a pill in the bar.
+class BarLibrary {
+  const BarLibrary({required this.id, required this.name, this.kind});
+  final String id;
+  final String name;
+
+  /// Jellyfin's collection type: movies, tvshows, boxsets, homevideos, musicvideos, or null for a
+  /// mixed folder.
+  final String? kind;
+
+  @override
+  bool operator ==(Object other) => other is BarLibrary && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// The bar along the top of every browsing screen: wordmark, Home / Genres / one pill per library /
 /// Search, the Roulette shuffle icon, and the clock. Items take keyboard focus like everything else.
 class TopBar extends StatelessWidget {
   const TopBar({
@@ -19,7 +37,9 @@ class TopBar extends StatelessWidget {
     this.trailing,
     this.onBack,
     this.activeFocusNode,
-    this.hidden = const {},
+    this.libraries = const [],
+    this.activeLibraryId,
+    this.onSelectLibrary,
   });
 
   final TopBarItem active;
@@ -31,8 +51,12 @@ class TopBar extends StatelessWidget {
   /// When set, a back arrow is shown at the left.
   final VoidCallback? onBack;
 
-  /// Items left out because the server has no library of that kind (no film library, say).
-  final Set<TopBarItem> hidden;
+  /// The server's libraries, in its order; each is a pill between Genres and Search.
+  final List<BarLibrary> libraries;
+
+  /// Which library pill is lit (when [active] is [TopBarItem.library]).
+  final String? activeLibraryId;
+  final void Function(BarLibrary library)? onSelectLibrary;
 
   /// Focus node for the active item, so the app can move the keyboard focus up into the bar.
   final FocusNode? activeFocusNode;
@@ -93,21 +117,13 @@ class TopBar extends StatelessWidget {
                         selected: active == TopBarItem.genres,
                         onTap: () => onSelect(TopBarItem.genres),
                       ),
-                      if (!hidden.contains(TopBarItem.movies))
+                      for (final lib in libraries)
                         _Pill(
-                          label: 'Movies',
+                          label: lib.name,
                           compact: compact,
-                          focusNode: active == TopBarItem.movies ? activeFocusNode : null,
-                          selected: active == TopBarItem.movies,
-                          onTap: () => onSelect(TopBarItem.movies),
-                        ),
-                      if (!hidden.contains(TopBarItem.shows))
-                        _Pill(
-                          label: 'Shows',
-                          compact: compact,
-                          focusNode: active == TopBarItem.shows ? activeFocusNode : null,
-                          selected: active == TopBarItem.shows,
-                          onTap: () => onSelect(TopBarItem.shows),
+                          focusNode: active == TopBarItem.library && activeLibraryId == lib.id ? activeFocusNode : null,
+                          selected: active == TopBarItem.library && activeLibraryId == lib.id,
+                          onTap: () => onSelectLibrary?.call(lib),
                         ),
                       _Pill(
                         label: 'Search',

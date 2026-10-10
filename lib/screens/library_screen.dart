@@ -59,6 +59,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
     final parent = widget.parent!;
     if (parent.type == 'Genre') return genreTitles(api, parent, startIndex: start, limit: _page);
+    // Films and shows are listed flat; a collections library lists its collections; home videos,
+    // music videos and mixed folders are browsed folder by folder, as they are on the disk.
     final types = switch (parent.collectionType) {
       'movies' => const ['Movie'],
       'tvshows' => const ['Series'],
