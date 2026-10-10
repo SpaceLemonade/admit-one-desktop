@@ -288,7 +288,9 @@ class JellyfinClient {
   ///
   /// With [maxStreamingBitrate] (bits per second) the server is held to that rate: a file above
   /// it comes back with a `transcodingUrl` (see [transcodeUrl]) for a converted stream, a file
-  /// within it is still played directly. Null means no limit: the original file. Turning off
+  /// within it is still played directly. Null means no limit: the original file. [maxHeight]
+  /// (pixels, e.g. 720) also limits the picture size: a larger picture is converted down to it,
+  /// so a quality named after a picture size delivers that size. Turning off
   /// [enableDirectPlay] and [enableDirectStream] forces conversion.
   Future<PlaybackInfo> playbackInfo(
     String itemId, {
@@ -297,6 +299,7 @@ class JellyfinClient {
     int? subtitleStreamIndex,
     int? startTimeTicks,
     int? maxStreamingBitrate,
+    int? maxHeight,
     bool enableDirectPlay = true,
     bool enableDirectStream = true,
   }) async {
@@ -311,7 +314,7 @@ class JellyfinClient {
       'EnableDirectStream': enableDirectStream,
       'EnableTranscoding': true,
       'AutoOpenLiveStream': false,
-      'DeviceProfile': deviceProfile(maxStreamingBitrate: maxStreamingBitrate),
+      'DeviceProfile': deviceProfile(maxStreamingBitrate: maxStreamingBitrate, maxHeight: maxHeight),
     });
     return PlaybackInfo.fromJson(r is Map<String, dynamic> ? r : const {});
   }
@@ -320,7 +323,7 @@ class JellyfinClient {
   /// any container and codec, so everything may be played directly; when the server has to
   /// convert (to fit a bitrate limit) it should make H.264 video with stereo AAC sound as HLS.
   /// Text subtitles can come as separate files; any subtitle inside the file is fine as it is.
-  static Map<String, dynamic> deviceProfile({int? maxStreamingBitrate}) => {
+  static Map<String, dynamic> deviceProfile({int? maxStreamingBitrate, int? maxHeight}) => {
     'Name': 'Admit One (mpv)',
     'MaxStreamingBitrate': ?maxStreamingBitrate,
     'MaxStaticBitrate': ?maxStreamingBitrate,
@@ -332,6 +335,18 @@ class JellyfinClient {
       {'Type': 'Video', 'Container': 'ts', 'Protocol': 'hls', 'Context': 'Streaming', 'VideoCodec': 'h264', 'AudioCodec': 'aac', 'MaxAudioChannels': '2', 'BreakOnNonKeyFrames': true},
       {'Type': 'Audio', 'Container': 'ts', 'Protocol': 'hls', 'Context': 'Streaming', 'AudioCodec': 'aac', 'MaxAudioChannels': '2'},
     ],
+    // a picture-size limit: the frame must fit a 16:9 box of that height (so a wide 1920x800 film
+    // counts as 1080p, not 720p)
+    if (maxHeight != null)
+      'CodecProfiles': [
+        {
+          'Type': 'Video',
+          'Conditions': [
+            {'Condition': 'LessThanEqual', 'Property': 'Height', 'Value': '$maxHeight', 'IsRequired': false},
+            {'Condition': 'LessThanEqual', 'Property': 'Width', 'Value': '${(maxHeight * 16 / 9).round()}', 'IsRequired': false},
+          ],
+        },
+      ],
     'SubtitleProfiles': [
       for (final format in ['srt', 'subrip', 'vtt', 'ass', 'ssa']) {'Format': format, 'Method': 'External'},
       for (final format in ['srt', 'subrip', 'vtt', 'ass', 'ssa', 'pgs', 'pgssub', 'dvdsub', 'dvbsub', 'sub', 'mov_text']) {'Format': format, 'Method': 'Embed'},

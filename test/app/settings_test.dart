@@ -48,24 +48,29 @@ void main() {
     expect(Settings.load(directory: dir).playBumper, isTrue);
   });
 
-  test('streaming quality: Original by default, saved as bits per second, odd values tolerated', () {
+  test('streaming quality: named by picture size; Original by default; always one of the choices', () {
     final s = Settings.load(directory: dir);
     expect(s.maxStreamingBitrate, isNull);
-    expect(s.qualityLabel, 'Original');
-    expect(Settings.qualityChoices.first, ('Original', null));
-    expect(Settings.qualityChoices.map((c) => c.$2).skip(1).toList(), [20000000, 10000000, 6000000, 4000000, 2000000, 1000000]);
-    s.maxStreamingBitrate = 6000000;
-    expect(s.qualityLabel, '720p · 6 Mbps');
-    expect(Settings.load(directory: dir).maxStreamingBitrate, 6000000);
-    s.maxStreamingBitrate = 5000000; // not one of the choices: shown as the nearest at or under it
-    expect(s.qualityLabel, '720p · 4 Mbps');
+    expect([s.qualityLabel, s.maxVideoHeight], ['Original', null]);
+    expect(Settings.qualityChoices.map((c) => c.$1).toList(), ['Original', '1080p', '720p', '480p', '360p']);
+    expect(Settings.qualityChoices.map((c) => c.$2).toList(), [null, 10000000, 4000000, 2000000, 1000000]);
+    expect(Settings.qualityHeights, hasLength(Settings.qualityChoices.length));
+    s.maxStreamingBitrate = 4000000;
+    expect([s.qualityLabel, s.maxVideoHeight], ['720p', 720]);
+    expect(Settings.load(directory: dir).maxStreamingBitrate, 4000000);
+    s.maxStreamingBitrate = 6000000; // not a choice: becomes the nearest at or under it
+    expect([s.maxStreamingBitrate, s.qualityLabel], [4000000, '720p']);
     s.maxStreamingBitrate = 500;
-    expect(s.qualityIndex, Settings.qualityChoices.length - 1);
+    expect([s.maxStreamingBitrate, s.qualityLabel, s.maxVideoHeight], [1000000, '360p', 360]);
     s.maxStreamingBitrate = 0;
     expect(s.maxStreamingBitrate, isNull);
     s.maxStreamingBitrate = 2000000;
     s.maxStreamingBitrate = null;
     expect(Settings.load(directory: dir).maxStreamingBitrate, isNull);
+    // values saved by the earlier, bitrate-named list
+    file().writeAsStringSync('{"maxStreamingBitrate": 20000000}');
+    expect(Settings.load(directory: dir).qualityLabel, '1080p');
+    expect(Settings.load(directory: dir).maxStreamingBitrate, 10000000);
     file().writeAsStringSync('{"maxStreamingBitrate": "fast"}');
     expect(Settings.load(directory: dir).maxStreamingBitrate, isNull);
   });

@@ -92,7 +92,7 @@ class SettingsScreen extends StatelessWidget {
                         section('Playback and window'),
                         _Row(
                           title: 'Streaming quality',
-                          note: 'Original plays every file as it is: best at home. Lower settings have the server convert the video to fit a slower connection, which needs a server strong enough to do it.',
+                          note: 'Original plays every file as it is: best at home. The smaller picture sizes have the server convert the video to fit a slower connection, which needs a server strong enough to do it.',
                           value: s.qualityLabel,
                           onStep: (step) => s.maxStreamingBitrate = Settings.qualityChoices[(s.qualityIndex + step).clamp(0, Settings.qualityChoices.length - 1)].$2,
                           canStepDown: s.qualityIndex > 0,

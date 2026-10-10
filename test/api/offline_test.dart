@@ -164,6 +164,7 @@ void main() {
       final profile = body['DeviceProfile'] as Map<String, dynamic>;
       expect(profile['DirectPlayProfiles'], [{'Type': 'Video'}, {'Type': 'Audio'}]);
       expect(profile.containsKey('MaxStreamingBitrate'), isFalse);
+      expect(profile.containsKey('CodecProfiles'), isFalse, reason: 'no picture-size limit unless asked');
       final video = (profile['TranscodingProfiles'] as List).first as Map<String, dynamic>;
       expect([video['Type'], video['Container'], video['Protocol'], video['Context'], video['VideoCodec'], video['AudioCodec'], video['MaxAudioChannels'], video['BreakOnNonKeyFrames']], ['Video', 'ts', 'hls', 'Streaming', 'h264', 'aac', '2', true]);
       final subs = (profile['SubtitleProfiles'] as List).cast<Map<String, dynamic>>();
@@ -184,10 +185,19 @@ void main() {
               {'Id': 'src1', 'Container': 'mkv', 'Bitrate': 24000000, 'SupportsDirectPlay': false, 'SupportsDirectStream': false, 'SupportsTranscoding': true, 'TranscodingUrl': path, 'TranscodingSubProtocol': 'hls', 'TranscodingContainer': 'ts'}
             ]
           });
-      final info = await c.playbackInfo('i1', mediaSourceId: 'src1', audioStreamIndex: 1, subtitleStreamIndex: 3, startTimeTicks: 600000000, maxStreamingBitrate: 6000000);
+      final info = await c.playbackInfo('i1', mediaSourceId: 'src1', audioStreamIndex: 1, subtitleStreamIndex: 3, startTimeTicks: 600000000, maxStreamingBitrate: 6000000, maxHeight: 720);
       final body = jsonDecode(seen.single.body) as Map<String, dynamic>;
       expect([body['MaxStreamingBitrate'], body['MediaSourceId'], body['AudioStreamIndex'], body['SubtitleStreamIndex'], body['StartTimeTicks']], [6000000, 'src1', 1, 3, 600000000]);
       expect((body['DeviceProfile'] as Map)['MaxStreamingBitrate'], 6000000);
+      expect((body['DeviceProfile'] as Map)['CodecProfiles'], [
+        {
+          'Type': 'Video',
+          'Conditions': [
+            {'Condition': 'LessThanEqual', 'Property': 'Height', 'Value': '720', 'IsRequired': false},
+            {'Condition': 'LessThanEqual', 'Property': 'Width', 'Value': '1280', 'IsRequired': false},
+          ],
+        }
+      ]);
       final source = info.mediaSources.single;
       expect(source.needsTranscoding, isTrue);
       expect(source.supportsDirectPlay, isFalse);

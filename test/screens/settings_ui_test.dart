@@ -105,9 +105,10 @@ void main() {
       await key(tester, LogicalKeyboardKey.arrowDown, 2); // subtitle language, then streaming quality
       await key(tester, LogicalKeyboardKey.arrowLeft);
       expect(s.maxStreamingBitrate, isNull, reason: 'Original is the top of the range');
-      await key(tester, LogicalKeyboardKey.arrowRight, 3);
-      expect(s.maxStreamingBitrate, 6000000);
-      expect(find.text('720p · 6 Mbps'), findsOneWidget);
+      await key(tester, LogicalKeyboardKey.arrowRight, 2);
+      expect(s.maxStreamingBitrate, 4000000);
+      expect(find.text('720p'), findsOneWidget);
+      expect(find.textContaining('Mbps'), findsNothing, reason: 'qualities are named by picture size only');
       await key(tester, LogicalKeyboardKey.arrowDown); // bumper
       await key(tester, LogicalKeyboardKey.enter);
       expect(s.playBumper, isFalse);
