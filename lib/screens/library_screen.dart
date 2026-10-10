@@ -12,8 +12,14 @@ import '../widgets/top_bar.dart';
 /// genre. Seven across on a wide window (fewer when narrow), loaded a page at a time as you move
 /// down, sorted by name. Arrows move the focus, Enter opens, Esc goes back.
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, this.parent, this.allGenres = false, required this.active, required this.onOpenItem, required this.onTopBar})
-      : assert(parent != null || allGenres);
+  const LibraryScreen({
+    super.key,
+    this.parent,
+    this.allGenres = false,
+    required this.active,
+    required this.onOpenItem,
+    required this.onTopBar,
+  }) : assert(parent != null || allGenres);
 
   /// The library, genre collection or built-in genre to show.
   final BaseItem? parent;
@@ -44,19 +50,40 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _loadMore();
   }
 
+  /// One page of this screen's contents, starting at [start].
+  Future<ItemsResult> _fetch(JellyfinClient api, int start) async {
+    if (widget.allGenres) {
+      final all = await api.genres(includeItemTypes: const ['Movie', 'Series']);
+      return ItemsResult(items: all, totalRecordCount: all.length, startIndex: 0);
+    }
+    final parent = widget.parent!;
+    if (parent.type == 'Genre') return genreTitles(api, parent, startIndex: start, limit: _page);
+    final types = switch (parent.collectionType) {
+      'movies' => const ['Movie'],
+      'tvshows' => const ['Series'],
+      'boxsets' => const ['BoxSet'],
+      _ => const <String>[],
+    };
+    return api.items(
+      parentId: parent.id,
+      includeItemTypes: types,
+      recursive: parent.collectionType == 'movies' || parent.collectionType == 'tvshows',
+      sortBy: const [SortBy.sortName],
+      startIndex: start,
+      limit: _page,
+    );
+  }
+
   Future<void> _loadMore() async {
     if (_loading || (_total != null && _items.length >= _total!)) return;
     _loading = true;
     final api = AppScope.of(context).api;
     final settled = afterPageTransition(context); // the grid's posters wait for the slide to finish
-    if (widget.allGenres || widget.parent!.type == 'Genre') {
-      final ItemsResult result;
-      if (widget.allGenres) {
-        final all = await api.genres(includeItemTypes: const ['Movie', 'Series']);
-        result = ItemsResult(items: all, totalRecordCount: all.length, startIndex: 0);
-      } else {
-        result = await genreTitles(api, widget.parent!, startIndex: _items.length, limit: _page);
-      }
+    final first = _items.isEmpty;
+    try {
+      // The first page comes from the copy saved last time when there is one, so the grid is there
+      // at once; the current page then replaces it if anything changed.
+      final (result, fromCache) = first ? await api.fromCache(() => _fetch(api, 0)) : (await _fetch(api, _items.length), false);
       await settled;
       if (!mounted) return;
       setState(() {
@@ -64,30 +91,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _total = result.totalRecordCount;
         _loading = false;
       });
-      return;
+      if (fromCache) {
+        final fresh = await _fetch(api, 0);
+        final same =
+            fresh.totalRecordCount == _total &&
+            fresh.items.length <= _items.length &&
+            [for (var i = 0; i < fresh.items.length; i++) fresh.items[i].id == _items[i].id].every((x) => x);
+        if (mounted && !same) {
+          setState(() {
+            _items
+              ..clear()
+              ..addAll(fresh.items);
+            _total = fresh.totalRecordCount;
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
     }
-    final parent = widget.parent!;
-    final types = switch (parent.collectionType) {
-      'movies' => const ['Movie'],
-      'tvshows' => const ['Series'],
-      'boxsets' => const ['BoxSet'],
-      _ => const <String>[],
-    };
-    final result = await api.items(
-      parentId: parent.id,
-      includeItemTypes: types,
-      recursive: parent.collectionType == 'movies' || parent.collectionType == 'tvshows',
-      sortBy: const [SortBy.sortName],
-      startIndex: _items.length,
-      limit: _page,
-    );
-    await settled;
-    if (!mounted) return;
-    setState(() {
-      _items.addAll(result.items);
-      _total = result.totalRecordCount;
-      _loading = false;
-    });
   }
 
   @override
@@ -104,8 +125,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: Text((_focused?.name ?? _title).toUpperCase(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium),
+                  child: Text(
+                    (_focused?.name ?? _title).toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.displayMedium,
+                  ),
                 ),
                 const SizedBox(width: 24),
                 Text(_total == null ? '' : '$_total items', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
@@ -113,42 +138,46 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
           Expanded(
-            child: LayoutBuilder(builder: (context, box) {
-              final columns = (box.maxWidth / 190).floor().clamp(3, 8);
-              final cardWidth = (box.maxWidth - 2 * 42) / columns - 12;
-              final cardHeight = cardWidth * 3 / 2;
-              return FocusTraversalGroup(
-                policy: ReadingOrderTraversalPolicy(),
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (n) {
-                    if (n.metrics.pixels > n.metrics.maxScrollExtent - 1200) _loadMore();
-                    return false;
-                  },
-                  child: GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(42, 4, 42, 40),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + 44),
-                    ),
-                    itemCount: _items.length,
-                    itemBuilder: (context, i) {
-                      final it = _items[i];
-                      return PosterCard(
-                        item: it,
-                        height: cardHeight,
-                        autofocus: i == 0,
-                        imageUrl: api.posterUrl(it, maxHeight: 600),
-                        caption: it.name,
-                        overlayLabel: it.type == 'Genre' ? it.name : null, // built-in genre art is a collage with no name on it
-                        subcaption: _isGenreList ? (it.childCount == null ? '' : '${it.childCount} titles') : (it.officialRating ?? it.productionYear?.toString() ?? ''),
-                        onOpen: () => widget.onOpenItem(it),
-                        onFocus: () => setState(() => _focused = it),
-                      );
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final columns = (box.maxWidth / 190).floor().clamp(3, 8);
+                final cardWidth = (box.maxWidth - 2 * 42) / columns - 12;
+                final cardHeight = cardWidth * 3 / 2;
+                return FocusTraversalGroup(
+                  policy: ReadingOrderTraversalPolicy(),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      if (n.metrics.pixels > n.metrics.maxScrollExtent - 1200) _loadMore();
+                      return false;
                     },
+                    child: GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(42, 4, 42, 40),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + 44),
+                      ),
+                      itemCount: _items.length,
+                      itemBuilder: (context, i) {
+                        final it = _items[i];
+                        return PosterCard(
+                          item: it,
+                          height: cardHeight,
+                          autofocus: i == 0,
+                          imageUrl: api.posterUrl(it, maxHeight: 600),
+                          caption: it.name,
+                          overlayLabel: it.type == 'Genre' ? it.name : null, // built-in genre art is a collage with no name on it
+                          subcaption: _isGenreList
+                              ? (it.childCount == null ? '' : '${it.childCount} titles')
+                              : (it.officialRating ?? it.productionYear?.toString() ?? ''),
+                          onOpen: () => widget.onOpenItem(it),
+                          onFocus: () => setState(() => _focused = it),
+                        );
+                      },
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ),
         ],
       ),

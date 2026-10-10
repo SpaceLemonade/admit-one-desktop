@@ -1,6 +1,7 @@
 /// A small Jellyfin client: only the calls the Admit One app makes.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -118,8 +119,39 @@ class JellyfinClient {
     return q.isEmpty ? base : base.replace(queryParameters: q);
   }
 
+  /// Where replies to read-only requests are kept between runs; null (the default) keeps nothing.
+  ResponseCache? responseCache;
+
+  /// Runs [body] answering its read-only requests from [responseCache] where a saved reply exists,
+  /// and from the server otherwise. The bool is true when every request was answered from the cache
+  /// (so the caller knows the result may be out of date and can fetch a fresh one afterwards).
+  Future<(T, bool)> fromCache<T>(Future<T> Function() body) async {
+    final use = _CacheUse();
+    final value = await runZoned(body, zoneValues: {_cacheFirst: use});
+    return (value, use.asked && !use.missed);
+  }
+
+  static final Object _cacheFirst = Object();
+
   Future<Object?> _send(String method, String path, {Map<String, Object?> query = const {}, Object? body}) async {
-    final request = http.Request(method, _uri(path, query))..headers.addAll(_headers);
+    final uri = _uri(path, query);
+    final cache = method == 'GET' ? responseCache : null;
+    // The signed-in user is part of the key: the same address answers differently per user.
+    final cacheKey = cache == null ? null : '${userId ?? ''} $uri';
+    final use = Zone.current[_cacheFirst];
+    if (cache != null && use is _CacheUse) {
+      use.asked = true;
+      final saved = cache.read(cacheKey!);
+      if (saved != null) {
+        try {
+          return jsonDecode(saved);
+        } on FormatException {
+          // a damaged entry: fall through to the server
+        }
+      }
+      use.missed = true;
+    }
+    final request = http.Request(method, uri)..headers.addAll(_headers);
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
@@ -135,7 +167,10 @@ class JellyfinClient {
       throw JellyfinException(response.statusCode, method, path, text);
     }
     if (response.bodyBytes.isEmpty) return null;
-    return jsonDecode(utf8.decode(response.bodyBytes));
+    final text = utf8.decode(response.bodyBytes);
+    final decoded = jsonDecode(text);
+    if (cache != null) cache.write(cacheKey!, text);
+    return decoded;
   }
 
   Future<Map<String, dynamic>> _getMap(String path, [Map<String, Object?> query = const {}]) async {
@@ -456,4 +491,16 @@ class JellyfinClient {
 
   /// Title logo for an item, or null when it has none.
   Uri? logoUrl(BaseItem item, {int? maxWidth}) => item.hasLogo ? imageUrl(item.id, kind: ImageKind.logo, tag: item.imageTags['Logo'], maxWidth: maxWidth) : null;
+}
+
+/// A store for replies to read-only requests, kept between runs so the app can show the library at
+/// once on start and refresh it afterwards. Keys are opaque strings; the client never stores a token.
+abstract interface class ResponseCache {
+  String? read(String key);
+  void write(String key, String body);
+}
+
+class _CacheUse {
+  bool asked = false;
+  bool missed = false;
 }

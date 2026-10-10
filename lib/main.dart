@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
+import 'app/disk_cache.dart';
 import 'app/genres.dart';
 import 'app/playback.dart';
 import 'app/settings.dart';
@@ -29,6 +30,7 @@ import 'widgets/top_bar.dart';
 import 'widgets/user_menu.dart';
 
 Future<void> main() async {
+  sinceStart.elapsed; // start the clock used by the timing aid
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await windowManager.ensureInitialized();
@@ -42,6 +44,8 @@ Future<void> main() async {
     session = Session.fromJson(jsonDecode(File(devSession).readAsStringSync()) as Map<String, dynamic>) ?? session;
   }
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
+  client?.responseCache = const DiskResponseCache(); // lists saved between runs, so the app opens at once
+  unawaited(DiskCache.prune());
   final settings = Settings.load();
   if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
   // Closing the window or ending the app must stop a film cleanly, or the server keeps converting.
@@ -119,8 +123,13 @@ class _ShellState extends State<_Shell> {
     // Learn which libraries exist, so the bar only offers what the server has.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
-        final views = await AppScope.of(context).api.userViews();
+        final api = AppScope.of(context).api;
+        final (views, fromCache) = await api.fromCache(api.userViews);
         if (mounted) setState(() => _views = views);
+        if (fromCache) {
+          final fresh = await api.userViews();
+          if (mounted) setState(() => _views = fresh);
+        }
       } catch (_) {}
     });
     // Development aid: ADMITONE_START=movies|shows|genres opens that screen at launch.
@@ -206,7 +215,7 @@ class _ShellState extends State<_Shell> {
       final backdrop = AppScope.of(ctx).api.backdropUrl(item, maxWidth: width); // the same address the title page asks for
       if (backdrop != null) {
         try {
-          await precacheImage(NetworkImage(backdrop.toString()), ctx).timeout(const Duration(milliseconds: 600));
+          await precacheImage(cachedImage(backdrop.toString()), ctx).timeout(const Duration(milliseconds: 600));
         } catch (_) {}
       }
     }

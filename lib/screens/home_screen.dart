@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../app/disk_cache.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/genres.dart';
@@ -29,7 +31,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final JellyfinClient _api = AppScope.of(context).api;
   late final Future<BaseItem?> _featured = _loadFeatured();
-  late final Future<List<BaseItem>> _views = _api.userViews();
+  late final Future<List<BaseItem>> _views = _savedFirst(_api.userViews);
   late final Future<List<BaseItem>> _genres = _loadGenres();
   final _scroll = ScrollController();
 
@@ -73,13 +75,24 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<BaseItem?> _loadFeatured() async {
-    final latest = await _api.latest(includeItemTypes: const ['Movie'], limit: 24);
+    final latest = await _savedFirst(() => _api.latest(includeItemTypes: const ['Movie'], limit: 24));
     final withArt = latest.where((m) => m.backdropImageTags.isNotEmpty).toList();
     if (withArt.isEmpty) return null;
     return withArt[Random().nextInt(withArt.length)];
   }
 
-  Future<List<BaseItem>> _loadGenres() async => loadGenres(_api, await _views);
+  Future<List<BaseItem>> _loadGenres() async {
+    final views = await _views;
+    return _savedFirst(() => loadGenres(_api, views));
+  }
+
+  /// The copy saved from last time if there is one (and fetch the current one quietly for next
+  /// time); otherwise fetch now. For things that rarely change: libraries, genres, the banner pool.
+  Future<T> _savedFirst<T>(Future<T> Function() load) async {
+    final (value, fromCache) = await _api.fromCache(load);
+    if (fromCache) unawaited(load().then<void>((_) {}, onError: (_) {}));
+    return value;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           MediaRow(
                             key: ValueKey('genre-${g.id}'),
                             title: g.name,
+                            refresh: RowRefresh.nextTime, // shuffled: keep this visit's order, reshuffle next time
                             load: () async => (await genreTitles(_api, g, sortBy: const [SortBy.random], limit: 20)).items,
                             onOpen: widget.onOpenItem,
                           ),
@@ -185,7 +199,7 @@ class _Hero extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: 0.66,
                 heightFactor: 1,
-                child: Image.network(backdrop.toString(), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+                child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
               ),
             ),
           const DecoratedBox(

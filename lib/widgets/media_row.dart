@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/disk_cache.dart';
 import '../app/transitions.dart';
 import '../theme/ember.dart';
 import 'poster_card.dart';
@@ -21,6 +24,7 @@ class MediaRow extends StatefulWidget {
     this.onFocusItem,
     this.autofocusFirst = false,
     this.horizontalPadding = 42,
+    this.refresh = RowRefresh.visible,
   });
 
   final String title;
@@ -36,17 +40,37 @@ class MediaRow extends StatefulWidget {
   /// Left/right inset of the row's cards; the heading sits 12 px further in (over the card artwork).
   final double horizontalPadding;
 
+  /// What to do with the fresh list when the row was first shown from the saved copy.
+  final RowRefresh refresh;
+
   @override
   State<MediaRow> createState() => _MediaRowState();
 }
 
 class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin {
-  late final Future<List<BaseItem>> _items = _load();
+  List<BaseItem>? _shown;
+  bool _started = false;
 
-  Future<List<BaseItem>> _load() async {
-    final items = await widget.load();
-    if (mounted) await afterPageTransition(context); // don't add artwork while the page is sliding in
-    return items;
+  /// Show the list saved from last time at once (so the app opens with its rows already filled),
+  /// then fetch the current one: it replaces what is shown, or is only saved for next time, as
+  /// [MediaRow.refresh] says. Without a saved copy this is a plain fetch.
+  Future<void> _start() async {
+    final api = AppScope.of(context).api;
+    final settled = afterPageTransition(context); // don't add artwork while the page is sliding in
+    try {
+      final (saved, fromCache) = await api.fromCache(widget.load);
+      await settled;
+      if (!mounted) return;
+      setState(() => _shown = saved);
+      // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
+      // ignore: avoid_print
+      if (Platform.environment['ADMITONE_TIMING'] == '1') print('ROW ${sinceStart.elapsedMilliseconds} ms: ${widget.title} (${fromCache ? 'saved copy' : 'from the server'}, ${saved.length} items)');
+      if (!fromCache) return; // that was already the current list
+      final fresh = await widget.load();
+      if (mounted && widget.refresh == RowRefresh.visible) setState(() => _shown = fresh);
+    } catch (_) {
+      if (mounted && _shown == null) setState(() => _shown = const []);
+    }
   }
 
   /// Keep a row's items and sideways position when it scrolls off the page, so coming back to it
@@ -58,10 +82,13 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
   Widget build(BuildContext context) {
     super.build(context);
     final api = AppScope.of(context).api;
-    return FutureBuilder<List<BaseItem>>(
-      future: _items,
-      builder: (context, snap) {
-        final items = snap.data;
+    if (!_started) {
+      _started = true;
+      _start();
+    }
+    return Builder(
+      builder: (context) {
+        final items = _shown;
         if (items != null && items.isEmpty && widget.hideWhenEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -85,7 +112,9 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                           itemBuilder: (context, i) {
                             final it = items[i];
                             final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
-                            final sub = it.isEpisode ? '${it.episodeCode ?? ''}  ${it.name}'.trim() : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
+                            final sub = it.isEpisode
+                                ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
+                                : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
                             final pct = widget.showProgress ? it.userData?.playedPercentage : null;
                             return PosterCard(
                               item: it,
@@ -111,6 +140,16 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       },
     );
   }
+}
+
+/// How a row treats the current list when it opened from the saved one.
+enum RowRefresh {
+  /// Swap it in as soon as it arrives (Continue Watching, Recently Added: these must be right).
+  visible,
+
+  /// Keep showing the saved list and use the new one next time (shuffled rows, which would
+  /// otherwise visibly rearrange themselves a moment after opening).
+  nextTime,
 }
 
 /// Grey text used while something loads or when a row has nothing to say.

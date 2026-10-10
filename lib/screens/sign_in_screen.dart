@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../app/disk_cache.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../theme/ember.dart';
@@ -443,7 +444,7 @@ class _UserTileState extends State<_UserTile> {
                   foregroundDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: lit ? Ember.white : (widget.selected ? Ember.accent : Colors.transparent), width: 3)),
                   decoration: BoxDecoration(shape: BoxShape.circle, color: widget.selected ? Ember.accent : Ember.raised),
                   alignment: Alignment.center,
-                  child: widget.imageUrl == null ? initial : Image.network(widget.imageUrl!, width: 80, height: 80, fit: BoxFit.cover, errorBuilder: (_, _, _) => initial),
+                  child: widget.imageUrl == null ? initial : Image(image: cachedImage(widget.imageUrl!), width: 80, height: 80, fit: BoxFit.cover, errorBuilder: (_, _, _) => initial),
                 ),
                 const SizedBox(height: 8),
                 Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: lit || widget.selected ? Ember.white : Ember.textMuted, fontWeight: FontWeight.w700)),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../app/disk_cache.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/playback.dart';
@@ -155,8 +156,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                                     height: _posterH,
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(5),
-                                      child: Image.network(
-                                        api.posterUrl(_reel[i], maxHeight: 450).toString(),
+                                      child: Image(image: cachedImage(api.posterUrl(_reel[i], maxHeight: 450).toString()),
                                         fit: BoxFit.cover,
                                         gaplessPlayback: true,
                                       ),

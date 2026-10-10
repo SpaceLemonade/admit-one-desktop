@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/disk_cache.dart';
 import '../api/api.dart';
 import '../theme/ember.dart';
 
@@ -112,8 +113,7 @@ class _PosterCardState extends State<PosterCard> {
                             fit: StackFit.expand,
                             children: [
                               if (widget.imageUrl != null)
-                                Image.network(
-                                  widget.imageUrl.toString(),
+                                Image(image: cachedImage(widget.imageUrl.toString()),
                                   fit: BoxFit.cover,
                                   gaplessPlayback: true,
                                   errorBuilder: (_, _, _) =>

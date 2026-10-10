@@ -1,0 +1,156 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
+import '../api/api.dart';
+
+/// Time since the app started, for the ADMITONE_TIMING development aid.
+final Stopwatch sinceStart = Stopwatch()..start();
+
+/// What the app keeps on disk between runs so it can open at once: the server's replies to
+/// read-only requests (the library's lists) and the artwork. Lives in the user's cache folder
+/// (~/.cache/admit-one on Linux); deleting that folder is always safe.
+abstract final class DiskCache {
+  static final Directory root = _root();
+
+  static Directory _root() {
+    final env = Platform.environment;
+    final base = env['XDG_CACHE_HOME'] ?? (Platform.isWindows ? (env['LOCALAPPDATA'] ?? '.') : '${env['HOME'] ?? '.'}/.cache');
+    return Directory('$base${Platform.pathSeparator}admit-one');
+  }
+
+  static Directory get _replies => Directory('${root.path}${Platform.pathSeparator}replies');
+  static Directory get _images => Directory('${root.path}${Platform.pathSeparator}images');
+
+  /// A short, file-safe name for [key] (two 32-bit FNV-1a hashes and the length).
+  static String _name(String key) {
+    var a = 0x811c9dc5, b = 0x01000193;
+    for (final c in key.codeUnits) {
+      a = ((a ^ c) * 0x01000193) & 0xFFFFFFFF;
+      b = ((b ^ (c + 31)) * 0x811c9dc5) & 0xFFFFFFFF;
+    }
+    return '${a.toRadixString(16).padLeft(8, '0')}${b.toRadixString(16).padLeft(8, '0')}-${key.length}';
+  }
+
+  static File imageFile(String url) => File('${_images.path}${Platform.pathSeparator}${_name(url)}');
+
+  /// Forget the saved replies (on sign-out: they belong to one account). Artwork is kept.
+  static void clearReplies() {
+    try {
+      if (_replies.existsSync()) _replies.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+
+  /// Keep the artwork under [maxBytes] by deleting the pictures used longest ago. Runs once at start.
+  static Future<void> prune({int maxBytes = 600 * 1024 * 1024}) async {
+    try {
+      // saved replies not refreshed for a month belong to things no longer visited
+      if (_replies.existsSync()) {
+        final old = DateTime.now().subtract(const Duration(days: 30));
+        await for (final f in _replies.list()) {
+          if (f is File && (await f.stat()).modified.isBefore(old)) await f.delete();
+        }
+      }
+    } catch (_) {}
+    try {
+      if (!_images.existsSync()) return;
+      final files = [
+        await for (final f in _images.list())
+          if (f is File) (f, await f.stat()),
+      ];
+      var total = files.fold<int>(0, (sum, f) => sum + f.$2.size);
+      if (total <= maxBytes) return;
+      files.sort((x, y) => x.$2.accessed.compareTo(y.$2.accessed));
+      for (final (file, stat) in files) {
+        if (total <= maxBytes * 0.8) break;
+        await file.delete();
+        total -= stat.size;
+      }
+    } catch (_) {}
+  }
+}
+
+/// The saved replies, as the server client expects them.
+class DiskResponseCache implements ResponseCache {
+  const DiskResponseCache();
+
+  File _file(String key) => File('${DiskCache._replies.path}${Platform.pathSeparator}${DiskCache._name(key)}.json');
+
+  @override
+  String? read(String key) {
+    try {
+      final f = _file(key);
+      return f.existsSync() ? f.readAsStringSync() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void write(String key, String body) {
+    try {
+      final f = _file(key);
+      f.parent.createSync(recursive: true);
+      final tmp = File('${f.path}.tmp')..writeAsStringSync(body);
+      tmp.renameSync(f.path);
+    } catch (_) {}
+  }
+}
+
+/// A network picture that is saved to disk the first time and read from there afterwards.
+/// Jellyfin's image addresses change when the picture does (they carry a tag), so a saved copy
+/// never goes stale.
+ImageProvider cachedImage(String url) => _CachedImage(url);
+
+final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+
+@immutable
+class _CachedImage extends ImageProvider<_CachedImage> {
+  const _CachedImage(this.url);
+
+  final String url;
+
+  @override
+  Future<_CachedImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_CachedImage key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1, debugLabel: 'cached picture');
+
+  Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    final file = DiskCache.imageFile(url);
+    Uint8List? bytes;
+    try {
+      if (await file.exists()) bytes = await file.readAsBytes();
+    } catch (_) {}
+    if (bytes == null || bytes.isEmpty) {
+      final request = await _http.getUrl(Uri.parse(url));
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        await response.drain<void>();
+        throw HttpException('picture request failed with ${response.statusCode}', uri: Uri.parse(url).replace(query: ''));
+      }
+      bytes = await consolidateHttpClientResponseBytes(response);
+      unawaited(_save(file, bytes));
+    }
+    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+  }
+
+  static Future<void> _save(File file, Uint8List bytes) async {
+    try {
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(bytes);
+      await tmp.rename(file.path);
+    } catch (_) {}
+  }
+
+  @override
+  bool operator ==(Object other) => other is _CachedImage && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
+}

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../api/api.dart';
+import 'disk_cache.dart';
 import 'settings.dart';
 
 /// What every screen needs: the signed-in Jellyfin client, the session store and the settings. Provided once at the
@@ -23,12 +24,14 @@ class AppScope extends InheritedWidget {
 
   /// After a successful sign-in: keep the client and persist its session.
   Future<void> signedIn(JellyfinClient c) async {
+    c.responseCache = const DiskResponseCache();
     client.value = c;
     await store.save(c.session!);
   }
 
   Future<void> signOut() async {
     await store.clear();
+    DiskCache.clearReplies(); // the saved lists belong to the account that just left
     client.value = null;
   }
 

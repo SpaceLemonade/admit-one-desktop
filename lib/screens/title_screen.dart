@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/disk_cache.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/transitions.dart';
@@ -211,7 +212,7 @@ class _TitleScreenState extends State<TitleScreen> {
                 child: SizedBox(
                   width: size.width * 0.78,
                   height: size.height * 0.86,
-                  child: Image.network(backdrop.toString(), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink(), frameBuilder: (_, child, frame, sync) => AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 350), child: child)),
+                  child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink(), frameBuilder: (_, child, frame, sync) => AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 350), child: child)),
                 ),
               ),
             const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Ember.ground, Ember.ground, Color(0x992F3128), Color(0x002F3128)], stops: [0, 0.22, 0.48, 0.8]))),
@@ -234,12 +235,12 @@ class _TitleScreenState extends State<TitleScreen> {
                             if (_isPerson && _item.hasPrimaryImage)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 18),
-                                child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(api.posterUrl(_item, maxHeight: 440).toString(), height: 220, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+                                child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image(image: cachedImage(api.posterUrl(_item, maxHeight: 440).toString()), height: 220, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
                               ),
                             if (logo != null)
                               ConstrainedBox(
                                 constraints: const BoxConstraints(maxHeight: 170, maxWidth: 480),
-                                child: Image.network(logo.toString(), fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: _item.name, errorBuilder: (_, _, _) => Text(_item.name.toUpperCase(), style: t.displayLarge)),
+                                child: Image(image: cachedImage(logo.toString()), fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: _item.name, errorBuilder: (_, _, _) => Text(_item.name.toUpperCase(), style: t.displayLarge)),
                               )
                             else
                               Text(_item.name.toUpperCase(), style: t.displayLarge, maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -441,7 +442,7 @@ class _EpisodeTile extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       const ColoredBox(color: Ember.groundDeep),
-                      if (thumb != null) Image.network(thumb!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                      if (thumb != null) Image(image: cachedImage(thumb!), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                       if (data?.played ?? false) const Align(alignment: Alignment.topRight, child: Padding(padding: EdgeInsets.all(6), child: Icon(Icons.check_circle_rounded, size: 20, color: Ember.accent))),
                       if (progress > 0 && !(data?.played ?? false)) Align(alignment: Alignment.bottomCenter, child: _Progress(progress)),
                     ],
