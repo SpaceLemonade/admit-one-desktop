@@ -234,9 +234,9 @@ class _ShellState extends State<_Shell> {
     return switch (item) {
       TopBarItem.home => 0,
       TopBarItem.genres => 1,
-      TopBarItem.library => 2 + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.length),
-      TopBarItem.search => 3 + libs.length,
-      TopBarItem.roulette => 4 + libs.length,
+      TopBarItem.library => 2 + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.isEmpty ? 0 : libs.length - 1),
+      TopBarItem.search => 2 + libs.length,
+      TopBarItem.roulette => 3 + libs.length,
     };
   }
 
