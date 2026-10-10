@@ -1,0 +1,44 @@
+# Changelog
+
+What changed for people using the app, newest first. One short entry per change that a user would
+notice; internal work stays in the commit history. When a version is released, rename
+"Unreleased" to the version and date, tag that commit (`git tag v0.1.0`), and start a new
+"Unreleased" section above it.
+
+## Unreleased
+
+The first version. Everything below is new.
+
+### Browsing
+- Home with a featured banner, Continue Watching, Next Up, and a Recently Added row for each film
+  and show library.
+- Movies, Shows and Genres as poster grids. Genres come from a curated "Genres" collections
+  library when the server has one, otherwise from Jellyfin's own genres.
+- Search with results while typing, grouped into Movies, Shows, Episodes, Genres and People.
+- Title pages with artwork, details, Play or Resume, Start over, Trailer, watched and favourite
+  buttons, seasons and episodes for shows, and "More like this". People have a page listing what
+  they appear in.
+- Roulette: a slot-machine style random film picker.
+- One fixed top bar; pages slide beneath it. Everything works from the keyboard (arrows, Enter,
+  Esc) and with a mouse.
+- The library's lists and artwork are kept on disk, so the app opens at once and refreshes in the
+  background.
+
+### Playback
+- Plays through mpv, straight from the original file by default.
+- On-screen controls: seek bar, audio and subtitle menus, audio delay in 10 ms steps, next
+  episode, fullscreen.
+- Streaming quality (Original, 1080p, 720p, 480p, 360p) for slower connections: the server
+  converts the video, the player says so while it starts, and reports when a conversion fails.
+- Trailers stream online when yt-dlp is installed, otherwise from trailer files on the server.
+- Optional theatre bumper before a film, from a server library named "Intros".
+
+### Signing in and settings
+- Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed
+  address (a host name or IP is enough).
+- Settings for audio delay, audio and subtitle language, subtitles on by default, streaming
+  quality, the bumper, online trailers and starting fullscreen.
+- User menu with Settings, Switch user and Sign out.
+
+### Installing
+- `tool/install.sh` installs for the current user with a launcher entry and icon.
