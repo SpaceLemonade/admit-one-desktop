@@ -85,6 +85,7 @@ void main() {
       return JellyfinClient(
         serverUrl: 'http://pi:8096',
         deviceId: 'dev1',
+        deviceName: 'laptop',
         accessToken: token,
         userId: user,
         httpClient: MockClient((r) async {
@@ -123,6 +124,27 @@ void main() {
       expect(q.containsKey('searchTerm'), isFalse);
       expect(r.totalRecordCount, 40);
       expect(r.items.single.name, 'A');
+    });
+
+    test('genres query, and titles of one genre', () async {
+      final c = client((r) => {'Items': [{'Id': 'g1', 'Name': 'Horror', 'Type': 'Genre', 'ImageTags': {'Primary': 'p'}}], 'TotalRecordCount': 1});
+      final g = await c.genres(parentId: 'lib', includeItemTypes: const ['Movie']);
+      expect(seen.single.url.path, '/Genres');
+      expect(seen.single.url.queryParameters, {'userId': 'u1', 'parentId': 'lib', 'includeItemTypes': 'Movie', 'sortBy': 'SortName', 'sortOrder': 'Ascending'});
+      expect(g.single.name, 'Horror');
+      expect(g.single.type, 'Genre');
+      expect(c.posterUrl(g.single), isNotNull);
+      await c.items(genres: const ['Horror', 'Sci-Fi & Fantasy'], recursive: true, includeItemTypes: const ['Movie']);
+      expect(seen.last.url.queryParameters['genres'], 'Horror|Sci-Fi & Fantasy');
+      expect(seen.last.url.queryParameters['recursive'], 'true');
+    });
+
+    test('the device is named after this machine unless told otherwise', () async {
+      final named = JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd');
+      expect(named.deviceName, JellyfinClient.localDeviceName());
+      expect(named.deviceName, isNotEmpty);
+      expect(named.deviceName, matches(RegExp(r'^[\x20-\x7E]+$')));
+      expect(named.deviceName, isNot(contains('"')));
     });
 
     test('progress report body', () async {
