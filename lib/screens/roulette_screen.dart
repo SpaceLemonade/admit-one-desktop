@@ -191,7 +191,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                           final travel = _winner * step;
                           _speed = ((_offset.value - _lastValue) * travel).abs();
                           _lastValue = _offset.value;
-                          final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (_speed * 0.32).clamp(0.0, 14.0);
+                          final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (_speed * 0.18).clamp(0.0, 8.0);
                           final moved = Transform.translate(offset: Offset(centre - _offset.value * travel, 15), child: reel);
                           return OverflowBox(
                             alignment: Alignment.topLeft,
