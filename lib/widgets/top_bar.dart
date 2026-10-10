@@ -50,7 +50,7 @@ class TopBar extends StatelessWidget {
               child: Padding(padding: const EdgeInsets.only(right: 8), child: _BackArrow(onPressed: onBack ?? () {})),
             ),
             // The logo: the Admit One ticket, drawn on the bar's own ground.
-            Image.asset('assets/brand/ticket.png', height: tiny ? 28 : (compact ? 34 : 42), filterQuality: FilterQuality.medium, semanticLabel: 'Admit One'),
+            Image.asset('assets/brand/ticket.png', height: tiny ? 40 : (compact ? 48 : 58), filterQuality: FilterQuality.medium, semanticLabel: 'Admit One'),
             SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
             Expanded(
               child: SingleChildScrollView(
