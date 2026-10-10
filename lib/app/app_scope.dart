@@ -24,6 +24,7 @@ class AppScope extends InheritedWidget {
 
   /// After a successful sign-in: keep the client and persist its session.
   Future<void> signedIn(JellyfinClient c) async {
+    DiskCache.clearReplies(); // a new sign-in starts clean: nothing saved for whoever was here before
     c.responseCache = const DiskResponseCache();
     client.value = c;
     await store.save(c.session!);

@@ -22,6 +22,19 @@ abstract final class DiskCache {
     return Directory('$base${Platform.pathSeparator}admit-one');
   }
 
+  static bool _private = false;
+
+  /// Make the cache folder readable by its owner only (it names what is in the library). Called
+  /// before anything is written; cheap after the first time.
+  static void keepPrivate() {
+    if (_private) return;
+    _private = true;
+    try {
+      root.createSync(recursive: true);
+      if (!Platform.isWindows) Process.runSync('chmod', ['700', root.path]);
+    } catch (_) {}
+  }
+
   static Directory get _replies => Directory('${root.path}${Platform.pathSeparator}replies');
   static Directory get _images => Directory('${root.path}${Platform.pathSeparator}images');
 
@@ -93,6 +106,7 @@ class DiskResponseCache implements ResponseCache {
   void write(String key, String body) {
     try {
       final f = _file(key);
+      DiskCache.keepPrivate();
       f.parent.createSync(recursive: true);
       final tmp = File('${f.path}.tmp')..writeAsStringSync(body);
       tmp.renameSync(f.path);
@@ -141,6 +155,7 @@ class _CachedImage extends ImageProvider<_CachedImage> {
 
   static Future<void> _save(File file, Uint8List bytes) async {
     try {
+      DiskCache.keepPrivate();
       await file.parent.create(recursive: true);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsBytes(bytes);

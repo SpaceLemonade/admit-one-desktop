@@ -22,7 +22,8 @@ Problems in the Jellyfin server itself are best reported to the Jellyfin project
   they are a Jellyfin server (one small UDP packet each, private address ranges only). It always
   shows a found server's address beside its name; check it is the one you expect.
 - **On disk.** Library lists and artwork are cached in `~/.cache/admit-one` so the app opens
-  quickly. Deleting that folder is always safe. Preferences are in
+  quickly. The folder is readable only by your user, and the saved lists are removed when you sign
+  out or sign in as someone else. Deleting that folder is always safe. Preferences are in
   `~/.config/admit-one/settings.json`.
 - **Logs.** Stream and subtitle addresses contain your access token. The app does not print them;
   code that needs to log an address must pass it through `redactSecrets()` in `lib/api`.

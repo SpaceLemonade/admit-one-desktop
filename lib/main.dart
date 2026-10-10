@@ -45,6 +45,7 @@ Future<void> main() async {
   }
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
   client?.responseCache = const DiskResponseCache(); // lists saved between runs, so the app opens at once
+  DiskCache.keepPrivate();
   unawaited(DiskCache.prune());
   final settings = Settings.load();
   if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
