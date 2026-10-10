@@ -105,3 +105,16 @@ Map<String, dynamic> castProfile({required bool hevc, int? maxStreamingBitrate, 
     ],
   };
 }
+
+/// The two lines a Cast device shows for [item]: for an episode the show, then
+/// "Season 1, Episode 1: Pilot"; for anything else its name, then its year.
+(String title, String? detail) castTitles(BaseItem item) {
+  if (item.isEpisode && (item.seriesName ?? '').isNotEmpty) {
+    final where = [
+      if (item.parentIndexNumber != null) 'Season ${item.parentIndexNumber}',
+      if (item.indexNumber != null) 'Episode ${item.indexNumber}',
+    ].join(', ');
+    return (item.seriesName!, [if (where.isNotEmpty) where, if (item.name.isNotEmpty) item.name].join(': '));
+  }
+  return (item.name, item.productionYear?.toString());
+}

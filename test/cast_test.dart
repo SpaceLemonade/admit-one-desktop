@@ -30,6 +30,15 @@ void main() {
     expect(limits, contains(allOf(containsPair('Property', 'Width'), containsPair('Value', '1280'))));
   });
 
+  test('what the TV shows: the show and which episode, or the film and its year', () {
+    final episode = BaseItem.fromJson({'Id': 'e', 'Name': 'Pilot', 'Type': 'Episode', 'SeriesName': 'What We Do in the Shadows', 'ParentIndexNumber': 1, 'IndexNumber': 1});
+    expect(castTitles(episode), ('What We Do in the Shadows', 'Season 1, Episode 1: Pilot'));
+    final film = BaseItem.fromJson({'Id': 'f', 'Name': 'Alien', 'Type': 'Movie', 'ProductionYear': 1979});
+    expect(castTitles(film), ('Alien', '1979'));
+    final bare = BaseItem.fromJson({'Id': 'x', 'Name': 'Home video', 'Type': 'Video'});
+    expect(castTitles(bare), ('Home video', null));
+  });
+
   group('how a file is sent to the device', () {
     final api = JellyfinClient(serverUrl: 'http://server:8096', deviceId: 'd', deviceName: 't', accessToken: 'tok', userId: 'u');
     MediaSource source(Map<String, dynamic> extra) => MediaSource.fromJson({

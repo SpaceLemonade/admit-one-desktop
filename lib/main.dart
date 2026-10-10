@@ -20,6 +20,7 @@ import 'app/genres.dart';
 import 'app/playback.dart';
 import 'app/settings.dart';
 import 'app/trailers.dart';
+import 'player/live_players.dart';
 import 'player/player_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -59,6 +60,7 @@ Future<void> main() async {
     signal.watch().listen((_) async {
       await stopPlaybackForExit();
       await stopCastForExit();
+      await disposePlayersForExit();
       exit(0);
     });
   }
@@ -80,6 +82,7 @@ class _CloseHandler with WindowListener {
   void onWindowClose() async {
     await stopPlaybackForExit();
     await stopCastForExit();
+    await disposePlayersForExit(); // mpv must be gone before the engine is
     await windowManager.destroy();
   }
 }

@@ -7,6 +7,7 @@ import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/playback.dart';
 import '../app/trailers.dart';
+import '../player/live_players.dart';
 import '../player/player_screen.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
@@ -92,7 +93,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       final source = await findTrailer(api, it, allowOnline: online);
       if (!mounted || _result?.id != it.id) return;
       if (source != null) {
-        final p = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error));
+        final p = trackPlayer(Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error)));
         final v = VideoController(p);
         if (source.online) {
           final mpv = p.platform as dynamic;
@@ -113,7 +114,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     final p = _trailer;
     _trailer = null;
     _trailerView = null;
-    await p?.dispose();
+    if (p != null) await disposePlayer(p);
   }
 
   @override

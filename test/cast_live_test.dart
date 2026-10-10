@@ -74,7 +74,7 @@ void main() {
     await cast.cast(api, item, start: const Duration(seconds: 20));
     expect(cast.error, isNull);
     await until(() => cast.playing, 'the device is playing');
-    expect(cast.title, item.name);
+    expect(cast.title, item.isEpisode ? item.seriesName : item.name);
     expect(cast.position, greaterThanOrEqualTo(const Duration(seconds: 19)));
     expect(cast.duration, isNotNull);
 

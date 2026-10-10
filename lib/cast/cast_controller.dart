@@ -41,6 +41,9 @@ class CastController extends ChangeNotifier {
   /// What is on the device now (null when nothing was started from here).
   BaseItem? item;
   String? title;
+
+  /// The line under the title: which episode, or the film's year.
+  String? subtitle;
   bool loading = false;
   String? error;
   CastMediaStatus? _status;
@@ -134,7 +137,11 @@ class CastController extends ChangeNotifier {
     await _finish(stopOnDevice: false); // whatever was playing gives way
     _api = api;
     item = what;
-    title = what.isEpisode ? '${what.seriesName ?? ''}  ${what.episodeCode ?? ''}  ${what.name}'.trim() : what.name;
+    // As the TV shows it while loading and when paused: the name people know it by, and under
+    // it which episode (or the year). Never one run-together line, which reads like a file name.
+    final (name, detail) = castTitles(what);
+    title = name;
+    subtitle = detail;
     _duration = what.runTime;
     _status = CastMediaStatus(state: CastPlayerState.buffering, position: start);
     _statusAt = DateTime.now();
@@ -154,7 +161,7 @@ class CastController extends ChangeNotifier {
           continue;
         }
         try {
-          await session.load(CastMedia(url: plan.url, contentType: plan.contentType, title: title!, imageUrl: imageUrl, hlsSegments: plan.hlsSegments), start: start);
+          await session.load(CastMedia(url: plan.url, contentType: plan.contentType, title: title!, subtitle: subtitle, imageUrl: imageUrl, hlsSegments: plan.hlsSegments), start: start);
           _played = _Played(what.id, plan);
           _again = !plan.usesHevc ? null : () => cast(api, what, start: position, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: imageUrl, tryHevc: false);
           _startedAt = DateTime.now();
@@ -267,6 +274,7 @@ class CastController extends ChangeNotifier {
     _played = null;
     item = null;
     title = null;
+    subtitle = null;
     _status = null;
     loading = false;
     if (wasActive) notifyListeners();

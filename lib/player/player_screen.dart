@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../theme/ember.dart';
+import 'live_players.dart';
 
 /// True for links mpv should hand to yt-dlp rather than fetch itself.
 bool isYouTubeUrl(String url) => url.contains('youtube.com/') || url.contains('youtu.be/');
@@ -137,9 +138,9 @@ Future<void> stopPlaybackForExit() async => _PlayerScreenState._current?._stopFo
 class _PlayerScreenState extends State<PlayerScreen> {
   static _PlayerScreenState? _current;
 
-  late final Player _player = Player(
+  late final Player _player = trackPlayer(Player(
     configuration: const PlayerConfiguration(title: 'Admit One', bufferSize: 64 * 1024 * 1024, logLevel: MPVLogLevel.warn),
-  );
+  ));
   late final VideoController _video = VideoController(_player, configuration: const VideoControllerConfiguration(enableHardwareAcceleration: true));
   final _focus = FocusNode();
   final _subs = <StreamSubscription<dynamic>>[];
@@ -543,7 +544,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (_current == this) _current = null;
     if (!_stoppedForExit) unawaited(_reportStopped());
-    _player.dispose();
+    unawaited(disposePlayer(_player));
     _focus.dispose();
     super.dispose();
   }

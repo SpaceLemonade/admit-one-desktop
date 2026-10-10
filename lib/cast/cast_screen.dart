@@ -111,6 +111,10 @@ class _CastScreenState extends State<CastScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 56, height: 1.0, color: Ember.white),
                           ),
+                          if (cast.subtitle != null) ...[
+                            const SizedBox(height: 8),
+                            Text(cast.subtitle!, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleLarge?.copyWith(color: Ember.text, fontWeight: FontWeight.w500)),
+                          ],
                           const SizedBox(height: 10),
                           SizedBox(
                             height: 24,
