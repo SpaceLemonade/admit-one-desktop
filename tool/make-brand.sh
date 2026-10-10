@@ -15,7 +15,7 @@ magick "$T/tilted.png" \( +clone -background black -shadow 55x8+2+8 \) +swap -ba
 # app icon: the same ticket on the olive tile (the tile's shape comes from the flat icon)
 magick assets/icon/admit-one-flat.png -alpha extract "$T/tile-mask.png"
 magick -size 512x512 radial-gradient:'#3d4034'-'#262720' "$T/tile-mask.png" -alpha off -compose copyopacity -composite "$T/tile.png"
-magick "$T/tilted.png" -resize 452x \( +clone -background black -shadow 60x9+3+9 \) +swap -background none -layers merge +repage "$T/icon-ticket.png"
+magick "$T/tilted.png" -resize 492x \( +clone -background black -shadow 60x9+3+9 \) +swap -background none -layers merge +repage "$T/icon-ticket.png"
 magick "$T/tile.png" "$T/icon-ticket.png" -gravity center -geometry +2+4 -compose over -composite \
   "$T/tile-mask.png" -alpha off -compose copyopacity -composite -strip assets/icon/admit-one.png
 echo "brand artwork written"
