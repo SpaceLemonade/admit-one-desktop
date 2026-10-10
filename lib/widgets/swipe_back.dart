@@ -5,20 +5,26 @@ import 'package:flutter/material.dart';
 
 import '../theme/ember.dart';
 
-/// Two-finger swipe on a trackpad to go back, the way a browser does it.
+/// Two-finger swipe on a trackpad to go back, the way a browser does it, and (where the app says
+/// so) forward: the app uses the pair to step through its tabs.
 ///
 /// A swipe that moves a row of posters sideways belongs to that row; one that moves nothing (the
 /// row is at its start, or there is no row under the fingers) is a back gesture. Its sideways
 /// travel builds up, an arrow slides in from the left edge to show it, and
 /// past the threshold the page goes back. One swipe goes back once, however long it coasts.
 class SwipeBack extends StatefulWidget {
-  const SwipeBack({super.key, required this.child, required this.canGoBack, required this.onBack});
+  const SwipeBack({super.key, required this.child, required this.canGoBack, required this.onBack, this.canGoForward, this.onForward});
 
   final Widget child;
 
-  /// Whether there is anywhere to go back to (the arrow does not show otherwise).
+  /// Whether a swipe with the fingers moving right has anywhere to go (back a page, or to the
+  /// tab on the left). The arrow does not show otherwise.
   final bool Function() canGoBack;
   final VoidCallback onBack;
+
+  /// The same for the fingers moving left (the tab on the right). Null: no such gesture.
+  final bool Function()? canGoForward;
+  final VoidCallback? onForward;
 
   /// Sideways travel, in logical pixels, that counts as "go back".
   static const double threshold = 180;
@@ -28,7 +34,8 @@ class SwipeBack extends StatefulWidget {
 }
 
 class _SwipeBackState extends State<SwipeBack> {
-  double _travel = 0; // towards back, 0 and up
+  double _travel = 0; // how far the swipe has come, 0 and up
+  bool _forward = false; // which way: fingers moving left
   bool _fired = false; // this swipe has already gone back (its coasting is ignored)
   bool _rowScrolled = false; // a row moved sideways during this swipe: the swipe was for the row
   Timer? _idle;
@@ -45,13 +52,14 @@ class _SwipeBackState extends State<SwipeBack> {
   }
 
   void _onPanUpdate(PointerPanZoomUpdateEvent event) {
-    if (_fired || _rowScrolled || !widget.canGoBack()) return;
+    if (_fired || _rowScrolled) return;
     final pan = event.pan; // the fingers' travel so far: rightwards is positive
-    if (pan.dx <= 0 || pan.dx < pan.dy.abs() * 1.5) {
+    final forward = pan.dx < 0;
+    if (pan.dx == 0 || pan.dx.abs() < pan.dy.abs() * 1.5 || !_can(forward)) {
       if (_travel != 0) setState(() => _travel = 0);
       return;
     }
-    _advance(pan.dx);
+    _advance(pan.dx.abs(), forward);
   }
 
   void _onPanEnd(PointerPanZoomEndEvent event) => _end();
@@ -64,9 +72,12 @@ class _SwipeBackState extends State<SwipeBack> {
     GestureBinding.instance.pointerSignalResolver.register(event, (e) {
       _idle?.cancel();
       _idle = Timer(const Duration(milliseconds: 220), _end);
-      if (_fired || !widget.canGoBack()) return;
+      if (_fired) return;
       // scrolling a row back towards its start is a negative delta; the same motion is "back"
-      _advance(_travel - (e as PointerScrollEvent).scrollDelta.dx);
+      final dx = (e as PointerScrollEvent).scrollDelta.dx;
+      final forward = _travel == 0 ? dx > 0 : _forward;
+      if (!_can(forward)) return;
+      _advance(_travel + (forward ? dx : -dx), forward);
     });
   }
 
@@ -79,13 +90,18 @@ class _SwipeBackState extends State<SwipeBack> {
     return false;
   }
 
-  void _advance(double travel) {
+  bool _can(bool forward) => forward ? (widget.onForward != null && (widget.canGoForward?.call() ?? true)) : widget.canGoBack();
+
+  void _advance(double travel, bool forward) {
     final next = travel.clamp(0.0, SwipeBack.threshold * 1.2);
-    if (next == _travel) return;
-    setState(() => _travel = next);
+    if (next == _travel && forward == _forward) return;
+    setState(() {
+      _travel = next;
+      _forward = forward;
+    });
     if (_travel >= SwipeBack.threshold) {
       _fired = true;
-      widget.onBack();
+      forward ? widget.onForward!() : widget.onBack();
       setState(() => _travel = 0);
     }
   }
@@ -115,7 +131,8 @@ class _SwipeBackState extends State<SwipeBack> {
           Positioned.fill(child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child)),
           // the arrow: slides in from the left edge and fills in as the swipe nears the threshold
           Positioned(
-            left: -52 + 76 * Curves.easeOut.transform(t),
+            left: _forward ? null : -52 + 76 * Curves.easeOut.transform(t),
+            right: _forward ? -52 + 76 * Curves.easeOut.transform(t) : null,
             top: 0,
             bottom: 0,
             child: IgnorePointer(
@@ -130,7 +147,7 @@ class _SwipeBackState extends State<SwipeBack> {
                       shape: BoxShape.circle,
                       boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12)],
                     ),
-                    child: Icon(Icons.arrow_back_rounded, size: 24, color: t > 0.92 ? Ember.groundDeep : Ember.white),
+                    child: Icon(_forward ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded, size: 24, color: t > 0.92 ? Ember.groundDeep : Ember.white),
                   ),
                 ),
               ),

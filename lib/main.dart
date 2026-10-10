@@ -240,6 +240,24 @@ class _ShellState extends State<_Shell> {
     };
   }
 
+  /// Every destination in the bar, left to right, as something to call.
+  List<VoidCallback> get _tabs => [
+    () => _goTo(TopBarItem.home),
+    () => _goTo(TopBarItem.genres),
+    for (final lib in _barLibraries) () => _goToLibrary(lib),
+    () => _goTo(TopBarItem.search),
+    () => _goTo(TopBarItem.roulette),
+  ];
+
+  /// Where the current tab sits in [_tabs].
+  int get _tabIndex => _order(_routes.activeTab, _routes.activeLibraryId).clamp(0, _tabs.length - 1);
+
+  /// Move to the tab on the left (-1) or right (+1): the trackpad swipe on a tab's own page.
+  void _stepTab(int by) {
+    final tabs = _tabs, to = _tabIndex + by;
+    if (to >= 0 && to < tabs.length) tabs[to]();
+  }
+
   /// Show a library's contents as a tab.
   Future<void> _goToLibrary(BarLibrary lib) async {
     final nav = _nav.currentState!;
@@ -372,10 +390,14 @@ class _ShellState extends State<_Shell> {
                     children: [
                       Positioned.fill(
                         child: ClipRect(
-                          // Two-finger swipe on a trackpad goes back (not in the player, where it scrubs).
+                          // Two-finger swipes on a trackpad: on a tab's own page they step to the tab on either
+                          // side; deeper in (a title, a genre) a swipe right goes back. Not in the player, where
+                          // they scrub.
                           child: SwipeBack(
-                            canGoBack: () => !_routes.inPlayer && (_nav.currentState?.canPop() ?? false),
-                            onBack: _back,
+                            canGoBack: () => !_routes.inPlayer && (!_routes.onTabRoot || _tabIndex > 0),
+                            onBack: () => _routes.onTabRoot ? _stepTab(-1) : _back(),
+                            canGoForward: () => !_routes.inPlayer && _routes.onTabRoot && _tabIndex < _tabs.length - 1,
+                            onForward: () => _stepTab(1),
                             child: TopBarHost(
                               child: Navigator(
                                 key: _nav,

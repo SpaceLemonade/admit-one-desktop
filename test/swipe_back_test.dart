@@ -78,6 +78,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   });
 
+  testWidgets('with a forward action, fingers moving left go forward and right go back', (tester) async {
+    final went = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: SwipeBack(canGoBack: () => true, onBack: () => went.add('back'), canGoForward: () => true, onForward: () => went.add('forward'), child: const ColoredBox(color: Colors.black)),
+    ));
+    await pan(tester, const Offset(400, 300), const Offset(-SwipeBack.threshold * 2, 0));
+    await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 2, 0));
+    await swipe(tester, const Offset(400, 300), SwipeBack.threshold * 2);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(went, ['forward', 'back', 'forward']);
+  });
+
   group('as a trackpad pan (Linux)', () {
     testWidgets('fingers moving right go back once; left, short, or mostly vertical do nothing', (tester) async {
       var backs = 0;
