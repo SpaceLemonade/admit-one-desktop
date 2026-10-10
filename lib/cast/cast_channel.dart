@@ -39,7 +39,7 @@ enum CastPlayerState { idle, buffering, playing, paused }
 
 /// What the device says about the video it is playing.
 class CastMediaStatus {
-  const CastMediaStatus({required this.state, this.position = Duration.zero, this.duration, this.idleReason, this.mediaSessionId});
+  const CastMediaStatus({required this.state, this.position = Duration.zero, this.duration, this.idleReason, this.mediaSessionId, this.activeTrackIds});
   final CastPlayerState state;
   final Duration position;
   final Duration? duration;
@@ -47,6 +47,9 @@ class CastMediaStatus {
   /// Why it is idle: FINISHED, CANCELLED, INTERRUPTED or ERROR (null while it is playing).
   final String? idleReason;
   final int? mediaSessionId;
+
+  /// Which tracks the device says are showing (null when it did not say).
+  final List<int>? activeTrackIds;
 
   bool get finished => state == CastPlayerState.idle && idleReason == 'FINISHED';
   bool get failed => state == CastPlayerState.idle && idleReason == 'ERROR';
@@ -61,15 +64,37 @@ class CastException implements Exception {
 
 /// What to play.
 class CastMedia {
-  const CastMedia({required this.url, required this.contentType, required this.title, this.subtitle, this.imageUrl, this.hlsSegments});
+  const CastMedia({required this.url, required this.contentType, required this.title, this.subtitle, this.imageUrl, this.hlsSegments, this.textTracks = const []});
   final String url;
   final String contentType;
   final String title;
   final String? subtitle;
   final String? imageUrl;
 
+  /// Subtitle files the device can show over the picture.
+  final List<CastTextTrack> textTracks;
+
   /// For an HLS stream, how it is cut up: 'ts' (MPEG-TS) or 'fmp4'. Null for a plain file.
   final String? hlsSegments;
+}
+
+/// A subtitle file (WebVTT) offered alongside the video. [id] is ours to choose (1 and up).
+class CastTextTrack {
+  const CastTextTrack({required this.id, required this.url, required this.name, this.language});
+  final int id;
+  final String url;
+  final String name;
+  final String? language;
+
+  Map<String, Object?> toJson() => {
+        'trackId': id,
+        'type': 'TEXT',
+        'subtype': 'SUBTITLES',
+        'trackContentId': url,
+        'trackContentType': 'text/vtt',
+        'name': name,
+        'language': ?language,
+      };
 }
 
 const _nsConnection = 'urn:x-cast:com.google.cast.tp.connection';
@@ -147,17 +172,30 @@ class CastSession {
   }
 
   /// Play [media] from [start].
-  Future<CastMediaStatus> load(CastMedia media, {Duration start = Duration.zero}) async {
+  /// [activeTextTrack] is the id of the subtitle track to show from the start (none when null).
+  Future<CastMediaStatus> load(CastMedia media, {Duration start = Duration.zero, int? activeTextTrack}) async {
     if (_transport == null) await launch();
     final reply = await _request(_nsMedia, _transport!, {
       'type': 'LOAD',
       'autoplay': true,
       'currentTime': start.inMilliseconds / 1000,
+      if (activeTextTrack != null) 'activeTrackIds': [activeTextTrack],
       'media': {
         'contentId': media.url,
         'contentUrl': media.url,
         'contentType': media.contentType,
         'streamType': 'BUFFERED',
+        if (media.textTracks.isNotEmpty) 'tracks': [for (final t in media.textTracks) t.toJson()],
+        if (media.textTracks.isNotEmpty)
+          'textTrackStyle': {
+            // plain white on a soft shadow, like the desktop player's subtitles
+            'backgroundColor': '#00000000',
+            'foregroundColor': '#FFFFFFFF',
+            'edgeType': 'DROP_SHADOW',
+            'edgeColor': '#000000FF',
+            'fontScale': 1.0,
+            'fontGenericFamily': 'SANS_SERIF', // the player's own default is a typewriter face
+          },
         if (media.hlsSegments == 'ts') ...{'hlsSegmentFormat': 'ts', 'hlsVideoSegmentFormat': 'mpeg2_ts'},
         if (media.hlsSegments == 'fmp4') ...{'hlsSegmentFormat': 'fmp4', 'hlsVideoSegmentFormat': 'fmp4'},
         'metadata': {
@@ -183,6 +221,9 @@ class CastSession {
   /// Jump to [to]; afterwards it plays, or stays paused when [play] is false.
   Future<void> seek(Duration to, {bool play = true}) =>
       _mediaCommand('SEEK', {'currentTime': to.inMilliseconds / 1000, 'resumeState': play ? 'PLAYBACK_START' : 'PLAYBACK_PAUSE'});
+
+  /// Show the subtitle track with this id, or none.
+  Future<void> showTextTrack(int? id) => _mediaCommand('EDIT_TRACKS_INFO', {'activeTrackIds': [?id]});
 
   /// Stop the video (the device goes back to the player's idle screen).
   Future<void> stopMedia() => _mediaCommand('STOP');
@@ -363,6 +404,7 @@ class CastSession {
       duration: duration is num && duration > 0 ? Duration(milliseconds: (duration * 1000).round()) : null,
       idleReason: s['idleReason'] as String?,
       mediaSessionId: _mediaSessionId,
+      activeTrackIds: s['activeTrackIds'] is List ? (s['activeTrackIds'] as List).whereType<int>().toList() : null,
     );
   }
 }

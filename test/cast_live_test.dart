@@ -111,6 +111,36 @@ void main() {
     expect(after.userData?.position ?? Duration.zero, before.userData?.position ?? Duration.zero, reason: 'a minute in is too early to leave a resume point');
   }, skip: skip, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('subtitles switch on and off, and Next goes to the following episode', () async {
+    final id = env['ADMITONE_TEST_CAST_EPISODE']!;
+    if (!cast.connected) await cast.connect(device);
+    final episode = await api.item(id);
+    await cast.cast(api, episode, start: const Duration(seconds: 90), subtitleLanguage: 'eng');
+    expect(cast.error, isNull);
+    await until(() => cast.playing, 'the episode is playing');
+    expect(cast.title, episode.seriesName);
+    expect(cast.subtitles, isNotEmpty, reason: 'the episode needs a text subtitle track');
+    expect(cast.activeSubtitle, isNotNull, reason: 'an English track should have been switched on');
+    await cast.refresh();
+    await until(() => cast.shownTrackIds.isNotEmpty, 'the device says a subtitle track is showing', within: const Duration(seconds: 15));
+    await Future<void>.delayed(const Duration(seconds: 6)); // time for a line of dialogue (and a screenshot)
+
+    await cast.setSubtitle(null);
+    await cast.refresh();
+    await until(() => cast.shownTrackIds.isEmpty, 'the device says no subtitles are showing', within: const Duration(seconds: 15));
+    await cast.setSubtitle(cast.subtitles.first);
+    await cast.refresh();
+    await until(() => cast.shownTrackIds.isNotEmpty, 'subtitles are back on', within: const Duration(seconds: 15));
+
+    await until(() => cast.next != null, 'the next episode is known', within: const Duration(seconds: 15));
+    final next = cast.next!;
+    await cast.playNext();
+    await until(() => cast.item?.id == next.id && cast.playing, 'the next episode is playing', within: const Duration(seconds: 60));
+    expect(cast.subtitle, contains('Episode ${next.indexNumber}'));
+    expect(cast.activeSubtitle, isNotNull, reason: 'the subtitle choice carries over');
+    await cast.stop();
+  }, skip: skip ?? (env['ADMITONE_TEST_CAST_EPISODE'] == null ? 'set ADMITONE_TEST_CAST_EPISODE to an episode id (unwatched, with English text subtitles)' : null), timeout: const Timeout(Duration(minutes: 4)));
+
   test('an HEVC film ends up playing, as it is or converted', () async {
     final id = env['ADMITONE_TEST_CAST_HEVC']!;
     if (!cast.connected) await cast.connect(device);

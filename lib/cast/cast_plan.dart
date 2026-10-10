@@ -2,7 +2,7 @@ import '../api/api.dart';
 
 /// One way of playing a file on a Cast device, worked out from the server's answer.
 class CastPlan {
-  const CastPlan({required this.url, required this.contentType, required this.transcoding, required this.usesHevc, this.hlsSegments, this.mediaSourceId, this.playSessionId});
+  const CastPlan({required this.url, required this.contentType, required this.transcoding, required this.usesHevc, this.hlsSegments, this.mediaSourceId, this.playSessionId, this.subtitles = const []});
   final String url;
   final String contentType;
 
@@ -13,11 +13,23 @@ class CastPlan {
   final String? mediaSourceId;
   final String? playSessionId;
 
+  /// The film's text subtitles, as files the device can fetch (picture-based ones cannot be sent).
+  final List<CastSubtitle> subtitles;
+
   String get playMethod => transcoding ? 'Transcode' : 'DirectPlay';
 
   static CastPlan? from(JellyfinClient api, String itemId, MediaSource source, String? playSessionId) {
     final video = source.mediaStreams.where((s) => s.isVideo).firstOrNull;
     final sourceIsHevc = const {'hevc', 'h265'}.contains((video?.codec ?? '').toLowerCase());
+    final subtitles = [
+      for (final s in source.mediaStreams.where((s) => s.isSubtitle && isTextSubtitle(s.codec)))
+        CastSubtitle(
+          streamIndex: s.index,
+          label: s.displayTitle ?? [if (s.title != null) s.title!, if (s.language != null) s.language!.toUpperCase()].join('  ·  '),
+          language: s.language,
+          url: api.subtitleUrl(itemId, mediaSourceId: source.id, streamIndex: s.index, format: 'vtt').toString(),
+        ),
+    ];
     final converted = source.needsTranscoding ? api.transcodeUrl(source) : null;
     if (converted != null) {
       final q = converted.queryParameters;
@@ -31,6 +43,7 @@ class CastPlan {
         hlsSegments: fmp4 ? 'fmp4' : 'ts',
         mediaSourceId: source.id,
         playSessionId: playSessionId,
+        subtitles: subtitles,
       );
     }
     final container = (source.container ?? '').toLowerCase();
@@ -41,8 +54,32 @@ class CastPlan {
       usesHevc: sourceIsHevc,
       mediaSourceId: source.id,
       playSessionId: playSessionId,
+      subtitles: subtitles,
     );
   }
+}
+
+/// One of a film's subtitle tracks, as offered to the device.
+class CastSubtitle {
+  const CastSubtitle({required this.streamIndex, required this.label, required this.url, this.language});
+
+  /// The track's number in the file, as the server counts it.
+  final int streamIndex;
+  final String label;
+  final String url;
+  final String? language;
+}
+
+/// Text subtitles can be fetched as a file; picture-based ones (PGS, DVD) cannot.
+bool isTextSubtitle(String? codec) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'}.contains((codec ?? '').toLowerCase());
+
+/// The subtitle to start with: none unless [language] is given; then a track in that language
+/// (a full one before a "forced" signs-only one), else nothing.
+CastSubtitle? pickSubtitle(List<CastSubtitle> tracks, String? language) {
+  if (language == null || language.isEmpty) return null;
+  final wanted = tracks.where((t) => (t.language ?? '').toLowerCase().startsWith(language.toLowerCase().substring(0, language.length < 2 ? language.length : 2))).toList();
+  if (wanted.isEmpty) return null;
+  return wanted.where((t) => !t.label.toLowerCase().contains('forced')).firstOrNull ?? wanted.first;
 }
 
 /// What a Cast device's stock player can take, as Jellyfin wants it described: MP4 or WebM files

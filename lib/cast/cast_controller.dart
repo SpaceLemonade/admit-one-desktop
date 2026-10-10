@@ -44,6 +44,13 @@ class CastController extends ChangeNotifier {
 
   /// The line under the title: which episode, or the film's year.
   String? subtitle;
+
+  /// The subtitle tracks that can be shown on the TV for what is playing, and the one showing.
+  List<CastSubtitle> subtitles = const [];
+  CastSubtitle? activeSubtitle;
+
+  /// The episode after this one, when what is playing is an episode with one.
+  BaseItem? next;
   bool loading = false;
   String? error;
   CastMediaStatus? _status;
@@ -58,7 +65,16 @@ class CastController extends ChangeNotifier {
   StreamSubscription<double>? _volumeSub;
   int _ticks = 0;
   Future<void> Function()? _again;
+  Future<void> Function(BaseItem next)? _castNext;
+  Duration? _closeAt;
+  String? _subsLanguage;
+
+  /// True for the moment between one video and the next (so the remote does not close).
+  bool switching = false;
   DateTime _startedAt = DateTime.now();
+
+  /// The track ids the device last said it is showing (empty when it did not say).
+  List<int> get shownTrackIds => _status?.activeTrackIds ?? const [];
 
   bool get active => item != null;
   bool get playing => _status?.state == CastPlayerState.playing;
@@ -131,10 +147,15 @@ class CastController extends ChangeNotifier {
   }
 
   /// Play [item] on the connected device, from [start].
-  Future<void> cast(JellyfinClient api, BaseItem what, {Duration start = Duration.zero, int? maxBitrate, int? maxHeight, String? imageUrl, bool tryHevc = true}) async {
+  /// [subtitleLanguage] turns subtitles on in that language when the film has them.
+  Future<void> cast(JellyfinClient api, BaseItem what, {Duration start = Duration.zero, int? maxBitrate, int? maxHeight, String? imageUrl, String? subtitleLanguage, bool tryHevc = true}) async {
     final session = _session;
     if (session == null || session.isClosed) return;
-    await _finish(stopOnDevice: false); // whatever was playing gives way
+    switching = true; // the remote stays up while one video gives way to another
+    await _finish(stopOnDevice: false, endedAt: _closeAt); // whatever was playing gives way
+    _closeAt = null;
+    switching = false;
+    _subsLanguage = subtitleLanguage;
     _api = api;
     item = what;
     // As the TV shows it while loading and when paused: the name people know it by, and under
@@ -161,9 +182,28 @@ class CastController extends ChangeNotifier {
           continue;
         }
         try {
-          await session.load(CastMedia(url: plan.url, contentType: plan.contentType, title: title!, subtitle: subtitle, imageUrl: imageUrl, hlsSegments: plan.hlsSegments), start: start);
+          final first = pickSubtitle(plan.subtitles, subtitleLanguage);
+          await session.load(
+            CastMedia(
+              url: plan.url,
+              contentType: plan.contentType,
+              title: title!,
+              subtitle: subtitle,
+              imageUrl: imageUrl,
+              hlsSegments: plan.hlsSegments,
+              // track ids are the position in the list, from 1
+              textTracks: [for (final (i, s) in plan.subtitles.indexed) CastTextTrack(id: i + 1, url: s.url, name: s.label, language: s.language)],
+            ),
+            start: start,
+            activeTextTrack: first == null ? null : plan.subtitles.indexOf(first) + 1,
+          );
           _played = _Played(what.id, plan);
-          _again = !plan.usesHevc ? null : () => cast(api, what, start: position, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: imageUrl, tryHevc: false);
+          subtitles = plan.subtitles;
+          activeSubtitle = first;
+          _again = !plan.usesHevc ? null : () => cast(api, what, start: position, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: imageUrl, subtitleLanguage: subtitleLanguage, tryHevc: false);
+          _subsLanguage = first?.language;
+          _castNext = (BaseItem n) => cast(api, n, maxBitrate: maxBitrate, maxHeight: maxHeight, imageUrl: api.posterUrl(n, maxHeight: 720)?.toString(), subtitleLanguage: _subsLanguage);
+          unawaited(_findNext(api, what));
           _startedAt = DateTime.now();
           break;
         } on CastException {
@@ -208,11 +248,45 @@ class CastController extends ChangeNotifier {
 
   Future<void> seekBy(Duration by) => seekTo(position + by);
 
+  /// Show [track] on the TV, or no subtitles when null.
+  Future<void> setSubtitle(CastSubtitle? track) async {
+    final s = _session;
+    if (s == null || !active) return;
+    activeSubtitle = track;
+    _subsLanguage = track?.language; // the next episode follows this choice
+    notifyListeners();
+    await _quietly(s.showTextTrack(track == null ? null : subtitles.indexOf(track) + 1));
+  }
+
+  /// Go on to the next episode now.
+  Future<void> playNext() async {
+    final n = next, go = _castNext;
+    if (n == null || go == null) return;
+    await go(n);
+  }
+
+  Future<void> _findNext(JellyfinClient api, BaseItem what) async {
+    if (!what.isEpisode || what.seriesId == null) return;
+    try {
+      final all = await api.episodes(what.seriesId!);
+      final i = all.indexWhere((e) => e.id == what.id);
+      if (i >= 0 && i + 1 < all.length && item?.id == what.id) {
+        next = all[i + 1];
+        notifyListeners();
+      }
+    } on Object {
+      // no list, no next episode: the remote just doesn't offer one
+    }
+  }
+
   Future<void> setVolume(double level) async {
     volume = level.clamp(0.0, 1.0);
     notifyListeners();
     await _quietly(_session?.setVolume(volume) ?? Future.value());
   }
+
+  /// Ask the device where it stands now.
+  Future<void> refresh() async => _session?.refresh();
 
   /// Stop the video; the device stays connected.
   Future<void> stop() => _finish(stopOnDevice: true);
@@ -242,6 +316,12 @@ class CastController extends ChangeNotifier {
       }
       if (s.failed) error = "${device?.name ?? 'The device'} couldn't play that.";
       // played to the end, stopped on the device, or replaced by someone else's cast
+      final n = next, go = _castNext;
+      if (s.finished && n != null && go != null) {
+        _closeAt = _duration; // it played to the end: the server should count it as watched
+        unawaited(go(n)); // on to the next episode (cast() closes this one off first)
+        return;
+      }
       unawaited(_finish(stopOnDevice: false, endedAt: s.finished ? _duration : null));
       return;
     }
@@ -275,6 +355,9 @@ class CastController extends ChangeNotifier {
     item = null;
     title = null;
     subtitle = null;
+    subtitles = const [];
+    activeSubtitle = null;
+    next = null;
     _status = null;
     loading = false;
     if (wasActive) notifyListeners();

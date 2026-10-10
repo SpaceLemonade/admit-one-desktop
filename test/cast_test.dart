@@ -39,6 +39,32 @@ void main() {
     expect(castTitles(bare), ('Home video', null));
   });
 
+  test('subtitles: text tracks are offered as WebVTT files, picture-based ones are left out', () {
+    final api = JellyfinClient(serverUrl: 'http://server:8096', deviceId: 'd', deviceName: 't', accessToken: 'tok', userId: 'u');
+    final source = MediaSource.fromJson({
+      'Id': 'ms1',
+      'Container': 'mp4',
+      'SupportsDirectPlay': true,
+      'MediaStreams': [
+        {'Type': 'Video', 'Codec': 'h264', 'Index': 0},
+        {'Type': 'Subtitle', 'Codec': 'subrip', 'Index': 2, 'Language': 'eng', 'DisplayTitle': 'English - SUBRIP'},
+        {'Type': 'Subtitle', 'Codec': 'pgssub', 'Index': 3, 'Language': 'eng', 'DisplayTitle': 'English - PGS'},
+        {'Type': 'Subtitle', 'Codec': 'subrip', 'Index': 4, 'Language': 'spa', 'DisplayTitle': 'Spanish - SUBRIP'},
+        {'Type': 'Subtitle', 'Codec': 'subrip', 'Index': 5, 'Language': 'eng', 'DisplayTitle': 'English (Forced) - SUBRIP'},
+      ],
+    });
+    final plan = CastPlan.from(api, 'item1', source, 'ps')!;
+    expect(plan.subtitles.map((s) => s.streamIndex), [2, 4, 5]);
+    expect(Uri.parse(plan.subtitles.first.url).path, '/Videos/item1/ms1/Subtitles/2/0/Stream.vtt');
+    expect(pickSubtitle(plan.subtitles, null), isNull, reason: 'off unless a language is asked for');
+    expect(pickSubtitle(plan.subtitles, 'eng')!.streamIndex, 2);
+    expect(pickSubtitle(plan.subtitles.reversed.toList(), 'eng')!.streamIndex, 2, reason: 'a full track before a forced one');
+    expect(pickSubtitle(plan.subtitles, 'spa')!.streamIndex, 4);
+    expect(pickSubtitle(plan.subtitles, 'fre'), isNull);
+    final track = const CastTextTrack(id: 1, url: 'http://x/s.vtt', name: 'English', language: 'eng').toJson();
+    expect(track, {'trackId': 1, 'type': 'TEXT', 'subtype': 'SUBTITLES', 'trackContentId': 'http://x/s.vtt', 'trackContentType': 'text/vtt', 'name': 'English', 'language': 'eng'});
+  });
+
   group('how a file is sent to the device', () {
     final api = JellyfinClient(serverUrl: 'http://server:8096', deviceId: 'd', deviceName: 't', accessToken: 'tok', userId: 'u');
     MediaSource source(Map<String, dynamic> extra) => MediaSource.fromJson({

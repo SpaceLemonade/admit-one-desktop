@@ -25,6 +25,7 @@ Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = fal
       maxBitrate: settings.maxStreamingBitrate,
       maxHeight: choice < 0 ? null : Settings.qualityHeights[choice],
       imageUrl: api.posterUrl(item, maxHeight: 720)?.toString(),
+      subtitleLanguage: settings.subtitlesOn ? settings.preferredSubtitleLanguage : null,
     ));
     await openCastRemote(navigator);
     return;

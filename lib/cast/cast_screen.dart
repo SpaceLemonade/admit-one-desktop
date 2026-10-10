@@ -44,10 +44,61 @@ class _CastScreenState extends State<CastScreen> {
     final cast = _cast!;
     if (cast.active) _sawActive = true;
     // the video ended (or was stopped) without an error to show: nothing left to control
-    if (_sawActive && !cast.active && cast.error == null && mounted) {
+    if (_sawActive && !cast.active && !cast.switching && !cast.loading && cast.error == null && mounted) {
       _sawActive = false;
       Navigator.of(context).maybePop();
     }
+  }
+
+  /// The list of subtitle tracks for what is playing: pick one, or turn them off.
+  Future<void> _chooseSubtitles(BuildContext context, CastController cast) {
+    final t = Theme.of(context).textTheme;
+    Widget row(String label, bool selected, VoidCallback onTap, {bool autofocus = false}) => Material(
+          color: Colors.transparent,
+          child: ListTile(
+            autofocus: autofocus,
+            onTap: () {
+              onTap();
+              Navigator.of(context, rootNavigator: true).pop();
+            },
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            focusColor: const Color(0x33FFFFFF),
+            hoverColor: const Color(0x1AFFFFFF),
+            leading: Icon(selected ? Icons.check_rounded : null, color: Ember.accent),
+            title: Text(label, style: t.labelLarge?.copyWith(color: Ember.white, fontSize: 16)),
+          ),
+        );
+    return showDialog<void>(
+      context: context,
+      barrierColor: const Color(0xAA000000),
+      builder: (_) => Dialog(
+        backgroundColor: Ember.raised,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 520),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 22, 12, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('Subtitles on the TV', style: t.titleLarge)),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      row('Off', cast.activeSubtitle == null, () => cast.setSubtitle(null), autofocus: cast.activeSubtitle == null),
+                      for (final s in cast.subtitles) row(s.label.isEmpty ? 'Track ${s.streamIndex}' : s.label, s == cast.activeSubtitle, () => cast.setSubtitle(s), autofocus: s == cast.activeSubtitle),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   static String _clock(Duration d) {
@@ -168,6 +219,13 @@ class _CastScreenState extends State<CastScreen> {
                                 onPressed: cast.active ? cast.togglePlay : null,
                               ),
                               EmberButton(icon: Icons.forward_30_rounded, tooltip: 'Forward 30 seconds', onPressed: cast.active ? () => cast.seekBy(const Duration(seconds: 30)) : null),
+                              if (cast.next != null) EmberButton(icon: Icons.skip_next_rounded, label: cast.next!.episodeCode ?? 'Next', tooltip: 'Next episode: ${cast.next!.name}', onPressed: cast.playNext),
+                              if (cast.subtitles.isNotEmpty)
+                                EmberButton(
+                                  icon: cast.activeSubtitle == null ? Icons.subtitles_off_outlined : Icons.subtitles_rounded,
+                                  label: cast.activeSubtitle == null ? 'Subtitles' : 'Subtitles: ${cast.activeSubtitle!.language?.toUpperCase() ?? 'on'}',
+                                  onPressed: () => _chooseSubtitles(context, cast),
+                                ),
                               EmberButton(icon: Icons.stop_rounded, label: 'Stop', onPressed: cast.active ? cast.stop : null),
                               EmberButton(
                                 icon: Icons.cast_rounded,
