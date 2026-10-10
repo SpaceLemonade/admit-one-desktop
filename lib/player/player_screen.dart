@@ -26,7 +26,7 @@ class PlaybackReport {
   final String? playMethod;
 
   /// Called after playback of this stream ends (to stop the server's conversion, for one).
-  final void Function()? onStopped;
+  final Future<void> Function()? onStopped;
 }
 
 /// A track the server knows about, offered while it is converting the stream (the converted stream
@@ -130,7 +130,13 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
+/// Called when the app is closing: tell the server playback has stopped (so it stops converting).
+/// Does nothing when no film is playing.
+Future<void> stopPlaybackForExit() async => _PlayerScreenState._current?._stopForExit();
+
 class _PlayerScreenState extends State<PlayerScreen> {
+  static _PlayerScreenState? _current;
+
   late final Player _player = Player(
     configuration: const PlayerConfiguration(title: 'Admit One', bufferSize: 64 * 1024 * 1024, logLevel: MPVLogLevel.warn),
   );
@@ -144,6 +150,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late int? _quality = widget.quality?.current;
   int? _serverSubtitle; // index of the server subtitle shown while converting
   bool _switching = false;
+  bool _buffering = true; // until the first picture arrives
+  String? _problem; // shown when the stream could not be played
   bool _preRoll = false;
   bool _showStats = Platform.environment['ADMITONE_STATS'] == '1';
   bool _showBar = true;
@@ -164,6 +172,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _current = this;
     _start();
   }
 
@@ -187,6 +196,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }));
     _subs.add(_player.stream.tracks.listen((_) => _chooseTracks()));
     _subs.add(_player.stream.playing.listen((_) => mounted ? setState(() {}) : null));
+    _subs.add(_player.stream.buffering.listen((b) => mounted ? setState(() => _buffering = b) : null));
+    _subs.add(_player.stream.videoParams.listen((v) {
+      if (mounted && (v.w ?? 0) > 0) setState(() => _problem = null);
+    }));
+    _subs.add(_player.stream.error.listen((e) {
+      // mpv reports many harmless warnings here; only a stream that never opened is a real problem.
+      final fatal = e.contains('Failed to open') || e.contains('Failed to recognize') || e.contains('loading failed');
+      if (!mounted || !fatal || _preRoll) return;
+      setState(() {
+        _buffering = false;
+        _problem = _stream.transcoding
+            ? "The server couldn't convert this title at $_qualityLabel.\nPress V to choose another quality."
+            : "This title couldn't be played.";
+        _showBar = true;
+      });
+    }));
     _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStats());
 
     if (widget.preRollUrl != null) {
@@ -200,7 +225,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openFeature({Duration? at}) async {
     if (mounted) setState(() => _preRoll = false);
     _tracksChosen = false;
-    final start = at ?? widget.startPosition;
+    _problem = null;
+    _buffering = true;
+    // Development aid: ADMITONE_START_AT=<seconds> starts the feature there.
+    final devStart = int.tryParse(Platform.environment['ADMITONE_START_AT'] ?? '');
+    final start = at ?? (devStart != null ? Duration(seconds: devStart) : widget.startPosition);
     await _player.open(Media(_stream.url, start: start));
     _poke();
     final r = _stream.report;
@@ -215,13 +244,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Tell the server this stream is over (and let it stop converting).
-  void _reportStopped() {
+  Future<void> _reportStopped() async {
     final r = _stream.report;
     if (r == null || _api == null) return;
-    unawaited(_api!
-        .reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId)
-        .catchError((_) {})
-        .whenComplete(() => r.onStopped?.call()));
+    try {
+      await _api!.reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId);
+    } catch (_) {}
+    try {
+      await r.onStopped?.call();
+    } catch (_) {}
+  }
+
+  bool _stoppedForExit = false;
+
+  Future<void> _stopForExit() async {
+    if (_stoppedForExit) return;
+    _stoppedForExit = true;
+    await _player.pause();
+    await _reportStopped().timeout(const Duration(seconds: 3), onTimeout: () {});
   }
 
   /// Switch to another quality or server audio track, carrying on from where we are.
@@ -236,7 +276,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final next = await q.open(maxBitrate, position, audioStreamIndex);
     if (!mounted) return;
     if (next != null) {
-      _reportStopped();
+      unawaited(_reportStopped());
       setState(() {
         _stream = next;
         _quality = maxBitrate;
@@ -501,7 +541,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     for (final s in _subs) {
       s.cancel();
     }
-    _reportStopped();
+    if (_current == this) _current = null;
+    if (!_stoppedForExit) unawaited(_reportStopped());
     _player.dispose();
     _focus.dispose();
     super.dispose();
@@ -563,6 +604,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: AnimatedOpacity(opacity: _showBar ? 1 : 0, duration: const Duration(milliseconds: 250), child: _controlBar(context)),
                 ),
                 if (_panel != _Panel.none) _trackPanel(context),
+                if (_problem != null)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+                      decoration: BoxDecoration(color: const Color(0xE61C1D17), borderRadius: BorderRadius.circular(10), border: Border.all(color: Ember.line)),
+                      child: Text(_problem!, textAlign: TextAlign.center, style: const TextStyle(fontFamily: Ember.textFont, fontSize: 17, height: 1.4, color: Ember.white)),
+                    ),
+                  )
+                else if (_buffering && !_switching)
+                  IgnorePointer(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3)),
+                          if (_stream.transcoding) ...[
+                            const SizedBox(height: 14),
+                            Text('The server is converting this to $_qualityLabel…', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 if (_switching) const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3))),
               ],
             ],

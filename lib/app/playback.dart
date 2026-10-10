@@ -47,7 +47,7 @@ Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitra
       mediaSourceId: source.id,
       playSessionId: session,
       playMethod: transcoding ? 'Transcode' : 'DirectPlay',
-      onStopped: transcoding && session != null ? () => api.stopEncoding(session).catchError((_) {}) : null,
+      onStopped: transcoding && session != null ? () => api.stopEncoding(session) : null,
     ),
   );
 }

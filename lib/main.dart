@@ -13,6 +13,7 @@ import 'app/genres.dart';
 import 'app/playback.dart';
 import 'app/settings.dart';
 import 'app/trailers.dart';
+import 'player/player_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/roulette_screen.dart';
@@ -46,7 +47,24 @@ Future<void> main() async {
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
   final settings = Settings.load();
   if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
+  // Closing the window or ending the app must stop a film cleanly, or the server keeps converting.
+  await windowManager.setPreventClose(true);
+  windowManager.addListener(_CloseHandler());
+  for (final signal in [ProcessSignal.sigterm, ProcessSignal.sigint]) {
+    signal.watch().listen((_) async {
+      await stopPlaybackForExit();
+      exit(0);
+    });
+  }
   runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: settings, child: const AdmitOneApp()));
+}
+
+class _CloseHandler with WindowListener {
+  @override
+  void onWindowClose() async {
+    await stopPlaybackForExit();
+    await windowManager.destroy();
+  }
 }
 
 class AdmitOneApp extends StatelessWidget {
