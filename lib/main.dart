@@ -29,12 +29,6 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await windowManager.ensureInitialized();
-  // The app used to be called Blockbuster: carry its saved sign-in and settings over once.
-  final home = Platform.environment['HOME'];
-  if (home != null) {
-    final oldDir = Directory('$home/.config/blockbuster'), newDir = Directory('$home/.config/admit-one');
-    if (oldDir.existsSync() && !newDir.existsSync()) oldDir.renameSync(newDir.path);
-  }
   final store = SessionStore();
   final deviceId = await store.deviceId();
   var session = await store.load();

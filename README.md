@@ -44,3 +44,8 @@ in during development, point `ADMITONE_SESSION_FILE` at a session file kept outs
 
 Layout: `lib/api` is a small pure-Dart Jellyfin client (no Flutter imports); `lib/screens` and
 `lib/widgets` are the interface; `lib/player` is the mpv player; `lib/theme` holds the "Ember" look.
+
+## Licence
+
+Admit One is free software, released under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
+It plays video through mpv (via media_kit) and talks to a Jellyfin server; it is an independent project, not affiliated with Jellyfin.
