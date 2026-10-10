@@ -33,8 +33,9 @@ abstract final class Ember {
   );
 }
 
-/// Pages change by sliding sideways: a new page comes in from the right while the old one moves a
-/// little to the left; going back reverses it. The player fades in instead.
+/// Pages change by sliding sideways under the fixed top bar. A new page comes in from the side its
+/// top-bar item lies on (route argument -1 = from the left, anything else = from the right) and
+/// leaves to the right when you go back; the page underneath dims a little. The player fades in.
 class _SlidePages extends PageTransitionsBuilder {
   const _SlidePages();
 
@@ -47,8 +48,18 @@ class _SlidePages extends PageTransitionsBuilder {
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     if (route.settings.name == 'player') return FadeTransition(opacity: animation, child: child);
-    final incoming = Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic));
-    final outgoing = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.25, 0)).animate(CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic));
-    return SlideTransition(position: outgoing, child: SlideTransition(position: incoming, child: child));
+    final from = route.settings.arguments == -1 ? -1.0 : 1.0;
+    return FadeTransition(
+      opacity: Tween<double>(begin: 1, end: 0.55).animate(secondaryAnimation),
+      child: AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          final leaving = animation.status == AnimationStatus.reverse;
+          final t = (leaving ? Curves.easeInCubic.flipped : Curves.easeOutCubic).transform(animation.value);
+          return FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child);
+        },
+      ),
+    );
   }
 }

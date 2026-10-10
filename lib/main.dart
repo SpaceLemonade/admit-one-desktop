@@ -18,7 +18,9 @@ import 'screens/search_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/title_screen.dart';
 import 'theme/ember.dart';
+import 'screens/settings_screen.dart';
 import 'widgets/top_bar.dart';
+import 'widgets/user_menu.dart';
 
 const _defaultServer = 'http://192.0.2.10:8096';
 
@@ -70,6 +72,7 @@ class _ShellState extends State<_Shell> {
   final _nav = GlobalKey<NavigatorState>();
   late final _routes = _RouteWatcher(() => mounted ? setState(() {}) : null);
   List<BaseItem>? _views;
+  final _barFocus = FocusNode(debugLabel: 'top bar');
 
   Future<void> _toggleFullscreen() async => windowManager.setFullScreen(!await windowManager.isFullScreen());
 
@@ -102,7 +105,9 @@ class _ShellState extends State<_Shell> {
       });
     }
     if (start != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home)));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home)),
+      );
     }
   }
 
@@ -113,28 +118,44 @@ class _ShellState extends State<_Shell> {
 
   void _openItem(BaseItem item) {
     if (item.type == 'BoxSet') {
-      _nav.currentState!.push(MaterialPageRoute(
-        builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
-      ));
+      _nav.currentState!.push(
+        MaterialPageRoute(
+          builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
+        ),
+      );
       return;
     }
     _nav.currentState!.push(MaterialPageRoute(builder: (_) => TitleScreen(item)));
   }
 
+  /// A page for a top-bar item: it slides in from the side that item lies on, relative to where we are.
+  Route<void> _tab(TopBarItem where, WidgetBuilder builder) => MaterialPageRoute<void>(
+    settings: RouteSettings(name: 'tab:${where.name}', arguments: where.index < _routes.activeTab.index ? -1 : 1),
+    builder: builder,
+  );
+
   Future<void> _goTo(TopBarItem where) async {
     final nav = _nav.currentState!;
+    if (where == _routes.activeTab && _routes.onTabRoot) return;
     switch (where) {
       case TopBarItem.home:
         nav.popUntil((r) => r.isFirst);
       case TopBarItem.movies || TopBarItem.shows || TopBarItem.genres:
-        final type = switch (where) { TopBarItem.movies => 'movies', TopBarItem.shows => 'tvshows', _ => 'boxsets' };
+        final type = switch (where) {
+          TopBarItem.movies => 'movies',
+          TopBarItem.shows => 'tvshows',
+          _ => 'boxsets',
+        };
         final view = await _view(type);
         if (view == null) return;
-        nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
+        nav.pushAndRemoveUntil(
+          _tab(where, (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)),
+          (r) => r.isFirst,
+        );
       case TopBarItem.search:
-        nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
+        nav.pushAndRemoveUntil(_tab(where, (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
       case TopBarItem.roulette:
-        nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem)), (r) => r.isFirst);
+        nav.pushAndRemoveUntil(_tab(where, (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem)), (r) => r.isFirst);
     }
   }
 
@@ -151,24 +172,84 @@ class _ShellState extends State<_Shell> {
           _FullscreenIntent: CallbackAction<_FullscreenIntent>(onInvoke: (_) => _toggleFullscreen()),
           _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) => _back()),
         },
-        child: Stack(
-          children: [
-            Navigator(
-              key: _nav,
-              observers: [_routes],
-              onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo)),
+        // One top bar for the whole app, fixed in place; the pages slide underneath it. It steps
+        // aside only for the player.
+        child: Actions(
+          actions: {DirectionalFocusIntent: _EdgeFocusAction(_focusPastEdge)},
+          child: Material(
+            color: Ember.ground,
+            child: Column(
+              children: [
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  alignment: Alignment.topCenter,
+                  child: _routes.inPlayer
+                      ? const SizedBox(width: double.infinity)
+                      : TopBar(
+                          active: _routes.activeTab,
+                          onSelect: _goTo,
+                          onBack: _routes.depth > 1 ? _back : null,
+                          activeFocusNode: _barFocus,
+                          trailing: UserMenu(
+                            onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+                          ),
+                        ),
+                ),
+                Expanded(
+                  child: ClipRect(
+                    child: TopBarHost(
+                      child: Navigator(
+                        key: _nav,
+                        observers: [_routes],
+                        onGenerateRoute: (_) => MaterialPageRoute(
+                          builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            // Back arrow on every page past the first, except over the player (Esc does the same).
-            if (_routes.depth > 1 && !_routes.inPlayer)
-              Positioned(
-                left: MediaQuery.sizeOf(context).width < 760 ? 6 : (MediaQuery.sizeOf(context).width < 1100 ? 14 : 30),
-                top: MediaQuery.sizeOf(context).width < 760 ? 8 : 18,
-                child: _BackButton(onPressed: _back),
-              ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  /// Arrow keys normally stay inside the current page. When there is nothing further up, move into
+  /// the top bar; from the bar, Down returns to the page where it was left.
+  void _focusPastEdge(TraversalDirection direction) {
+    final pages = _nav.currentState?.focusNode;
+    if (pages == null) return;
+    final inBar = !pages.hasFocus;
+    if (direction == TraversalDirection.up && !inBar) {
+      _barFocus.requestFocus();
+    } else if (direction == TraversalDirection.down && inBar) {
+      // The current page's own focus scope is the last one under the navigator.
+      final scope = pages.descendants.whereType<FocusScopeNode>().lastOrNull;
+      if (scope == null) return;
+      scope.requestFocus();
+      if (scope.focusedChild == null) scope.nextFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _barFocus.dispose();
+    super.dispose();
+  }
+}
+
+/// Moves focus in a direction, and reports when there was nowhere to go.
+class _EdgeFocusAction extends Action<DirectionalFocusIntent> {
+  _EdgeFocusAction(this.onEdge);
+
+  final void Function(TraversalDirection direction) onEdge;
+
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    final moved = primaryFocus?.focusInDirection(intent.direction) ?? false;
+    if (!moved) onEdge(intent.direction);
   }
 }
 
@@ -189,6 +270,19 @@ class _RouteWatcher extends NavigatorObserver {
 
   int get depth => _stack.length;
   bool get inPlayer => _stack.isNotEmpty && _stack.last.settings.name == 'player';
+
+  /// The top-bar item the current page belongs to: the nearest tab page beneath it, else Home.
+  TopBarItem get activeTab {
+    for (final r in _stack.reversed) {
+      final name = r.settings.name;
+      if (name != null && name.startsWith('tab:'))
+        return TopBarItem.values.firstWhere((t) => t.name == name.substring(4), orElse: () => TopBarItem.home);
+    }
+    return TopBarItem.home;
+  }
+
+  /// True when the current page is itself a top-bar destination (not a title or genre opened from one).
+  bool get onTabRoot => _stack.length <= 1 || (_stack.last.settings.name?.startsWith('tab:') ?? false);
 
   void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) => onChange());
 
@@ -220,38 +314,5 @@ class _RouteWatcher extends NavigatorObserver {
       if (newRoute is PageRoute) _stack.add(newRoute);
     }
     _changed();
-  }
-}
-
-/// The round back arrow at the top left. Mouse only: on the keyboard, Esc goes back.
-class _BackButton extends StatefulWidget {
-  const _BackButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  State<_BackButton> createState() => _BackButtonState();
-}
-
-class _BackButtonState extends State<_BackButton> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onPressed,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: _hover ? Ember.white : const Color(0x991C1D17), shape: BoxShape.circle),
-          child: Icon(Icons.arrow_back_rounded, size: 24, color: _hover ? Ember.groundDeep : Ember.white),
-        ),
-      ),
-    );
   }
 }
