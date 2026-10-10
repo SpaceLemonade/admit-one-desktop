@@ -37,6 +37,7 @@ class JellyfinClient {
     this.version = '0.1',
     this.accessToken,
     this.userId,
+    this.userName,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 20),
   })  : serverUrl = serverUrl.replaceAll(RegExp(r'/+$'), ''),
@@ -44,7 +45,7 @@ class JellyfinClient {
 
   /// A client for a saved [session].
   factory JellyfinClient.withSession(Session session, {required String deviceId, http.Client? httpClient}) =>
-      JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, httpClient: httpClient);
+      JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, userName: session.userName, httpClient: httpClient);
 
   /// The fields the list screens ask for with every item.
   static const List<String> defaultFields = ['Overview', 'Genres', 'MediaStreams', 'ProductionYear', 'OfficialRating', 'RunTimeTicks', 'RemoteTrailers'];
@@ -60,10 +61,13 @@ class JellyfinClient {
   String? accessToken;
   String? userId;
 
+  /// The signed-in user's name, when known (for display only).
+  String? userName;
+
   bool get isSignedIn => (accessToken?.isNotEmpty ?? false) && (userId?.isNotEmpty ?? false);
 
   /// The session to save after signing in.
-  Session? get session => isSignedIn ? Session(serverUrl: serverUrl, userId: userId!, accessToken: accessToken!) : null;
+  Session? get session => isSignedIn ? Session(serverUrl: serverUrl, userId: userId!, accessToken: accessToken!, userName: userName) : null;
 
   void close() => _http.close();
 
@@ -149,6 +153,7 @@ class JellyfinClient {
     if (result.accessToken.isEmpty || result.userId.isEmpty) throw JellyfinException(0, 'POST', '/Users/AuthenticateByName', 'no token in the reply');
     accessToken = result.accessToken;
     userId = result.userId;
+    userName = result.userName.isEmpty ? username : result.userName;
     return result;
   }
 
@@ -159,6 +164,7 @@ class JellyfinClient {
     } finally {
       accessToken = null;
       userId = null;
+      userName = null;
     }
   }
 
