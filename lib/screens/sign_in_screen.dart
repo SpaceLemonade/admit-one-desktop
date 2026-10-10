@@ -9,95 +9,152 @@ import '../app/app_scope.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
 
-/// Sign in to the Jellyfin server. Pick a user (when the server lists them) or type a name, type
-/// the password, Enter. On success it hands the client to [AppScope.signedIn]; the app shell then
-/// swaps to Home, so this screen does no navigation. Tab and the up/down arrows move between
-/// fields, left/right between users.
+/// Sign in to a Jellyfin server, in two steps on one screen.
+///
+/// First the server: the one used last time is tried straight away; otherwise servers found on the
+/// local network are listed to pick from, and an address can always be typed (a bare name or IP
+/// is enough). Then the user: pick one (when the server lists them) or type a name, type the
+/// password, Enter. On success the client goes to [AppScope.signedIn] and the app shell swaps to
+/// Home, so this screen does no navigation. Tab and the up/down arrows move between fields.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, this.defaultServer = 'http://192.0.2.10:8096', this.httpClientFactory});
+  const SignInScreen({super.key, this.httpClientFactory, this.discover = discoverServers});
 
-  final String defaultServer;
-
-  /// For tests: supplies the HTTP client each Jellyfin client uses.
+  /// For tests: supplies the HTTP client for each request.
   final http.Client Function()? httpClientFactory;
+
+  /// Finds servers on the local network; replaceable in tests.
+  final Future<List<ServerInfo>> Function() discover;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  late final _server = TextEditingController(text: widget.defaultServer);
+  final _address = TextEditingController();
   final _name = TextEditingController();
   final _password = TextEditingController();
-  final _serverFocus = FocusNode(), _nameFocus = FocusNode(), _passwordFocus = FocusNode();
+  final _addressFocus = FocusNode(), _nameFocus = FocusNode(), _passwordFocus = FocusNode();
 
+  ServerInfo? _server; // set once an address has answered as a Jellyfin server
+  List<ServerInfo> _found = const [];
+  bool _scanning = false;
+  bool _scanned = false;
   List<PublicUser> _users = const [];
-  String? _serverName;
-  bool _serverReachable = true;
-  bool _busy = false;
+  bool _busy = false; // connecting to a server, or signing in
   String? _error;
-  Timer? _debounce;
-  int _lookup = 0;
   bool _started = false;
+  int _attempt = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _lookUpServer();
+    if (_started) return;
+    _started = true;
+    final last = AppScope.of(context).store.lastServer();
+    if (last != null) {
+      _address.text = last;
+      _connect(last, quiet: true); // falls back to the server list if it no longer answers
+    } else {
+      _scan();
     }
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    for (final c in [_server, _name, _password]) {
+    _attempt++;
+    for (final c in [_address, _name, _password]) {
       c.dispose();
     }
-    for (final f in [_serverFocus, _nameFocus, _passwordFocus]) {
+    for (final f in [_addressFocus, _nameFocus, _passwordFocus]) {
       f.dispose();
     }
     super.dispose();
   }
 
-  String get _serverUrl {
-    final t = _server.text.trim();
-    return t.isEmpty || t.contains('://') ? t : 'http://$t';
-  }
+  // -----------------------------------------------------------------------------------------------
+  // step 1: the server
 
-  JellyfinClient _client() => JellyfinClient(serverUrl: _serverUrl, deviceId: AppScope.of(context).deviceId, httpClient: widget.httpClientFactory?.call(), timeout: const Duration(seconds: 10));
-
-  void _serverEdited(String _) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 600), _lookUpServer);
-  }
-
-  /// Asks the server for its name and the users it shows; fills the user row.
-  Future<void> _lookUpServer() async {
-    final mine = ++_lookup;
-    if (_serverUrl.isEmpty) return;
-    final c = _client();
-    String? name;
-    var users = const <PublicUser>[];
-    var reachable = true;
+  Future<void> _scan() async {
+    if (_scanning) return;
+    setState(() => _scanning = true);
+    List<ServerInfo> found;
     try {
-      name = (await c.publicSystemInfo())['ServerName'] as String?;
-      users = await c.publicUsers();
+      found = await widget.discover();
     } on Object {
-      reachable = name != null; // the name arrived but the user list did not: still a server
-    } finally {
-      c.close();
+      found = const [];
     }
-    if (!mounted || mine != _lookup) return;
+    if (!mounted) return;
     setState(() {
-      _serverName = name;
-      _users = users;
-      _serverReachable = reachable;
+      _found = found;
+      _scanning = false;
+      _scanned = true;
     });
-    // start in the name field unless the user has already moved somewhere
-    if (reachable && !_nameFocus.hasFocus && !_passwordFocus.hasFocus && !_serverFocus.hasFocus && _name.text.isEmpty) _nameFocus.requestFocus();
   }
+
+  /// Tries [typed] as a server address. [quiet] is the automatic try of last time's server: when
+  /// it fails the screen just shows the server step, with no error about an address nobody typed.
+  Future<void> _connect(String typed, {bool quiet = false}) async {
+    if (typed.trim().isEmpty) {
+      setState(() => _error = 'Type the address of your Jellyfin server, for example 192.168.0.10');
+      return _addressFocus.requestFocus();
+    }
+    final mine = ++_attempt;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final server = await findServer(typed, httpClientFactory: widget.httpClientFactory);
+    var users = const <PublicUser>[];
+    if (server != null) {
+      final c = _client(server.address);
+      try {
+        users = await c.publicUsers();
+      } on Object {
+        // a server that hides its users: the name is typed instead
+      } finally {
+        c.close();
+      }
+    }
+    if (!mounted || mine != _attempt) return;
+    setState(() {
+      _busy = false;
+      _server = server;
+      _users = users;
+      if (server != null) {
+        _address.text = server.address;
+      } else if (!quiet) {
+        _error = "No Jellyfin server answered at ${typed.trim()}.";
+      }
+    });
+    if (server != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && users.isEmpty) _nameFocus.requestFocus();
+      });
+    } else {
+      if (!_scanned) _scan();
+      _addressFocus.requestFocus();
+    }
+  }
+
+  void _changeServer() {
+    _attempt++;
+    setState(() {
+      _server = null;
+      _users = const [];
+      _error = null;
+      _busy = false;
+      _password.clear();
+    });
+    _scan();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _addressFocus.requestFocus();
+    });
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // step 2: the user
+
+  JellyfinClient _client(String address) => JellyfinClient(serverUrl: address, deviceId: AppScope.of(context).deviceId, httpClient: widget.httpClientFactory?.call(), timeout: const Duration(seconds: 10));
 
   void _pickUser(PublicUser u) {
     setState(() {
@@ -112,9 +169,9 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signIn() async {
-    if (_busy) return;
+    final server = _server;
+    if (_busy || server == null) return;
     final name = _name.text.trim();
-    if (_serverUrl.isEmpty) return setState(() => _error = 'Enter the server address.');
     if (name.isEmpty) {
       setState(() => _error = 'Choose or type a user name.');
       return _nameFocus.requestFocus();
@@ -124,7 +181,7 @@ class _SignInScreenState extends State<SignInScreen> {
       _error = null;
     });
     final scope = AppScope.of(context);
-    final c = _client();
+    final c = _client(server.address);
     try {
       await c.authenticateByName(name, _password.text);
       await scope.signedIn(c); // the shell replaces this screen
@@ -135,7 +192,7 @@ class _SignInScreenState extends State<SignInScreen> {
         _busy = false;
         _error = switch (e) {
           JellyfinException(isUnauthorized: true) => 'Wrong name or password.',
-          JellyfinException(statusCode: 0) || TimeoutException() => "Can't reach the server at $_serverUrl.",
+          JellyfinException(statusCode: 0) || TimeoutException() => "Can't reach the server at ${server.address}.",
           JellyfinException(:final statusCode) => 'The server refused the sign-in (error $statusCode).',
           _ => "Couldn't sign in: $e",
         };
@@ -145,9 +202,16 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  // -----------------------------------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final server = _server;
+    final errorLine = SizedBox(
+      height: 54,
+      child: Center(child: _error == null ? null : Text(_error!, textAlign: TextAlign.center, style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w700))),
+    );
     return Scaffold(
       body: DecoratedBox(
         decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(0, -0.5), radius: 1.2, colors: [Ember.raised, Ember.ground, Ember.groundDeep], stops: [0, 0.55, 1])),
@@ -164,30 +228,67 @@ class _SignInScreenState extends State<SignInScreen> {
                   children: [
                     Text('ADMIT ONE', textAlign: TextAlign.center, style: t.displayLarge!.copyWith(color: Ember.accent, fontSize: 76, letterSpacing: 3)),
                     const SizedBox(height: 6),
-                    Text(_serverReachable ? (_serverName == null ? 'Sign in' : 'Sign in to $_serverName') : 'No Jellyfin server found at this address', textAlign: TextAlign.center, style: t.bodyLarge!.copyWith(color: _serverReachable ? Ember.textMuted : Ember.accent)),
+                    Text(server == null ? 'Choose your Jellyfin server' : 'Sign in to ${server.name}', textAlign: TextAlign.center, style: t.bodyLarge!.copyWith(color: Ember.textMuted)),
                     const SizedBox(height: 28),
-                    if (_users.isNotEmpty) ...[
-                      FocusTraversalOrder(
-                        order: const NumericFocusOrder(1),
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 14,
-                          runSpacing: 14,
-                          children: [for (final u in _users) _UserTile(user: u, selected: u.name == _name.text.trim(), imageUrl: _avatar(u), onPressed: _busy ? null : () => _pickUser(u))],
+                    if (server == null) ...[
+                      for (final (i, s) in _found.indexed)
+                        FocusTraversalOrder(
+                          order: NumericFocusOrder(1 + i / 1000),
+                          child: Padding(padding: const EdgeInsets.only(bottom: 8), child: _ServerTile(server: s, onPressed: _busy ? null : () => _connect(s.address))),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 14),
+                        child: Text(
+                          _scanning ? 'Looking for servers on your network…' : (_found.isEmpty ? (_scanned ? 'No server found on this network. Type its address below.' : '') : 'Or type an address:'),
+                          textAlign: TextAlign.center,
+                          style: t.bodyMedium!.copyWith(color: Ember.textMuted),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      FocusTraversalOrder(order: const NumericFocusOrder(2), child: _field(_address, _addressFocus, 'Server address', icon: Icons.dns_outlined, autofocus: true, onSubmitted: _connect)),
+                      const SizedBox(height: 18),
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(3),
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            EmberButton(label: _busy ? 'Connecting' : 'Connect', icon: Icons.arrow_forward_rounded, primary: true, busy: _busy, onPressed: () => _connect(_address.text)),
+                            EmberButton(label: 'Look again', icon: Icons.refresh_rounded, onPressed: _scanning ? null : _scan),
+                          ],
+                        ),
+                      ),
+                      errorLine,
+                    ] else ...[
+                      if (_users.isNotEmpty) ...[
+                        FocusTraversalOrder(
+                          order: const NumericFocusOrder(1),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 14,
+                            runSpacing: 14,
+                            children: [for (final u in _users) _UserTile(user: u, selected: u.name == _name.text.trim(), imageUrl: _avatar(u), onPressed: _busy ? null : () => _pickUser(u))],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                      FocusTraversalOrder(order: const NumericFocusOrder(2), child: _field(_name, _nameFocus, 'User name', icon: Icons.person_outline, autofocus: true, next: _passwordFocus, onChanged: (_) => setState(() {}))),
+                      const SizedBox(height: 12),
+                      FocusTraversalOrder(order: const NumericFocusOrder(3), child: _field(_password, _passwordFocus, 'Password', icon: Icons.lock_outline, obscure: true, onSubmitted: (_) => _signIn())),
+                      const SizedBox(height: 18),
+                      FocusTraversalOrder(order: const NumericFocusOrder(4), child: Center(child: EmberButton(label: _busy ? 'Signing in' : 'Sign in', icon: Icons.login, primary: true, busy: _busy, onPressed: _signIn))),
+                      errorLine,
+                      FocusTraversalOrder(
+                        order: const NumericFocusOrder(5),
+                        child: Column(
+                          children: [
+                            Text(server.address, textAlign: TextAlign.center, style: t.bodyMedium!.copyWith(color: Ember.textMuted)),
+                            const SizedBox(height: 10),
+                            EmberButton(label: 'Change server', icon: Icons.dns_outlined, onPressed: _busy ? null : _changeServer),
+                          ],
+                        ),
+                      ),
                     ],
-                    FocusTraversalOrder(order: const NumericFocusOrder(2), child: _field(_name, _nameFocus, 'User name', icon: Icons.person_outline, next: _passwordFocus, onChanged: (_) => setState(() {}))),
-                    const SizedBox(height: 12),
-                    FocusTraversalOrder(order: const NumericFocusOrder(3), child: _field(_password, _passwordFocus, 'Password', icon: Icons.lock_outline, obscure: true, previous: _nameFocus, onSubmitted: (_) => _signIn())),
-                    const SizedBox(height: 18),
-                    FocusTraversalOrder(order: const NumericFocusOrder(4), child: Center(child: EmberButton(label: _busy ? 'Signing in' : 'Sign in', icon: Icons.login, primary: true, busy: _busy, onPressed: _signIn))),
-                    SizedBox(
-                      height: 54,
-                      child: Center(child: _error == null ? null : Text(_error!, textAlign: TextAlign.center, style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w700))),
-                    ),
-                    FocusTraversalOrder(order: const NumericFocusOrder(5), child: _field(_server, _serverFocus, 'Server address', icon: Icons.dns_outlined, dense: true, previous: _passwordFocus, onChanged: _serverEdited, onSubmitted: (_) => _lookUpServer())),
                   ],
                 ),
               ),
@@ -198,9 +299,9 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  String? _avatar(PublicUser u) => u.primaryImageTag == null ? null : '$_serverUrl/Users/${u.id}/Images/Primary?tag=${u.primaryImageTag}&maxWidth=160';
+  String? _avatar(PublicUser u) => u.primaryImageTag == null ? null : '${_server!.address}/Users/${u.id}/Images/Primary?tag=${u.primaryImageTag}&maxWidth=160';
 
-  Widget _field(TextEditingController controller, FocusNode focus, String label, {required IconData icon, bool obscure = false, bool dense = false, FocusNode? next, FocusNode? previous, ValueChanged<String>? onChanged, ValueChanged<String>? onSubmitted}) {
+  Widget _field(TextEditingController controller, FocusNode focus, String label, {required IconData icon, bool obscure = false, bool autofocus = false, FocusNode? next, ValueChanged<String>? onChanged, ValueChanged<String>? onSubmitted}) {
     OutlineInputBorder border(Color c, double w) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c, width: w));
     // up/down leave the field (a single-line field has nowhere else for them to go)
     return CallbackShortcuts(
@@ -212,27 +313,84 @@ class _SignInScreenState extends State<SignInScreen> {
         controller: controller,
         focusNode: focus,
         obscureText: obscure,
-        autofocus: focus == _nameFocus,
+        autofocus: autofocus,
         enabled: !_busy,
         autocorrect: false,
         enableSuggestions: false,
         cursorColor: Ember.accent,
-        style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: Ember.white, fontSize: dense ? 14 : 16),
+        style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: Ember.white, fontSize: 16),
         textInputAction: next == null ? TextInputAction.done : TextInputAction.next,
         onChanged: onChanged,
         onSubmitted: onSubmitted ?? (_) => next?.requestFocus(),
         decoration: InputDecoration(
           labelText: label,
-          isDense: dense,
-          prefixIcon: Icon(icon, size: dense ? 18 : 22),
+          prefixIcon: Icon(icon, size: 22),
           prefixIconColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.focused) ? Ember.white : Ember.textMuted),
           labelStyle: const TextStyle(color: Ember.textMuted),
           floatingLabelStyle: const TextStyle(color: Ember.white),
           filled: true,
-          fillColor: Ember.groundDeep.withValues(alpha: dense ? 0.35 : 0.6),
+          fillColor: Ember.groundDeep.withValues(alpha: 0.6),
           enabledBorder: border(Ember.line, 1),
           disabledBorder: border(Ember.line, 1),
           focusedBorder: border(Ember.white, 2),
+        ),
+      ),
+    );
+  }
+}
+
+/// A server found on the network: name and address; white when focused.
+class _ServerTile extends StatefulWidget {
+  const _ServerTile({required this.server, required this.onPressed});
+
+  final ServerInfo server;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_ServerTile> createState() => _ServerTileState();
+}
+
+class _ServerTileState extends State<_ServerTile> {
+  bool _focused = false, _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final strong = _focused ? Ember.groundDeep : Ember.white;
+    return Semantics(
+      button: true,
+      label: 'Server ${widget.server.name}, ${widget.server.address}',
+      child: FocusableActionDetector(
+        enabled: widget.onPressed != null,
+        mouseCursor: SystemMouseCursors.click,
+        shortcuts: const {SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.space): ActivateIntent()},
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed?.call())},
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(color: _focused ? Ember.white : (_hovered ? Ember.raised : Ember.groundDeep.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(12), border: Border.all(color: _focused ? Ember.white : Ember.line)),
+            child: Row(
+              children: [
+                Icon(Icons.dns_rounded, size: 24, color: _focused ? Ember.groundDeep : Ember.accent),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.server.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleLarge!.copyWith(fontSize: 18, color: strong)),
+                      Text(widget.server.address, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyMedium!.copyWith(color: _focused ? Ember.groundDeep.withValues(alpha: 0.72) : Ember.textMuted)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 24, color: strong),
+              ],
+            ),
+          ),
         ),
       ),
     );

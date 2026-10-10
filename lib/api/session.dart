@@ -9,7 +9,7 @@ import 'dart:math';
 class Session {
   const Session({required this.serverUrl, required this.userId, required this.accessToken, this.userName});
 
-  /// Without a trailing slash, e.g. `http://192.0.2.10:8096`.
+  /// Without a trailing slash, e.g. `http://192.168.0.10:8096`.
   final String serverUrl;
   final String userId;
   final String accessToken;
@@ -40,6 +40,7 @@ class SessionStore {
 
   File get _sessionFile => File('${directory.path}/session.json');
   File get _deviceFile => File('${directory.path}/device-id');
+  File get _lastServerFile => File('${directory.path}/last-server');
 
   /// The saved session, or null when nobody is signed in or the file is unreadable.
   Future<Session?> load() async {
@@ -58,11 +59,40 @@ class SessionStore {
     await tmp.writeAsString('${const JsonEncoder.withIndent('  ').convert(session.toJson())}\n', flush: true);
     if (!Platform.isWindows) Process.runSync('chmod', ['600', tmp.path]);
     await tmp.rename(_sessionFile.path);
+    rememberServer(session.serverUrl);
   }
 
-  /// Signs out locally.
+  /// The address of the server last signed in to (it outlives signing out, so the sign-in screen
+  /// can offer it again); null when there has never been one.
+  String? lastServer() {
+    try {
+      if (_lastServerFile.existsSync()) {
+        final v = _lastServerFile.readAsStringSync().trim();
+        if (v.isNotEmpty) return v;
+      }
+      // installs from before this file existed: the session knows
+      if (_sessionFile.existsSync()) return Session.fromJson(jsonDecode(_sessionFile.readAsStringSync()))?.serverUrl;
+    } on Object {
+      // unreadable: as if there were none
+    }
+    return null;
+  }
+
+  /// Records [serverUrl] as the one to offer next time.
+  void rememberServer(String serverUrl) {
+    try {
+      directory.createSync(recursive: true);
+      _lastServerFile.writeAsStringSync('$serverUrl\n');
+    } on Object {
+      // a convenience only
+    }
+  }
+
+  /// Signs out locally. The last server's address is kept.
   Future<void> clear() async {
+    final server = lastServer();
     if (await _sessionFile.exists()) await _sessionFile.delete();
+    if (server != null && !_lastServerFile.existsSync()) rememberServer(server);
   }
 
   /// An id that stays the same for this machine, so Jellyfin shows one device and not a new one

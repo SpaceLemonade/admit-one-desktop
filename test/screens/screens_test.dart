@@ -40,37 +40,99 @@ void main() {
   }
 
   group('sign-in', () {
-    Handler server({List<Object> users = const [], String password = 'pw'}) => (r) => switch (r.url.path) {
-          '/System/Info/Public' => {'ServerName': 'my-jellyfin', 'Version': '12.1'},
-          '/Users/Public' => users,
-          '/Users/AuthenticateByName' => (jsonDecode(r.body) as Map)['Pw'] == password ? {'AccessToken': 'tok', 'User': {'Id': 'u1', 'Name': 'Me'}} : 401,
-          _ => 404,
+    /// A Jellyfin server at http://pi:8096 only; every other address answers 404.
+    Handler server({List<Object> users = const [], String password = 'pw'}) => (r) {
+          if ('${r.url.scheme}://${r.url.host}:${r.url.port}' != 'http://pi:8096') return 404;
+          return switch (r.url.path) {
+            '/System/Info/Public' => {'ServerName': 'Den', 'Version': '10.10.0', 'Id': 'srv1'},
+            '/Users/Public' => users,
+            '/Users/AuthenticateByName' => (jsonDecode(r.body) as Map)['Pw'] == password ? {'AccessToken': 'tok', 'User': {'Id': 'u1', 'Name': 'Me'}} : 401,
+            _ => 404,
+          };
         };
+    Future<List<ServerInfo>> none() async => const [];
+    Future<List<ServerInfo>> den() async => const [ServerInfo(address: 'http://pi:8096', name: 'Den', id: 'srv1')];
+    Future<void> settle(WidgetTester tester) async {
+      // signing in writes files with real I/O: give it real time, then a frame, a few times
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump();
+      }
+    }
 
-    testWidgets('typing a name and password and pressing Enter signs in', (tester) async {
+    testWidgets('first run: no address is built in; nothing found says so and asks for one', (tester) async {
       final log = <String>[];
-      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server(), log)));
-      expect(find.text('Sign in to my-jellyfin'), findsOneWidget);
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server(), log), discover: none));
+      expect(find.text('Choose your Jellyfin server'), findsOneWidget);
+      expect(find.text('No server found on this network. Type its address below.'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+      expect(find.text('Password'), findsNothing, reason: 'no user step until there is a server');
+      expect(log, isEmpty, reason: 'nothing is contacted before the user chooses');
+      await tester.tap(find.widgetWithText(EmberButton, 'Connect'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Type the address'), findsOneWidget);
+    });
+
+    testWidgets('a server found on the network is listed; picking it leads to sign-in', (tester) async {
+      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: den));
+      expect(find.text('Den'), findsOneWidget);
+      expect(find.text('http://pi:8096'), findsOneWidget);
+      await tester.tap(find.text('Den'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Den'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'User name'), 'Me');
       await tester.enterText(find.widgetWithText(TextField, 'Password'), 'pw');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100))); // the session file is written for real
-      await tester.pump();
-      expect(log, contains('POST /Users/AuthenticateByName'));
+      await settle(tester);
       expect(scope.client.value?.userId, 'u1');
-      expect(scope.client.value?.serverUrl, 'http://192.0.2.10:8096');
-      // the file is written with real I/O, each step of which needs real time and then a pump
-      Session? saved;
-      for (var i = 0; i < 40 && saved == null; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-        await tester.pump();
-        saved = await tester.runAsync<Session?>(() => scope.store.load());
-      }
-      expect(saved?.accessToken, 'tok');
+      expect(scope.client.value?.serverUrl, 'http://pi:8096');
+      expect(scope.store.lastServer(), 'http://pi:8096');
+      expect((await tester.runAsync(() => scope.store.load()))?.accessToken, 'tok');
+    });
+
+    testWidgets('a bare host name is enough: https is tried, then http on 8096', (tester) async {
+      final log = <String>[];
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server(), log), discover: none));
+      await tester.enterText(find.byType(TextField), 'pi');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Den'), findsOneWidget);
+      expect(find.text('http://pi:8096'), findsOneWidget, reason: 'the address that worked is shown');
+      expect(log.take(2), ['GET /System/Info/Public', 'GET /System/Info/Public']);
+    });
+
+    testWidgets('an address with no server behind it is reported, and the server step stays', (tester) async {
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: none));
+      await tester.enterText(find.byType(TextField), 'nothing.example');
+      await tester.tap(find.widgetWithText(EmberButton, 'Connect'));
+      await tester.pumpAndSettle();
+      expect(find.text('No Jellyfin server answered at nothing.example.'), findsOneWidget);
+      expect(find.text('Choose your Jellyfin server'), findsOneWidget);
+    });
+
+    testWidgets('the server used last time is tried at once', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      var scans = 0;
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: () async {
+        scans++;
+        return const [];
+      }));
+      expect(find.text('Sign in to Den'), findsOneWidget);
+      expect(scans, 0, reason: 'no need to search when the known server answers');
+    });
+
+    testWidgets('last time\'s server gone: back to choosing, with its address filled in and no error', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://old:8096');
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: den));
+      expect(find.text('Choose your Jellyfin server'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'http://old:8096');
+      expect(find.textContaining('No Jellyfin server answered'), findsNothing);
+      expect(find.text('Den'), findsOneWidget, reason: 'the network was searched instead');
     });
 
     testWidgets('a wrong password says so and stays signed out', (tester) async {
-      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server())));
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: none));
       await tester.enterText(find.widgetWithText(TextField, 'User name'), 'Me');
       await tester.enterText(find.widgetWithText(TextField, 'Password'), 'nope');
       await tester.tap(find.widgetWithText(EmberButton, 'Sign in'));
@@ -80,8 +142,9 @@ void main() {
     });
 
     testWidgets('no name: asks for one without calling the server', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
       final log = <String>[];
-      await show(tester, SignInScreen(httpClientFactory: () => fake(server(), log)));
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server(), log), discover: none));
       log.clear();
       await tester.tap(find.widgetWithText(EmberButton, 'Sign in'));
       await tester.pumpAndSettle();
@@ -90,25 +153,31 @@ void main() {
     });
 
     testWidgets('listed users can be picked; one without a password signs in at once', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
       final users = [{'Id': 'u1', 'Name': 'Me', 'HasPassword': true}, {'Id': 'u2', 'Name': 'Guest', 'HasPassword': false}];
-      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server(users: users, password: ''))));
+      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server(users: users, password: '')), discover: none));
       await tester.tap(find.text('Me'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(find.widgetWithText(TextField, 'User name')).controller!.text, 'Me');
       expect(scope.client.value, isNull);
       await tester.tap(find.text('Guest'));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pump();
+      await settle(tester);
       expect(scope.client.value, isNotNull);
     });
 
-    testWidgets('an address with no server behind it is reported', (tester) async {
-      await show(tester, SignInScreen(httpClientFactory: () => fake((_) => 404)));
-      expect(find.text('No Jellyfin server found at this address'), findsOneWidget);
+    testWidgets('Change server goes back to choosing and searches the network', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: den));
+      await tester.tap(find.widgetWithText(EmberButton, 'Change server'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose your Jellyfin server'), findsOneWidget);
+      expect(find.text('Den'), findsOneWidget);
+      expect(find.text('Password'), findsNothing);
     });
 
     testWidgets('down arrow walks name, password, button', (tester) async {
-      await show(tester, SignInScreen(httpClientFactory: () => fake(server())));
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: none));
       await tester.tap(find.widgetWithText(TextField, 'User name'));
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -117,6 +186,16 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
       expect(Focus.of(tester.element(find.text('Sign in').last)).hasFocus, isTrue);
+    });
+
+    testWidgets('signing out keeps the server for next time', (tester) async {
+      final store = SessionStore(directory: dir);
+      await tester.runAsync(() async {
+        await store.save(const Session(serverUrl: 'http://pi:8096', userId: 'u1', accessToken: 'tok'));
+        await store.clear();
+      });
+      expect(await tester.runAsync(store.load), isNull);
+      expect(store.lastServer(), 'http://pi:8096');
     });
   });
 
