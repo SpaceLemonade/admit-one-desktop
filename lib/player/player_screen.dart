@@ -19,18 +19,59 @@ const youtubeFormat = 'bv*[height<=1080][vcodec^=avc1]+ba/b[height<=1080]/b';
 
 /// What the server needs to track a playback session.
 class PlaybackReport {
-  const PlaybackReport({required this.itemId, this.mediaSourceId, this.playSessionId});
+  const PlaybackReport({required this.itemId, this.mediaSourceId, this.playSessionId, this.playMethod, this.onStopped});
   final String itemId;
   final String? mediaSourceId;
   final String? playSessionId;
+  final String? playMethod;
+
+  /// Called after playback of this stream ends (to stop the server's conversion, for one).
+  final void Function()? onStopped;
 }
 
-enum _Panel { none, audio, subtitles }
+/// A track the server knows about, offered while it is converting the stream (the converted stream
+/// itself carries a single audio track and no subtitles).
+class ServerTrack {
+  const ServerTrack({required this.index, required this.label, this.url});
+  final int index;
+  final String label;
+
+  /// For subtitles: where the text file can be fetched.
+  final String? url;
+}
+
+/// One way of playing the item: the address to open and how to report it.
+class PlayerStream {
+  const PlayerStream({required this.url, this.report, this.transcoding = false, this.audio = const [], this.subtitles = const [], this.audioIndex});
+  final String url;
+  final PlaybackReport? report;
+
+  /// True when the server is converting the video (lower quality or an unsupported format).
+  final bool transcoding;
+  final List<ServerTrack> audio;
+  final List<ServerTrack> subtitles;
+  final int? audioIndex;
+}
+
+/// The quality choices offered in the player and how to switch between them.
+class PlayerQuality {
+  const PlayerQuality({required this.choices, required this.current, required this.open, this.onChanged});
+
+  /// Label and bit-rate cap in bits per second; null means the original file.
+  final List<(String, int?)> choices;
+  final int? current;
+
+  /// Ask the server for a stream at [maxBitrate] (and audio track), to resume from [position].
+  final Future<PlayerStream?> Function(int? maxBitrate, Duration position, int? audioStreamIndex) open;
+  final void Function(int? maxBitrate)? onChanged;
+}
+
+enum _Panel { none, audio, subtitles, quality }
 
 /// Full-window playback through mpv (media_kit), with an on-screen control bar.
 ///
 /// Mouse: move to show the bar; click the seek bar or any button. Keyboard: space play/pause,
-/// left/right 10 s, up/down 60 s, A audio menu, S subtitle menu, [ and ] audio delay, N next
+/// left/right 10 s, up/down 60 s, A audio menu, S subtitle menu, V quality menu, [ and ] audio delay, N next
 /// episode, F fullscreen, I stats, Esc back (or closes an open menu).
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
@@ -46,6 +87,11 @@ class PlayerScreen extends StatefulWidget {
     this.preferredAudioLanguage,
     this.subtitleLanguage,
     this.onAudioDelayChanged,
+    this.quality,
+    this.transcoding = false,
+    this.serverAudio = const [],
+    this.serverSubtitles = const [],
+    this.serverAudioIndex,
   });
 
   final String url;
@@ -71,6 +117,15 @@ class PlayerScreen extends StatefulWidget {
   /// Called when the viewer nudges the audio delay, so it can be remembered.
   final void Function(int ms)? onAudioDelayChanged;
 
+  /// Quality choices; null hides the Quality button (trailers, the bumper).
+  final PlayerQuality? quality;
+
+  /// How the first stream is being played; see [PlayerStream].
+  final bool transcoding;
+  final List<ServerTrack> serverAudio;
+  final List<ServerTrack> serverSubtitles;
+  final int? serverAudioIndex;
+
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -84,6 +139,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _subs = <StreamSubscription<dynamic>>[];
 
   late int _audioDelayMs = widget.audioDelayMs;
+  late PlayerStream _stream = PlayerStream(
+      url: widget.url, report: widget.report, transcoding: widget.transcoding, audio: widget.serverAudio, subtitles: widget.serverSubtitles, audioIndex: widget.serverAudioIndex);
+  late int? _quality = widget.quality?.current;
+  int? _serverSubtitle; // index of the server subtitle shown while converting
+  bool _switching = false;
   bool _preRoll = false;
   bool _showStats = Platform.environment['ADMITONE_STATS'] == '1';
   bool _showBar = true;
@@ -117,7 +177,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _mpv.setProperty('sub-font', 'Hanken Grotesk');
     await _mpv.setProperty('sub-font-size', '46');
     await _mpv.setProperty('sub-margin-y', '60');
-    if (isYouTubeUrl(widget.url)) {
+    if (isYouTubeUrl(_stream.url)) {
       // Online trailers: mpv fetches YouTube through yt-dlp (when it is installed).
       await _mpv.setProperty('ytdl', 'yes');
       await _mpv.setProperty('ytdl-format', youtubeFormat);
@@ -137,25 +197,62 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  Future<void> _openFeature() async {
+  Future<void> _openFeature({Duration? at}) async {
     if (mounted) setState(() => _preRoll = false);
     _tracksChosen = false;
-    await _player.open(Media(widget.url, start: widget.startPosition));
+    final start = at ?? widget.startPosition;
+    await _player.open(Media(_stream.url, start: start));
     _poke();
-    final r = widget.report;
+    final r = _stream.report;
+    _progressTimer?.cancel();
     if (r != null && mounted) {
       _api = AppScope.of(context).api;
       unawaited(_api!
-          .reportPlaybackStart(itemId: r.itemId, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, positionTicks: durationToTicks(widget.startPosition))
+          .reportPlaybackStart(itemId: r.itemId, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, positionTicks: durationToTicks(start))
           .catchError((_) {}));
       _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) => _reportProgress());
     }
   }
 
+  /// Tell the server this stream is over (and let it stop converting).
+  void _reportStopped() {
+    final r = _stream.report;
+    if (r == null || _api == null) return;
+    unawaited(_api!
+        .reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId)
+        .catchError((_) {})
+        .whenComplete(() => r.onStopped?.call()));
+  }
+
+  /// Switch to another quality or server audio track, carrying on from where we are.
+  Future<void> _switchStream({required int? maxBitrate, int? audioStreamIndex}) async {
+    final q = widget.quality;
+    if (q == null || _switching) return;
+    setState(() {
+      _switching = true;
+      _panel = _Panel.none;
+    });
+    final position = _player.state.position;
+    final next = await q.open(maxBitrate, position, audioStreamIndex);
+    if (!mounted) return;
+    if (next != null) {
+      _reportStopped();
+      setState(() {
+        _stream = next;
+        _quality = maxBitrate;
+        _serverSubtitle = null;
+      });
+      q.onChanged?.call(maxBitrate);
+      await _openFeature(at: position);
+    }
+    if (mounted) setState(() => _switching = false);
+    _poke();
+  }
+
   /// Once the feature's tracks are known: prefer the viewer's audio language, and switch subtitles
   /// on in their language when asked. Runs once per feature.
   Future<void> _chooseTracks() async {
-    if (_preRoll || _tracksChosen) return;
+    if (_preRoll || _tracksChosen || _stream.transcoding) return;
     final tracks = _player.state.tracks;
     final audio = tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
     if (audio.isEmpty) return;
@@ -203,7 +300,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _reportProgress() {
-    final r = widget.report;
+    final r = _stream.report;
     if (r == null || _api == null) return;
     unawaited(_api!
         .reportPlaybackProgress(
@@ -218,7 +315,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         '${await p('container-fps')} fps  hwdec ${await p('hwdec-current')}\n'
         'dropped ${await p('frame-drop-count')}  decoder dropped ${await p('decoder-frame-drop-count')}  '
         'a/v ${await p('avsync')} s  cache ${await p('demuxer-cache-duration')} s\n'
-        'audio ${await p('audio-codec-name')} ${await p('audio-params/channel-count')}ch  delay $_audioDelayMs ms';
+        'audio ${await p('audio-codec-name')} ${await p('audio-params/channel-count')}ch  delay $_audioDelayMs ms\n'
+        '${_stream.transcoding ? 'converted by the server' : 'original file'}  quality $_qualityLabel';
     if (mounted) setState(() => _stats = s);
   }
 
@@ -242,22 +340,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return parts.isEmpty ? 'Track $id' : parts.join('  ·  ');
   }
 
+  String get _qualityLabel => widget.quality?.choices.where((c) => c.$2 == _quality).firstOrNull?.$1 ?? 'Original';
+
   String get _audioLabel {
+    if (_stream.transcoding && _stream.audio.isNotEmpty) {
+      return (_stream.audio.where((a) => a.index == _stream.audioIndex).firstOrNull ?? _stream.audio.first).label;
+    }
     final t = _player.state.track.audio;
     final match = _audioTracks.where((a) => a.id == t.id).firstOrNull ?? _audioTracks.firstOrNull;
     return match == null ? 'Audio' : _trackName(match.id, match.title, match.language);
   }
 
   String get _subtitleLabel {
+    if (_stream.transcoding) return _stream.subtitles.where((t) => t.index == _serverSubtitle).firstOrNull?.label ?? 'Off';
     final t = _player.state.track.subtitle;
     if (t.id == 'no' || t.id == 'auto') return 'Off';
     return _trackName(t.id, t.title, t.language);
   }
 
+  /// The rows of the open menu: (label, is the current one).
+  List<(String, bool)> _panelRows(_Panel p) {
+    switch (p) {
+      case _Panel.quality:
+        return [for (final c in widget.quality?.choices ?? const <(String, int?)>[]) (c.$1, c.$2 == _quality)];
+      case _Panel.audio:
+        if (_stream.transcoding) return [for (final a in _stream.audio) (a.label, a.index == (_stream.audioIndex ?? _stream.audio.first.index))];
+        final current = _player.state.track.audio.id;
+        return [for (final t in _audioTracks) (_trackName(t.id, t.title, t.language), t.id == current)];
+      case _Panel.subtitles:
+        if (_stream.transcoding) return [('Off', _serverSubtitle == null), for (final t in _stream.subtitles) (t.label, t.index == _serverSubtitle)];
+        final current = _player.state.track.subtitle.id;
+        return [for (final t in _subtitleTracks) (_trackName(t.id, t.title, t.language), t.id == current || (t.id == 'no' && current == 'auto'))];
+      case _Panel.none:
+        return const [];
+    }
+  }
+
   void _openPanel(_Panel p) {
-    final current = p == _Panel.audio
-        ? _audioTracks.indexWhere((t) => t.id == _player.state.track.audio.id)
-        : _subtitleTracks.indexWhere((t) => t.id == _player.state.track.subtitle.id);
+    final current = _panelRows(p).indexWhere((r) => r.$2);
     setState(() {
       _panel = _panel == p ? _Panel.none : p;
       _panelIndex = current < 0 ? 0 : current;
@@ -266,10 +386,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _pick(int i) async {
-    if (_panel == _Panel.audio) {
+    final panel = _panel;
+    if (panel == _Panel.quality) {
+      final choice = widget.quality!.choices[i];
+      if (choice.$2 == _quality) {
+        setState(() => _panel = _Panel.none);
+      } else {
+        await _switchStream(maxBitrate: choice.$2, audioStreamIndex: _stream.transcoding ? _stream.audioIndex : null);
+      }
+      return;
+    }
+    if (panel == _Panel.audio) {
+      if (_stream.transcoding) {
+        await _switchStream(maxBitrate: _quality, audioStreamIndex: _stream.audio[i].index);
+        return;
+      }
       await _player.setAudioTrack(_audioTracks[i]);
-    } else if (_panel == _Panel.subtitles) {
-      await _player.setSubtitleTrack(_subtitleTracks[i]);
+    } else if (panel == _Panel.subtitles) {
+      if (_stream.transcoding) {
+        final t = i == 0 ? null : _stream.subtitles[i - 1];
+        await _player.setSubtitleTrack(t?.url == null ? SubtitleTrack.no() : SubtitleTrack.uri(t!.url!, title: t.label));
+        _serverSubtitle = t?.index;
+      } else {
+        await _player.setSubtitleTrack(_subtitleTracks[i]);
+      }
     }
     if (mounted) setState(() => _panel = _Panel.none);
     _poke();
@@ -300,14 +440,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return KeyEventResult.handled;
     }
     if (_panel != _Panel.none) {
-      final count = _panel == _Panel.audio ? _audioTracks.length : _subtitleTracks.length;
+      final count = _panelRows(_panel).length;
+      if (count == 0) {
+        setState(() => _panel = _Panel.none);
+        return KeyEventResult.handled;
+      }
       if (k == LogicalKeyboardKey.arrowDown) {
         setState(() => _panelIndex = (_panelIndex + 1) % count);
       } else if (k == LogicalKeyboardKey.arrowUp) {
         setState(() => _panelIndex = (_panelIndex - 1 + count) % count);
       } else if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) {
         _pick(_panelIndex);
-      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.keyS) {
+      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.keyS || k == LogicalKeyboardKey.keyV) {
         setState(() => _panel = _Panel.none);
         _poke();
       }
@@ -327,6 +471,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _openPanel(_Panel.audio);
     } else if (k == LogicalKeyboardKey.keyS) {
       _openPanel(_Panel.subtitles);
+    } else if (k == LogicalKeyboardKey.keyV && widget.quality != null) {
+      _openPanel(_Panel.quality);
     } else if (k == LogicalKeyboardKey.bracketLeft) {
       _nudgeDelay(-10);
     } else if (k == LogicalKeyboardKey.bracketRight) {
@@ -355,12 +501,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     for (final s in _subs) {
       s.cancel();
     }
-    final r = widget.report;
-    if (r != null && _api != null) {
-      unawaited(_api!
-          .reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId)
-          .catchError((_) {}));
-    }
+    _reportStopped();
     _player.dispose();
     _focus.dispose();
     super.dispose();
@@ -422,6 +563,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: AnimatedOpacity(opacity: _showBar ? 1 : 0, duration: const Duration(milliseconds: 250), child: _controlBar(context)),
                 ),
                 if (_panel != _Panel.none) _trackPanel(context),
+                if (_switching) const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3))),
               ],
             ],
           ),
@@ -496,6 +638,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       const SizedBox(width: 10),
                       Text('${_clock(shown)}  /  ${_clock(dur)}', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
                       const Spacer(),
+                      if (widget.quality != null)
+                        _Ctl(icon: Icons.hd_rounded, label: narrow ? null : _qualityLabel, tip: 'Quality (V)', active: _panel == _Panel.quality, onTap: () => _openPanel(_Panel.quality)),
                       _Ctl(icon: Icons.graphic_eq_rounded, label: narrow ? null : _audioLabel, tip: 'Audio track (A)', active: _panel == _Panel.audio, onTap: () => _openPanel(_Panel.audio)),
                       _Ctl(
                           icon: Icons.subtitles_rounded,
@@ -522,12 +666,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Widget _trackPanel(BuildContext context) {
-    final isAudio = _panel == _Panel.audio;
-    final names = isAudio
-        ? [for (final t in _audioTracks) _trackName(t.id, t.title, t.language)]
-        : [for (final t in _subtitleTracks) _trackName(t.id, t.title, t.language)];
-    final currentId = isAudio ? _player.state.track.audio.id : _player.state.track.subtitle.id;
-    final ids = isAudio ? [for (final t in _audioTracks) t.id] : [for (final t in _subtitleTracks) t.id];
+    final rows = _panelRows(_panel);
+    final heading = switch (_panel) { _Panel.audio => 'AUDIO', _Panel.subtitles => 'SUBTITLES', _ => 'QUALITY' };
     return Positioned(
       right: 40,
       bottom: 150,
@@ -541,16 +681,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-              child: Text(isAudio ? 'AUDIO' : 'SUBTITLES', style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.accent, letterSpacing: 1)),
+              child: Text(heading, style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.accent, letterSpacing: 1)),
             ),
             Flexible(
               child: ListView.builder(
                 shrinkWrap: true,
                 padding: const EdgeInsets.only(bottom: 8),
-                itemCount: names.length,
+                itemCount: rows.length,
                 itemBuilder: (context, i) {
                   final highlighted = i == _panelIndex;
-                  final current = ids[i] == currentId || (!isAudio && ids[i] == 'no' && currentId == 'auto');
+                  final current = rows[i].$2;
                   return MouseRegion(
                     onEnter: (_) => setState(() => _panelIndex = i),
                     child: GestureDetector(
@@ -563,7 +703,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             Icon(current ? Icons.check_rounded : null, size: 18, color: highlighted ? Ember.groundDeep : Ember.accent),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Text(names[i],
+                              child: Text(rows[i].$1,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontFamily: Ember.textFont, fontSize: 15, fontWeight: FontWeight.w600, color: highlighted ? Ember.groundDeep : Ember.white)),
