@@ -102,7 +102,13 @@ void main() {
       expect(s.subtitlesOn, isFalse);
       await key(tester, LogicalKeyboardKey.arrowRight);
       expect(s.subtitlesOn, isTrue);
-      await key(tester, LogicalKeyboardKey.arrowDown, 2); // subtitle language, then bumper
+      await key(tester, LogicalKeyboardKey.arrowDown, 2); // subtitle language, then streaming quality
+      await key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(s.maxStreamingBitrate, isNull, reason: 'Original is the top of the range');
+      await key(tester, LogicalKeyboardKey.arrowRight, 3);
+      expect(s.maxStreamingBitrate, 6000000);
+      expect(find.text('720p · 6 Mbps'), findsOneWidget);
+      await key(tester, LogicalKeyboardKey.arrowDown); // bumper
       await key(tester, LogicalKeyboardKey.enter);
       expect(s.playBumper, isFalse);
       await key(tester, LogicalKeyboardKey.arrowDown); // stream trailers online
@@ -127,6 +133,8 @@ void main() {
         ..audioDelayMs = 80
         ..playBumper = false;
       await show(tester, const SettingsScreen(), settings: s);
+      await tester.ensureVisible(find.text('Start fullscreen'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Start fullscreen'));
       await tester.pumpAndSettle();
       expect(s.startFullscreen, isTrue);

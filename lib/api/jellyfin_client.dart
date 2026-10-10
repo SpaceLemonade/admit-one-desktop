@@ -285,12 +285,71 @@ class JellyfinClient {
   // playback
 
   /// Asks the server how to play [itemId]. The reply's play session id goes into the reports.
-  Future<PlaybackInfo> playbackInfo(String itemId, {String? mediaSourceId, int? audioStreamIndex, int? subtitleStreamIndex, int? startTimeTicks}) async {
-    final r = await _send('POST', '/Items/$itemId/PlaybackInfo',
-        query: {'userId': _user, 'mediaSourceId': mediaSourceId, 'audioStreamIndex': audioStreamIndex, 'subtitleStreamIndex': subtitleStreamIndex, 'startTimeTicks': startTimeTicks},
-        body: {'UserId': _user, 'MediaSourceId': ?mediaSourceId});
+  ///
+  /// With [maxStreamingBitrate] (bits per second) the server is held to that rate: a file above
+  /// it comes back with a `transcodingUrl` (see [transcodeUrl]) for a converted stream, a file
+  /// within it is still played directly. Null means no limit: the original file. Turning off
+  /// [enableDirectPlay] and [enableDirectStream] forces conversion.
+  Future<PlaybackInfo> playbackInfo(
+    String itemId, {
+    String? mediaSourceId,
+    int? audioStreamIndex,
+    int? subtitleStreamIndex,
+    int? startTimeTicks,
+    int? maxStreamingBitrate,
+    bool enableDirectPlay = true,
+    bool enableDirectStream = true,
+  }) async {
+    final r = await _send('POST', '/Items/$itemId/PlaybackInfo', body: {
+      'UserId': _user,
+      'MediaSourceId': ?mediaSourceId,
+      'AudioStreamIndex': ?audioStreamIndex,
+      'SubtitleStreamIndex': ?subtitleStreamIndex,
+      'StartTimeTicks': ?startTimeTicks,
+      'MaxStreamingBitrate': ?maxStreamingBitrate,
+      'EnableDirectPlay': enableDirectPlay,
+      'EnableDirectStream': enableDirectStream,
+      'EnableTranscoding': true,
+      'AutoOpenLiveStream': false,
+      'DeviceProfile': deviceProfile(maxStreamingBitrate: maxStreamingBitrate),
+    });
     return PlaybackInfo.fromJson(r is Map<String, dynamic> ? r : const {});
   }
+
+  /// What this player can do, as Jellyfin wants it described. It plays through mpv, which handles
+  /// any container and codec, so everything may be played directly; when the server has to
+  /// convert (to fit a bitrate limit) it should make H.264 video with stereo AAC sound as HLS.
+  /// Text subtitles can come as separate files; any subtitle inside the file is fine as it is.
+  static Map<String, dynamic> deviceProfile({int? maxStreamingBitrate}) => {
+    'Name': 'Admit One (mpv)',
+    'MaxStreamingBitrate': ?maxStreamingBitrate,
+    'MaxStaticBitrate': ?maxStreamingBitrate,
+    'DirectPlayProfiles': [
+      {'Type': 'Video'},
+      {'Type': 'Audio'},
+    ],
+    'TranscodingProfiles': [
+      {'Type': 'Video', 'Container': 'ts', 'Protocol': 'hls', 'Context': 'Streaming', 'VideoCodec': 'h264', 'AudioCodec': 'aac', 'MaxAudioChannels': '2', 'BreakOnNonKeyFrames': true},
+      {'Type': 'Audio', 'Container': 'ts', 'Protocol': 'hls', 'Context': 'Streaming', 'AudioCodec': 'aac', 'MaxAudioChannels': '2'},
+    ],
+    'SubtitleProfiles': [
+      for (final format in ['srt', 'subrip', 'vtt', 'ass', 'ssa']) {'Format': format, 'Method': 'External'},
+      for (final format in ['srt', 'subrip', 'vtt', 'ass', 'ssa', 'pgs', 'pgssub', 'dvdsub', 'dvbsub', 'sub', 'mov_text']) {'Format': format, 'Method': 'Embed'},
+    ],
+  };
+
+  /// The converted stream the server offered for [source], or null when it offered none.
+  /// The server's own path and query are kept exactly: they already carry the access key.
+  Uri? transcodeUrl(MediaSource source) {
+    final path = source.transcodingUrl;
+    if (path == null || path.isEmpty) return null;
+    return Uri.parse(path.contains('://') ? path : '$serverUrl${path.startsWith('/') ? '' : '/'}$path');
+  }
+
+  /// Tells the server to stop converting for [playSessionId] and delete its temporary files.
+  /// Call it when a converted stream is closed or replaced (a quality change, a seek that
+  /// restarts the stream); harmless when nothing is being converted.
+  Future<void> stopEncoding(String playSessionId) => _send('DELETE', '/Videos/ActiveEncodings', query: {'deviceId': deviceId, 'playSessionId': playSessionId});
 
   /// The original file, untouched, for mpv to play directly.
   Uri streamUrl(String itemId, {required String mediaSourceId, String? playSessionId}) => _uri('/Videos/$itemId/stream', {
@@ -306,32 +365,33 @@ class JellyfinClient {
       _uri('/Videos/$itemId/$mediaSourceId/Subtitles/$streamIndex/0/Stream.$format', {'api_key': accessToken});
 
   /// Tells the server playback began.
-  Future<void> reportPlaybackStart({required String itemId, String? mediaSourceId, String? playSessionId, int positionTicks = 0, int? audioStreamIndex, int? subtitleStreamIndex}) => _send('POST', '/Sessions/Playing', body: {
+  Future<void> reportPlaybackStart({required String itemId, String? mediaSourceId, String? playSessionId, int positionTicks = 0, int? audioStreamIndex, int? subtitleStreamIndex, String playMethod = 'DirectPlay'}) => _send('POST', '/Sessions/Playing', body: {
         'ItemId': itemId,
         'MediaSourceId': ?mediaSourceId,
         'PlaySessionId': ?playSessionId,
         'PositionTicks': positionTicks,
-        'PlayMethod': 'DirectPlay',
+        'PlayMethod': playMethod,
         'CanSeek': true,
         'AudioStreamIndex': ?audioStreamIndex,
         'SubtitleStreamIndex': ?subtitleStreamIndex,
       });
 
   /// Tells the server where playback is. Send every few seconds and on pause or seek.
-  Future<void> reportPlaybackProgress({required String itemId, required int positionTicks, bool isPaused = false, String? mediaSourceId, String? playSessionId, int? audioStreamIndex, int? subtitleStreamIndex}) => _send('POST', '/Sessions/Playing/Progress', body: {
+  Future<void> reportPlaybackProgress({required String itemId, required int positionTicks, bool isPaused = false, String? mediaSourceId, String? playSessionId, int? audioStreamIndex, int? subtitleStreamIndex, String playMethod = 'DirectPlay'}) => _send('POST', '/Sessions/Playing/Progress', body: {
         'ItemId': itemId,
         'MediaSourceId': ?mediaSourceId,
         'PlaySessionId': ?playSessionId,
         'PositionTicks': positionTicks,
         'IsPaused': isPaused,
-        'PlayMethod': 'DirectPlay',
+        'PlayMethod': playMethod,
         'CanSeek': true,
         'AudioStreamIndex': ?audioStreamIndex,
         'SubtitleStreamIndex': ?subtitleStreamIndex,
       });
 
-  /// Tells the server playback ended, which saves the resume point.
-  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId}) => _send('POST', '/Sessions/Playing/Stopped', body: {
+  /// Tells the server playback ended, which saves the resume point. ([playMethod] is accepted so
+  /// the three reports can be called alike; the server's stop report has no such field.)
+  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId, String? playMethod}) => _send('POST', '/Sessions/Playing/Stopped', body: {
         'ItemId': itemId,
         'MediaSourceId': ?mediaSourceId,
         'PlaySessionId': ?playSessionId,
