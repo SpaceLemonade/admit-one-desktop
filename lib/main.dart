@@ -130,14 +130,11 @@ class _ShellState extends State<_Shell> {
         final type = switch (where) { TopBarItem.movies => 'movies', TopBarItem.shows => 'tvshows', _ => 'boxsets' };
         final view = await _view(type);
         if (view == null) return;
-        nav.popUntil((r) => r.isFirst);
-        nav.push(MaterialPageRoute(builder: (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)));
+        nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
       case TopBarItem.search:
-        nav.popUntil((r) => r.isFirst);
-        nav.push(MaterialPageRoute(builder: (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)));
+        nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
       case TopBarItem.roulette:
-        nav.popUntil((r) => r.isFirst);
-        nav.push(MaterialPageRoute(builder: (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem)));
+        nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem)), (r) => r.isFirst);
     }
   }
 
