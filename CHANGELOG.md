@@ -46,6 +46,9 @@ The first version. Everything below is new.
   belong to your account: they are read from the server and sent back when changed, so the TV and
   Jellyfin's other apps follow the same choice. Without the server the last known values apply.
 - Change your password from Settings (the current one is required).
+- Quick Connect, both ways. Sign in here without typing a password: choose "Use a code" and
+  approve the code on a device that is already signed in. And sign another device in from here:
+  "Sign in another device" in the user menu takes the code a TV, phone or browser is showing.
 - User menu with Settings, Switch user and Sign out.
 
 ### Installing

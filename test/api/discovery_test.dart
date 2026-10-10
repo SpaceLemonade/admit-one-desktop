@@ -35,6 +35,7 @@ void main() {
     expect(redactSecrets('/videos/i/master.m3u8?ApiKey=SECRET&PlaySessionId=p'), '/videos/i/master.m3u8?ApiKey=[hidden]&PlaySessionId=p');
     expect(redactSecrets('MediaBrowser Client="Admit One", Token="SECRET"'), 'MediaBrowser Client="Admit One", Token="[hidden]"');
     expect(redactSecrets('Failed to open http://h/v?api_key=SECRET.'), isNot(contains('SECRET')));
+    expect(redactSecrets('GET http://h/QuickConnect/Connect?secret=SECRET'), 'GET http://h/QuickConnect/Connect?secret=[hidden]');
     expect(redactSecrets('nothing to hide here'), 'nothing to hide here');
   });
 

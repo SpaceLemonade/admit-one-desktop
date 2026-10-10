@@ -182,6 +182,81 @@ void main() {
       expect(scope.client.value, isNotNull);
     });
 
+    /// The server above with Quick Connect switched on. [state] is what it answers when asked how
+    /// the code stands: false waiting, true approved, or a status (404: the code has run out).
+    Handler quick(Object Function() state) => (r) => switch (r.url.path) {
+          '/QuickConnect/Enabled' => true,
+          '/QuickConnect/Initiate' => {'Secret': 's3cret', 'Code': '482913', 'Authenticated': false},
+          '/QuickConnect/Connect' => state() is int ? state() : {'Secret': 's3cret', 'Code': '482913', 'Authenticated': state()},
+          '/Users/AuthenticateWithQuickConnect' => (jsonDecode(r.body) as Map)['Secret'] == 's3cret' ? {'AccessToken': 'qtok', 'User': {'Id': 'u1', 'Name': 'Me'}} : 401,
+          _ => server()(r),
+        };
+    const poll = Duration(milliseconds: 100);
+
+    testWidgets('Quick Connect is offered only when the server allows it', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: none));
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Use a code'), findsNothing);
+    });
+
+    testWidgets('Quick Connect: the code is shown, and approval on another device signs this one in', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      var approved = false;
+      final log = <String>[];
+      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(quick(() => approved), log), discover: none, quickConnectPoll: poll));
+      await tester.tap(find.text('Use a code'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('482913'), findsOneWidget);
+      expect(find.text('Waiting for approval'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Password'), findsNothing, reason: 'no password is typed on this device');
+      await tester.pump(poll);
+      await tester.pump(poll);
+      expect(scope.client.value, isNull, reason: 'not approved yet');
+      expect(log.where((c) => c == 'GET /QuickConnect/Connect').length, 2);
+      approved = true;
+      await tester.pump(poll);
+      await settle(tester);
+      expect(scope.client.value!.session!.accessToken, 'qtok');
+      expect(scope.client.value!.userName, 'Me');
+      expect((await tester.runAsync(() => scope.store.load()))!.accessToken, 'qtok', reason: 'kept for next time like any sign-in');
+      await tester.pump(poll * 3);
+      expect(log.where((c) => c == 'GET /QuickConnect/Connect').length, 3, reason: 'the asking stops once signed in');
+    });
+
+    testWidgets('Quick Connect: Cancel goes back to name and password and stops asking', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      final log = <String>[];
+      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(quick(() => false), log), discover: none, quickConnectPoll: poll));
+      await tester.tap(find.text('Use a code'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('482913'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter); // Cancel has the focus
+      await tester.pumpAndSettle();
+      expect(find.text('482913'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Password'), findsOneWidget);
+      log.clear();
+      await tester.pump(poll * 3);
+      expect(log, isEmpty);
+      expect(scope.client.value, isNull);
+    });
+
+    testWidgets('Quick Connect: a code that runs out says so and offers another', (tester) async {
+      SessionStore(directory: dir).rememberServer('http://pi:8096');
+      final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(quick(() => 404)), discover: none, quickConnectPoll: poll));
+      await tester.tap(find.text('Use a code'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(poll);
+      await tester.pumpAndSettle();
+      expect(find.text('That code ran out before it was approved. Try again for a new one.'), findsOneWidget);
+      expect(find.text('482913'), findsNothing);
+      expect(find.text('Use a code'), findsOneWidget);
+      expect(scope.client.value, isNull);
+    });
+
     testWidgets('Change server goes back to choosing and searches the network', (tester) async {
       SessionStore(directory: dir).rememberServer('http://pi:8096');
       await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: den));

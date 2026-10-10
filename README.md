@@ -34,7 +34,9 @@ files they can take as they are.
 ## First start
 
 The app looks for Jellyfin servers on your network and lists them; pick one, or type its address
-(a host name or IP is enough). Then sign in with your Jellyfin user. The session is kept in
+(a host name or IP is enough). Then sign in with your Jellyfin user, or, if the server has Quick
+Connect switched on, choose "Use a code" and approve the code shown on a device that is already
+signed in. To sign a TV in from here, open the user menu and choose "Sign in another device". The session is kept in
 `~/.config/admit-one/` (the access token in `session.json`, readable only by you; preferences in
 `settings.json`). Signing out removes the session and remembers the server's address.
 

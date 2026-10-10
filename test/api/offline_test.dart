@@ -140,6 +140,51 @@ void main() {
       expect(seen, hasLength(1));
     });
 
+    test('Quick Connect, new device: ask for a code, watch it, then sign in with the secret', () async {
+      var approved = false;
+      final c = client(
+        (r) => switch (r.url.path) {
+          '/QuickConnect/Enabled' => true,
+          '/QuickConnect/Initiate' => {'Secret': 's3cret', 'Code': '482913', 'Authenticated': false},
+          '/QuickConnect/Connect' => {'Secret': 's3cret', 'Code': '482913', 'Authenticated': approved},
+          '/Users/AuthenticateWithQuickConnect' => {'AccessToken': 'newtok', 'User': {'Id': 'u9', 'Name': 'Me'}},
+          _ => 404,
+        },
+        token: null,
+        user: null,
+      );
+      expect(await c.quickConnectEnabled(), isTrue);
+      final q = await c.quickConnectInitiate();
+      expect(seen.last.method, 'POST');
+      expect(seen.last.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="den-pc", DeviceId="dev1", Version="0.1"', reason: 'the device says who it is; there is no token yet');
+      expect([q.code, q.secret, q.authenticated], ['482913', 's3cret', false]);
+      expect((await c.quickConnectState(q.secret)).authenticated, isFalse);
+      expect(seen.last.url.queryParameters, {'secret': 's3cret'});
+      approved = true;
+      expect((await c.quickConnectState(q.secret)).authenticated, isTrue);
+      await c.authenticateWithQuickConnect(q.secret);
+      expect(jsonDecode(seen.last.body), {'Secret': 's3cret'});
+      expect([c.isSignedIn, c.session!.accessToken, c.session!.userId, c.userName], [true, 'newtok', 'u9', 'Me']);
+    });
+
+    test('Quick Connect: a reply with no code is an error; the secret never reaches the saved replies', () async {
+      final c = client((r) => r.url.path == '/QuickConnect/Initiate' ? {} : {'Authenticated': false});
+      await expectLater(c.quickConnectInitiate(), throwsA(isA<JellyfinException>()));
+      final kept = <String>[];
+      c.responseCache = _Recording(kept);
+      await c.quickConnectState('s3cret');
+      expect(kept, isEmpty);
+    });
+
+    test('Quick Connect, signed-in device: approving a code names the code and the user', () async {
+      final c = client((r) => r.url.queryParameters['code'] == '482913' ? true : 404);
+      await c.quickConnectAuthorize('482913');
+      expect(seen.single.method, 'POST');
+      expect(seen.single.url.path, '/QuickConnect/Authorize');
+      expect(seen.single.url.queryParameters, {'code': '482913', 'userId': 'u1'});
+      await expectLater(c.quickConnectAuthorize('000000'), throwsA(isA<JellyfinException>().having((e) => e.statusCode, 'statusCode', 404)));
+    });
+
     test('items query', () async {
       final c = client((_) => {'Items': [{'Id': 'a', 'Name': 'A', 'Type': 'Movie'}], 'TotalRecordCount': 40, 'StartIndex': 20});
       final r = await c.items(parentId: 'lib', includeItemTypes: const ['Movie'], sortBy: const [SortBy.sortName], limit: 20, startIndex: 20, recursive: true);
@@ -319,4 +364,15 @@ void main() {
       if (machine.existsSync()) expect(a, isNot(machine.readAsStringSync().trim()));
     });
   });
+}
+
+class _Recording implements ResponseCache {
+  _Recording(this.kept);
+  final List<String> kept;
+
+  @override
+  String? read(String key) => null;
+
+  @override
+  void write(String key, String body) => kept.add(key);
 }

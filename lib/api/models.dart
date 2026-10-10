@@ -337,6 +337,19 @@ class AuthResult {
   }
 }
 
+/// A Quick Connect sign-in in progress: the [code] to show the user, the [secret] this device
+/// keeps to itself (it is what turns an approved code into a session), and whether a signed-in
+/// device has approved it yet.
+class QuickConnect {
+  const QuickConnect({required this.secret, required this.code, this.authenticated = false});
+
+  final String secret;
+  final String code;
+  final bool authenticated;
+
+  factory QuickConnect.fromJson(Map<String, dynamic> j) => QuickConnect(secret: _as<String>(j['Secret']) ?? '', code: _as<String>(j['Code']) ?? '', authenticated: _as<bool>(j['Authenticated']) ?? false);
+}
+
 /// A user as listed on the sign-in screen.
 class PublicUser {
   const PublicUser({required this.id, required this.name, this.hasPassword = true, this.primaryImageTag});
