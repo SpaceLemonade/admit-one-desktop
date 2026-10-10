@@ -75,6 +75,7 @@ class _TitleScreenState extends State<TitleScreen> {
       if (!mounted) return;
       await afterPageTransition(context); // details land after the slide, not in the middle of it
       if (!mounted) return;
+      perfMark('title details shown');
       setState(() {
         _item = item;
         _error = null;

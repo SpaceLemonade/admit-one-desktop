@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/disk_cache.dart';
 import '../app/genres.dart';
 import '../app/transitions.dart';
 import '../theme/ember.dart';
@@ -163,7 +164,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           item: it,
                           height: cardHeight,
                           autofocus: i == 0,
-                          imageUrl: api.posterUrl(it, maxHeight: 600),
+                          imageUrl: api.posterUrl(it, maxHeight: artPixels(context, cardHeight)),
                           caption: it.name,
                           overlayLabel: it.type == 'Genre' ? it.name : null, // built-in genre art is a collage with no name on it
                           subcaption: _isGenreList

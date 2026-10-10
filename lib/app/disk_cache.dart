@@ -1,11 +1,22 @@
 import 'dart:async';
+import 'dart:developer';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 
 import '../api/api.dart';
+
+/// Development aid: with ADMITONE_FRAMES=1, prints [what] with the same clock as the slow-frame
+/// lines, so a stall can be matched to what happened just before it.
+void perfMark(String what) {
+  // ignore: avoid_print
+  if (_marks) print('FRAME mark +${(Timeline.now / 1000).round()} ms: $what');
+}
+
+final bool _marks = Platform.environment['ADMITONE_FRAMES'] == '1';
 
 /// Time since the app started, for the ADMITONE_TIMING development aid.
 final Stopwatch sinceStart = Stopwatch()..start();
@@ -114,6 +125,15 @@ class DiskResponseCache implements ResponseCache {
   }
 }
 
+/// How many pixels to ask the server for, for artwork drawn [logical] units tall (or wide) here:
+/// the screen's own pixel count (so an ordinary monitor is not sent, and made to decode, pictures
+/// four times the size it shows), with room for a focused card's zoom, in steps so that nearby
+/// sizes share one saved picture.
+int artPixels(BuildContext context, double logical) {
+  final exact = logical * MediaQuery.devicePixelRatioOf(context) * 1.06;
+  return (exact / 60).ceil() * 60;
+}
+
 /// A network picture that is saved to disk the first time and read from there afterwards.
 /// Jellyfin's image addresses change when the picture does (they carry a tag), so a saved copy
 /// never goes stale.
@@ -150,7 +170,10 @@ class _CachedImage extends ImageProvider<_CachedImage> {
       bytes = await consolidateHttpClientResponseBytes(response);
       unawaited(_save(file, bytes));
     }
-    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final codec = await decode(buffer);
+    perfMark('picture ready to decode: ${bytes.length ~/ 1024} KB ${Uri.parse(url).pathSegments.skip(2).join('/')} ${Uri.parse(url).query.replaceAll(RegExp('tag=[^&]*&?'), '')}');
+    return codec;
   }
 
   static Future<void> _save(File file, Uint8List bytes) async {

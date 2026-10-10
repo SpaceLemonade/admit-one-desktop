@@ -61,6 +61,7 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       final (saved, fromCache) = await api.fromCache(widget.load);
       await settled;
       if (!mounted) return;
+      perfMark('row shown: ${widget.title} (${saved.length})');
       setState(() => _shown = saved);
       // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
       // ignore: avoid_print
@@ -122,8 +123,8 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                               height: widget.height,
                               autofocus: widget.autofocusFirst && i == 0,
                               imageUrl: widget.wide
-                                  ? (api.backdropUrl(it, maxWidth: 640) ?? api.posterUrl(it, maxHeight: 400))
-                                  : api.posterUrl(it, maxHeight: 420),
+                                  ? (api.backdropUrl(it, maxWidth: artPixels(context, widget.height * 16 / 9)) ?? api.posterUrl(it, maxHeight: artPixels(context, widget.height)))
+                                  : api.posterUrl(it, maxHeight: artPixels(context, widget.height)),
                               progress: pct == null ? null : pct / 100,
                               caption: caption,
                               subcaption: sub,
