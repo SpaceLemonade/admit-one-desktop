@@ -119,6 +119,33 @@ void main() {
     expect(opened.last.id, 'm2');
   });
 
+  testWidgets('Up from the field goes through the app arrow-key handling (the way to the fixed top bar)', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('blockbuster-search-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final asked = <TraversalDirection>[];
+    // as the app shell does: its own action for arrow keys, and the one top bar outside the page
+    await tester.pumpWidget(AppScope(
+      store: SessionStore(directory: dir),
+      deviceId: 'dev1',
+      client: client(),
+      child: MaterialApp(
+        theme: Ember.theme(),
+        home: Actions(
+          actions: {DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(onInvoke: (i) => asked.add(i.direction))},
+          child: TopBarHost(child: SearchScreen(onOpenItem: opened.add, onTopBar: bar.add)),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('BLOCKBUSTER'), findsNothing, reason: 'the page leaves the bar to the shell');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(asked, [TraversalDirection.up]);
+  });
+
   testWidgets('nothing found says so', (tester) async {
     await show(tester);
     await type(tester, 'zzz');

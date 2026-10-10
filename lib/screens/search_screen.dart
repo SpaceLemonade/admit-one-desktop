@@ -184,7 +184,8 @@ class _SearchScreenState extends State<SearchScreen> {
       bindings: {
         // down lands on the first result, wherever it sits under the field
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => _results.traversalDescendants.firstOrNull?.requestFocus(),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _field.focusInDirection(TraversalDirection.up),
+        // up goes through the app's own arrow-key handling, which knows the way to the fixed top bar
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => Actions.maybeInvoke(context, const DirectionalFocusIntent(TraversalDirection.up)),
       },
       child: TextField(
         controller: _text,

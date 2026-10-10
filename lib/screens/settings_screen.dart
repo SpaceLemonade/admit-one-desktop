@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app/app_scope.dart';
 import '../app/settings.dart';
 import '../theme/ember.dart';
+import '../widgets/top_bar.dart';
 
 /// Settings, one per row. Up and Down move between rows; Left and Right change the value of the
 /// row in focus (Enter also flips a switch or steps to the next choice); Esc goes back. Every
@@ -51,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
           listenable: s,
           builder: (context, _) => FocusTraversalGroup(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(54, 40, 54, 48),
+              padding: EdgeInsets.fromLTRB(54, TopBarHost.isHosting(context) ? 10 : 40, 54, 48),
               children: [
                 Align(
                   alignment: Alignment.topLeft,

@@ -8,6 +8,7 @@ import '../app/trailers.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
+import '../widgets/top_bar.dart';
 
 /// Starts playback of an item and completes when the player closes; [playItem] unless a test replaces it.
 typedef PlayFunction = Future<void> Function(BuildContext context, BaseItem item, {bool fromStart});
@@ -214,7 +215,8 @@ class _TitleScreenState extends State<TitleScreen> {
             const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.5, 0.86]))),
             FocusTraversalGroup(
               child: ListView(
-                padding: EdgeInsets.fromLTRB(0, size.height < 760 ? 48 : 96, 0, 56),
+                // under the app's fixed top bar the page needs far less room above the title
+                padding: EdgeInsets.fromLTRB(0, TopBarHost.isHosting(context) ? 28 : (size.height < 760 ? 48 : 96), 0, 56),
                 children: [
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: side),
