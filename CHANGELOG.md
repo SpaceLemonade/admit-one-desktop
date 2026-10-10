@@ -32,8 +32,9 @@ The first version. Everything below is new.
   converts the video, the player says so while it starts, and reports when a conversion fails.
 - Trailers stream online when yt-dlp is installed, otherwise from trailer files on the server.
 - Cast to a Chromecast: pick a device from the top bar and Play goes to the TV, with a
-  remote-control screen on the computer. (Subtitles, choosing the audio track and next episode are
-  not available while casting yet.)
+  remote-control screen on the computer. Text subtitles can be switched from the remote, an
+  episode rolls into the next one, and the TV shows the show, season and episode. (Choosing the
+  audio track and picture-based subtitles are not available while casting yet.)
 - Optional theatre bumper before a film, from a server library named "Intros".
 
 ### Signing in and settings

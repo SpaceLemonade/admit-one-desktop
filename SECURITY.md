@@ -23,7 +23,8 @@ Problems in the Jellyfin server itself are best reported to the Jellyfin project
   shows a found server's address beside its name; check it is the one you expect.
 - **Casting.** Looking for Chromecast devices sends a query on your local network (mDNS, for
   `_googlecast._tcp`). When you cast, the device is given the address of the stream on your
-  server, which contains your access token, so that it can fetch the video itself; cast only to
+  server (and of any subtitles), which contains your access token, so that it can fetch them
+  itself; cast only to
   devices you trust. Cast devices identify themselves with a device certificate that never
   matches their address, so, like every Cast sender, the app accepts that connection without
   checking the certificate. It stays on your local network.

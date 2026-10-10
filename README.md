@@ -8,8 +8,10 @@ televisions, [Admit One TV](https://github.com/SpaceLemonade/admit-one-tv).
 Admit One is an independent project. It is not affiliated with or endorsed by the Jellyfin project;
 it talks to a Jellyfin server you already run, through the server's public API.
 
-It can also cast to a Chromecast on the same network (video only for now: no subtitles, audio-track
-choice or next-episode while casting).
+It can also cast to a Chromecast or a TV with Chromecast built in on the same network, with text
+subtitles and automatic next episode. Not available while casting yet: choosing the audio track,
+and picture-based subtitles (PGS, DVD). Some off-brand TVs refuse converted streams and play only
+files they can take as they are.
 
 ## What you need
 
