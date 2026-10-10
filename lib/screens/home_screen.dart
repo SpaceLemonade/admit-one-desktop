@@ -11,6 +11,7 @@ import '../app/app_scope.dart';
 import '../app/genres.dart';
 import '../app/playback.dart';
 import '../theme/ember.dart';
+import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
 import '../widgets/top_bar.dart';
@@ -221,21 +222,8 @@ class _Hero extends StatelessWidget {
                 child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
               ),
             ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [Ember.ground, Ember.ground, Color(0x002F3128)], stops: [0, 0.36, 0.72]),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0x992F3128), Color(0x002F3128), Color(0x002F3128), Ember.ground],
-                stops: [0, 0.25, 0.6, 1],
-              ),
-            ),
-          ),
+          const BakedGradient(colors: [Ember.ground, Ember.ground, Color(0x002F3128)], stops: [0, 0.36, 0.72]),
+          const BakedGradient(vertical: true, colors: [Color(0x992F3128), Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.25, 0.6, 1]),
           if (it != null)
             Padding(
               padding: EdgeInsets.fromLTRB(narrow ? 30 : 54, narrow ? 20 : 40, 0, 0),

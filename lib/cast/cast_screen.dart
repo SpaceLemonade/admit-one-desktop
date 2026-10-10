@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app/app_scope.dart';
 import '../app/disk_cache.dart';
 import '../theme/ember.dart';
+import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import 'cast_controller.dart';
 
@@ -132,9 +133,7 @@ class _CastScreenState extends State<CastScreen> {
               children: [
                 if (backdrop != null)
                   Opacity(opacity: 0.28, child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
-                const DecoratedBox(
-                  decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x662F3128), Ember.ground], stops: [0, 0.92])),
-                ),
+                const BakedGradient(vertical: true, colors: [Color(0x662F3128), Ember.ground], stops: [0, 0.92]),
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 860),

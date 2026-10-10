@@ -8,6 +8,7 @@ import '../app/transitions.dart';
 import '../app/playback.dart';
 import '../app/trailers.dart';
 import '../theme/ember.dart';
+import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
 import '../widgets/top_bar.dart';
@@ -216,8 +217,9 @@ class _TitleScreenState extends State<TitleScreen> {
                   child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink(), frameBuilder: (_, child, frame, sync) => AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 350), child: child)),
                 ),
               ),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Ember.ground, Ember.ground, Color(0x992F3128), Color(0x002F3128)], stops: [0, 0.22, 0.48, 0.8]))),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.5, 0.86]))),
+            // (BakedGradient, not LinearGradient: see its note; these two cost ~60 ms a frame as gradients)
+            const BakedGradient(colors: [Ember.ground, Ember.ground, Color(0x992F3128), Color(0x002F3128)], stops: [0, 0.22, 0.48, 0.8]),
+            const BakedGradient(vertical: true, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.5, 0.86]),
             FocusTraversalGroup(
               child: ListView(
                 // under the app's fixed top bar the page needs far less room above the title
