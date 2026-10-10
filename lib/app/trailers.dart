@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../api/api.dart';
@@ -20,11 +22,21 @@ int _rank(RemoteTrailer t) {
   return 2;
 }
 
+bool? _ytDlp;
+
+/// Whether yt-dlp is installed: mpv needs it to play YouTube links. Checked once.
+bool get canStreamOnline {
+  if (_ytDlp != null) return _ytDlp!;
+  final path = Platform.environment['PATH'] ?? '';
+  final exe = Platform.isWindows ? 'yt-dlp.exe' : 'yt-dlp';
+  return _ytDlp = path.split(Platform.isWindows ? ';' : ':').any((dir) => dir.isNotEmpty && File('$dir${Platform.pathSeparator}$exe').existsSync());
+}
+
 /// The trailer to play for [item]: its best-named YouTube trailer, else the first trailer file on
-/// the server, else null.
+/// the server, else null. Online trailers need yt-dlp; without it only server files are used.
 Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item) async {
   final online = [...item.remoteTrailers.where((t) => t.url.contains('youtube.com/') || t.url.contains('youtu.be/'))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
-  if (online.isNotEmpty) return TrailerSource(url: online.first.url, online: true, name: online.first.name ?? 'Trailer');
+  if (online.isNotEmpty && canStreamOnline) return TrailerSource(url: online.first.url, online: true, name: online.first.name ?? 'Trailer');
   try {
     final local = await api.localTrailers(item.id);
     if (local.isNotEmpty) {

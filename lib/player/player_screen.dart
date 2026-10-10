@@ -118,7 +118,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _mpv.setProperty('sub-font-size', '46');
     await _mpv.setProperty('sub-margin-y', '60');
     if (isYouTubeUrl(widget.url)) {
-      // Online trailers: mpv fetches YouTube through yt-dlp (installed on the laptop).
+      // Online trailers: mpv fetches YouTube through yt-dlp (when it is installed).
       await _mpv.setProperty('ytdl', 'yes');
       await _mpv.setProperty('ytdl-format', youtubeFormat);
     }

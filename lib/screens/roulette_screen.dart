@@ -12,7 +12,7 @@ import '../widgets/ember_button.dart';
 import '../widgets/top_bar.dart';
 
 /// Roulette: a reel of posters spins sideways like a slot machine and stops on a random film or
-/// show. Then its details, its trailer (if the Pi fetched one) and Play / Spin again.
+/// show. Then its details, its trailer (when it has one) and Play / Spin again.
 class RouletteScreen extends StatefulWidget {
   const RouletteScreen({super.key, required this.onTopBar, required this.onOpenItem});
 

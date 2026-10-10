@@ -12,7 +12,15 @@ enum TopBarItem { home, genres, movies, shows, search, roulette }
 /// The bar along the top of every browsing screen: wordmark, Home / Genres / Movies / Shows /
 /// Search, the Roulette shuffle icon, and the clock. Items take keyboard focus like everything else.
 class TopBar extends StatelessWidget {
-  const TopBar({super.key, required this.active, required this.onSelect, this.trailing, this.onBack, this.activeFocusNode});
+  const TopBar({
+    super.key,
+    required this.active,
+    required this.onSelect,
+    this.trailing,
+    this.onBack,
+    this.activeFocusNode,
+    this.hidden = const {},
+  });
 
   final TopBarItem active;
   final void Function(TopBarItem item) onSelect;
@@ -23,6 +31,9 @@ class TopBar extends StatelessWidget {
   /// When set, a back arrow is shown at the left.
   final VoidCallback? onBack;
 
+  /// Items left out because the server has no library of that kind (no film library, say).
+  final Set<TopBarItem> hidden;
+
   /// Focus node for the active item, so the app can move the keyboard focus up into the bar.
   final FocusNode? activeFocusNode;
 
@@ -32,48 +43,97 @@ class TopBar extends StatelessWidget {
     // when narrow (a half-screen tile); the pills scroll sideways if they still don't fit.
     // The app shell shows one bar above all pages; a screen's own bar then draws nothing.
     if (TopBarHost.isHosting(context)) return const SizedBox.shrink();
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth;
-      final compact = w < 1100;
-      final tiny = w < 760;
-      final pad = tiny ? 16.0 : (compact ? 28.0 : 48.0);
-      return Padding(
-        padding: EdgeInsets.fromLTRB(pad, tiny ? 10 : 18, pad, 6),
-        child: Row(
-          children: [
-            // The arrow keeps its space when hidden, so the bar never shifts between pages.
-            Visibility(
-              visible: onBack != null,
-              maintainSize: true,
-              maintainAnimation: true,
-              maintainState: true,
-              child: Padding(padding: const EdgeInsets.only(right: 8), child: _BackArrow(onPressed: onBack ?? () {})),
-            ),
-            // The logo: the Admit One ticket, drawn on the bar's own ground.
-            Image.asset('assets/brand/ticket.png', height: tiny ? 40 : (compact ? 48 : 58), filterQuality: FilterQuality.medium, semanticLabel: 'Admit One'),
-            SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _Pill(label: 'Home', compact: compact, focusNode: active == TopBarItem.home ? activeFocusNode : null, selected: active == TopBarItem.home, onTap: () => onSelect(TopBarItem.home)),
-                    _Pill(label: 'Genres', compact: compact, focusNode: active == TopBarItem.genres ? activeFocusNode : null, selected: active == TopBarItem.genres, onTap: () => onSelect(TopBarItem.genres)),
-                    _Pill(label: 'Movies', compact: compact, focusNode: active == TopBarItem.movies ? activeFocusNode : null, selected: active == TopBarItem.movies, onTap: () => onSelect(TopBarItem.movies)),
-                    _Pill(label: 'Shows', compact: compact, focusNode: active == TopBarItem.shows ? activeFocusNode : null, selected: active == TopBarItem.shows, onTap: () => onSelect(TopBarItem.shows)),
-                    _Pill(label: 'Search', compact: compact, focusNode: active == TopBarItem.search ? activeFocusNode : null, selected: active == TopBarItem.search, onTap: () => onSelect(TopBarItem.search)),
-                    _Pill(icon: Icons.shuffle_rounded, compact: compact, focusNode: active == TopBarItem.roulette ? activeFocusNode : null, selected: active == TopBarItem.roulette, onTap: () => onSelect(TopBarItem.roulette)),
-                  ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final compact = w < 1100;
+        final tiny = w < 760;
+        final pad = tiny ? 16.0 : (compact ? 28.0 : 48.0);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(pad, tiny ? 10 : 18, pad, 6),
+          child: Row(
+            children: [
+              // The arrow keeps its space when hidden, so the bar never shifts between pages.
+              Visibility(
+                visible: onBack != null,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _BackArrow(onPressed: onBack ?? () {}),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            trailing ?? UserMenu(onSettings: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))),
-            if (!compact) ...[const SizedBox(width: 16), const _Clock()],
-          ],
-        ),
-      );
-    });
+              // The logo: the Admit One ticket, drawn on the bar's own ground.
+              Image.asset(
+                'assets/brand/ticket.png',
+                height: tiny ? 40 : (compact ? 48 : 58),
+                filterQuality: FilterQuality.medium,
+                semanticLabel: 'Admit One',
+              ),
+              SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _Pill(
+                        label: 'Home',
+                        compact: compact,
+                        focusNode: active == TopBarItem.home ? activeFocusNode : null,
+                        selected: active == TopBarItem.home,
+                        onTap: () => onSelect(TopBarItem.home),
+                      ),
+                      _Pill(
+                        label: 'Genres',
+                        compact: compact,
+                        focusNode: active == TopBarItem.genres ? activeFocusNode : null,
+                        selected: active == TopBarItem.genres,
+                        onTap: () => onSelect(TopBarItem.genres),
+                      ),
+                      if (!hidden.contains(TopBarItem.movies))
+                        _Pill(
+                          label: 'Movies',
+                          compact: compact,
+                          focusNode: active == TopBarItem.movies ? activeFocusNode : null,
+                          selected: active == TopBarItem.movies,
+                          onTap: () => onSelect(TopBarItem.movies),
+                        ),
+                      if (!hidden.contains(TopBarItem.shows))
+                        _Pill(
+                          label: 'Shows',
+                          compact: compact,
+                          focusNode: active == TopBarItem.shows ? activeFocusNode : null,
+                          selected: active == TopBarItem.shows,
+                          onTap: () => onSelect(TopBarItem.shows),
+                        ),
+                      _Pill(
+                        label: 'Search',
+                        compact: compact,
+                        focusNode: active == TopBarItem.search ? activeFocusNode : null,
+                        selected: active == TopBarItem.search,
+                        onTap: () => onSelect(TopBarItem.search),
+                      ),
+                      _Pill(
+                        icon: Icons.shuffle_rounded,
+                        compact: compact,
+                        focusNode: active == TopBarItem.roulette ? activeFocusNode : null,
+                        selected: active == TopBarItem.roulette,
+                        onTap: () => onSelect(TopBarItem.roulette),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              trailing ??
+                  UserMenu(onSettings: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))),
+              if (!compact) ...[const SizedBox(width: 16), const _Clock()],
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -110,22 +170,35 @@ class _PillState extends State<_Pill> {
           }
           return KeyEventResult.ignored;
         },
-        child: Builder(builder: (context) {
-          return GestureDetector(
-            onTap: () {
-              Focus.of(context).requestFocus();
-              widget.onTap();
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              padding: EdgeInsets.symmetric(horizontal: widget.icon != null ? 12 : (widget.compact ? 12 : 18), vertical: widget.compact ? 7 : 9),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
-              child: widget.icon != null
-                  ? Icon(widget.icon, size: 22, color: fg)
-                  : Text(widget.label!, style: TextStyle(fontFamily: Ember.textFont, fontSize: widget.compact ? 14 : 16, fontWeight: FontWeight.w700, color: fg)),
-            ),
-          );
-        }),
+        child: Builder(
+          builder: (context) {
+            return GestureDetector(
+              onTap: () {
+                Focus.of(context).requestFocus();
+                widget.onTap();
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.icon != null ? 12 : (widget.compact ? 12 : 18),
+                  vertical: widget.compact ? 7 : 9,
+                ),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
+                child: widget.icon != null
+                    ? Icon(widget.icon, size: 22, color: fg)
+                    : Text(
+                        widget.label!,
+                        style: TextStyle(
+                          fontFamily: Ember.textFont,
+                          fontSize: widget.compact ? 14 : 16,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
+                      ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -157,7 +230,10 @@ class _ClockState extends State<_Clock> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final h = now.hour % 12 == 0 ? 12 : now.hour % 12;
-    return Text('$h:${now.minute.toString().padLeft(2, '0')}', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 22, color: Ember.white));
+    return Text(
+      '$h:${now.minute.toString().padLeft(2, '0')}',
+      style: const TextStyle(fontFamily: Ember.textFont, fontSize: 22, color: Ember.white),
+    );
   }
 }
 

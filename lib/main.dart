@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,8 +23,6 @@ import 'screens/settings_screen.dart';
 import 'widgets/top_bar.dart';
 import 'widgets/user_menu.dart';
 
-const _defaultServer = 'http://192.0.2.10:8096';
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
@@ -37,10 +36,11 @@ Future<void> main() async {
   final store = SessionStore();
   final deviceId = await store.deviceId();
   var session = await store.load();
-  // Until the sign-in screen lands: ADMITONE_DEV_KEY=1 signs in with the laptop's API key.
-  if (session == null && Platform.environment['ADMITONE_DEV_KEY'] == '1') {
-    final key = File('${Platform.environment['HOME']}/.config/send-to-jellyfin/api-key').readAsStringSync().trim();
-    session = Session(serverUrl: _defaultServer, userId: '43bae058534e488e9b94f26d672088c3', accessToken: key, userName: 'SpaceLemonade');
+  // Development aid: ADMITONE_SESSION_FILE=/path/to/session.json uses that sign-in for this run,
+  // without touching the saved one (same format as the app's own session.json).
+  final devSession = Platform.environment['ADMITONE_SESSION_FILE'];
+  if (devSession != null && File(devSession).existsSync()) {
+    session = Session.fromJson(jsonDecode(File(devSession).readAsStringSync()) as Map<String, dynamic>) ?? session;
   }
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
   final settings = Settings.load();
@@ -90,6 +90,13 @@ class _ShellState extends State<_Shell> {
   @override
   void initState() {
     super.initState();
+    // Learn which libraries exist, so the bar only offers what the server has.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final views = await AppScope.of(context).api.userViews();
+        if (mounted) setState(() => _views = views);
+      } catch (_) {}
+    });
     // Development aid: ADMITONE_START=movies|shows|genres opens that screen at launch.
     final start = Platform.environment['ADMITONE_START'];
     final open = Platform.environment['ADMITONE_OPEN']; // an item id to open on the title page
@@ -115,6 +122,14 @@ class _ShellState extends State<_Shell> {
         (_) => _goTo(TopBarItem.values.firstWhere((t) => t.name == start, orElse: () => TopBarItem.home)),
       );
     }
+  }
+
+  /// Top-bar items the server has no library for.
+  Set<TopBarItem> get _hiddenTabs {
+    final views = _views;
+    if (views == null) return const {};
+    bool has(String type) => views.any((v) => v.collectionType == type);
+    return {if (!has('movies')) TopBarItem.movies, if (!has('tvshows')) TopBarItem.shows};
   }
 
   Future<BaseItem?> _view(String collectionType) async {
@@ -193,6 +208,7 @@ class _ShellState extends State<_Shell> {
                       ? const SizedBox(width: double.infinity)
                       : TopBar(
                           active: _routes.activeTab,
+                          hidden: _hiddenTabs,
                           onSelect: _goTo,
                           onBack: _routes.depth > 1 ? _back : null,
                           activeFocusNode: _barFocus,

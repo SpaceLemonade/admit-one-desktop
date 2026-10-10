@@ -85,9 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return (await _api.items(parentId: genres.id, sortBy: const [SortBy.sortName], limit: 50)).items;
   }
 
-  Future<String?> _viewId(String collectionType) async =>
-      (await _views).where((v) => v.collectionType == collectionType).firstOrNull?.id;
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -119,15 +116,20 @@ class _HomeScreenState extends State<HomeScreen> {
                     load: () async => (await _api.nextUp(limit: 30)).items,
                     onOpen: (it) => playItem(context, it),
                   ),
-                  MediaRow(
-                    title: 'Recently added in Movies',
-                    load: () async => _api.latest(parentId: await _viewId('movies'), includeItemTypes: const ['Movie'], limit: 30),
-                    onOpen: widget.onOpenItem,
-                  ),
-                  MediaRow(
-                    title: 'Recently added in Shows',
-                    load: () async => _api.latest(parentId: await _viewId('tvshows'), includeItemTypes: const ['Series'], limit: 30),
-                    onOpen: widget.onOpenItem,
+                  // One "Recently added" row for each film and show library, under its own name.
+                  FutureBuilder<List<BaseItem>>(
+                    future: _views,
+                    builder: (context, snap) => Column(
+                      children: [
+                        for (final v in (snap.data ?? const <BaseItem>[]).where((v) => v.collectionType == 'movies' || v.collectionType == 'tvshows'))
+                          MediaRow(
+                            key: ValueKey('latest-${v.id}'),
+                            title: 'Recently added in ${v.name}',
+                            load: () => _api.latest(parentId: v.id, includeItemTypes: [v.collectionType == 'movies' ? 'Movie' : 'Series'], limit: 30),
+                            onOpen: widget.onOpenItem,
+                          ),
+                      ],
+                    ),
                   ),
                   FutureBuilder<List<BaseItem>>(
                     future: _genres,
