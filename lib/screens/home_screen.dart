@@ -81,6 +81,25 @@ class _HomeScreenState extends State<HomeScreen> {
     return withArt[Random().nextInt(withArt.length)];
   }
 
+  /// The shows with something recently added, newest first. The server answers with a mix: a whole
+  /// show when it is new, or just the season or episode that arrived for a show already there (and
+  /// nothing at all if asked for shows only). Each is shown as its show, once.
+  Future<List<BaseItem>> _latestShows(BaseItem library) async {
+    final latest = await _api.latest(parentId: library.id, limit: 30);
+    final shows = await Future.wait([
+      for (final it in latest)
+        if (it.type == 'Series')
+          Future<BaseItem?>.value(it)
+        else if (it.seriesId != null)
+          _api.item(it.seriesId!).then<BaseItem?>((s) => s, onError: (_) => null),
+    ]);
+    final seen = <String>{};
+    return [
+      for (final s in shows)
+        if (s != null && seen.add(s.id)) s,
+    ];
+  }
+
   Future<List<BaseItem>> _loadGenres() async {
     final views = await _views;
     return _savedFirst(() => loadGenres(_api, views));
@@ -134,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           MediaRow(
                             key: ValueKey('latest-${v.id}'),
                             title: 'Recently added in ${v.name}',
-                            load: () => _api.latest(parentId: v.id, includeItemTypes: [v.collectionType == 'movies' ? 'Movie' : 'Series'], limit: 30),
+                            load: () => v.collectionType == 'movies' ? _api.latest(parentId: v.id, includeItemTypes: const ['Movie'], limit: 30) : _latestShows(v),
                             onOpen: widget.onOpenItem,
                           ),
                       ],
