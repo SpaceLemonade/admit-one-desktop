@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/genres.dart';
 import '../app/playback.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
@@ -78,12 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return withArt[Random().nextInt(withArt.length)];
   }
 
-  Future<List<BaseItem>> _loadGenres() async {
-    final views = await _views;
-    final genres = views.where((v) => v.collectionType == 'boxsets').firstOrNull;
-    if (genres == null) return const [];
-    return (await _api.items(parentId: genres.id, sortBy: const [SortBy.sortName], limit: 50)).items;
-  }
+  Future<List<BaseItem>> _loadGenres() async => loadGenres(_api, await _views);
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           MediaRow(
                             key: ValueKey('genre-${g.id}'),
                             title: g.name,
-                            load: () async => (await _api.items(parentId: g.id, sortBy: const [SortBy.random], limit: 20)).items,
+                            load: () async => (await genreTitles(_api, g, sortBy: const [SortBy.random], limit: 20)).items,
                             onOpen: widget.onOpenItem,
                           ),
                       ],

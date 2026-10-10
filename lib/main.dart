@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
+import 'app/genres.dart';
 import 'app/playback.dart';
 import 'app/settings.dart';
 import 'app/trailers.dart';
@@ -138,7 +139,7 @@ class _ShellState extends State<_Shell> {
   }
 
   void _openItem(BaseItem item) {
-    if (item.type == 'BoxSet') {
+    if (item.type == 'BoxSet' || item.type == 'Genre') {
       _nav.currentState!.push(
         MaterialPageRoute(
           builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
@@ -161,13 +162,19 @@ class _ShellState extends State<_Shell> {
     switch (where) {
       case TopBarItem.home:
         nav.popUntil((r) => r.isFirst);
-      case TopBarItem.movies || TopBarItem.shows || TopBarItem.genres:
-        final type = switch (where) {
-          TopBarItem.movies => 'movies',
-          TopBarItem.shows => 'tvshows',
-          _ => 'boxsets',
-        };
-        final view = await _view(type);
+      case TopBarItem.genres:
+        // A curated "Genres" collections library when the server has one; otherwise its built-in genres.
+        _views ??= await AppScope.of(context).api.userViews();
+        final curated = curatedGenresLibrary(_views!);
+        nav.pushAndRemoveUntil(
+          _tab(
+            where,
+            (_) => LibraryScreen(parent: curated, allGenres: curated == null, active: where, onOpenItem: _openItem, onTopBar: _goTo),
+          ),
+          (r) => r.isFirst,
+        );
+      case TopBarItem.movies || TopBarItem.shows:
+        final view = await _view(where == TopBarItem.movies ? 'movies' : 'tvshows');
         if (view == null) return;
         nav.pushAndRemoveUntil(
           _tab(where, (_) => LibraryScreen(parent: view, active: where, onOpenItem: _openItem, onTopBar: _goTo)),

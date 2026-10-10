@@ -19,6 +19,7 @@ class PosterCard extends StatefulWidget {
     this.subcaption,
     this.onFocus,
     this.autofocus = false,
+    this.overlayLabel,
   });
 
   final BaseItem item;
@@ -31,6 +32,9 @@ class PosterCard extends StatefulWidget {
   final String? subcaption;
   final VoidCallback? onFocus;
   final bool autofocus;
+
+  /// A name drawn over the bottom of the artwork (for tiles whose picture doesn't say what they are).
+  final String? overlayLabel;
 
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -103,6 +107,22 @@ class _PosterCardState extends State<PosterCard> {
                               child: Padding(
                                 padding: const EdgeInsets.all(8),
                                 child: Text(widget.item.name, textAlign: TextAlign.center, style: const TextStyle(color: Ember.textMuted)),
+                              ),
+                            ),
+                          if (widget.overlayLabel != null)
+                            Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.fromLTRB(8, 36, 8, 12),
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xF0000000)]),
+                                ),
+                                child: Text(widget.overlayLabel!.toUpperCase(),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 30, height: 1, color: Ember.white, letterSpacing: 1)),
                               ),
                             ),
                           if (widget.progress != null)
