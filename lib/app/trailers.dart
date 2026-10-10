@@ -42,5 +42,5 @@ Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item) async {
 Future<void> playTrailer(BuildContext context, BaseItem item) async {
   final source = await findTrailer(AppScope.of(context).api, item);
   if (source == null || !context.mounted) return;
-  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(url: source.url, title: '${item.name}: trailer')));
+  await Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'player'), builder: (_) => PlayerScreen(url: source.url, title: '${item.name}: trailer')));
 }

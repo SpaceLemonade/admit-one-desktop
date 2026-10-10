@@ -28,8 +28,10 @@ class TopBar extends StatelessWidget {
       final compact = w < 1100;
       final tiny = w < 760;
       final pad = tiny ? 16.0 : (compact ? 28.0 : 48.0);
+      // The shell draws a back arrow at the top left on every page but the first: make room for it.
+      final back = Navigator.of(context).canPop() ? 44.0 : 0.0;
       return Padding(
-        padding: EdgeInsets.fromLTRB(pad, tiny ? 10 : 18, pad, 6),
+        padding: EdgeInsets.fromLTRB(pad + back, tiny ? 10 : 18, pad, 6),
         child: Row(
           children: [
             Text(tiny ? 'BB' : 'BLOCKBUSTER',

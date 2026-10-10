@@ -45,6 +45,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
   }
 
   return MaterialPageRoute<void>(
+    settings: const RouteSettings(name: 'player'),
     builder: (_) => PlayerScreen(
       url: url.toString(),
       title: title,

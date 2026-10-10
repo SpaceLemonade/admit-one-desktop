@@ -68,6 +68,7 @@ class _Shell extends StatefulWidget {
 
 class _ShellState extends State<_Shell> {
   final _nav = GlobalKey<NavigatorState>();
+  late final _routes = _RouteWatcher(() => mounted ? setState(() {}) : null);
   List<BaseItem>? _views;
 
   Future<void> _toggleFullscreen() async => windowManager.setFullScreen(!await windowManager.isFullScreen());
@@ -153,9 +154,21 @@ class _ShellState extends State<_Shell> {
           _FullscreenIntent: CallbackAction<_FullscreenIntent>(onInvoke: (_) => _toggleFullscreen()),
           _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) => _back()),
         },
-        child: Navigator(
-          key: _nav,
-          onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo)),
+        child: Stack(
+          children: [
+            Navigator(
+              key: _nav,
+              observers: [_routes],
+              onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo)),
+            ),
+            // Back arrow on every page past the first, except over the player (Esc does the same).
+            if (_routes.depth > 1 && !_routes.inPlayer)
+              Positioned(
+                left: MediaQuery.sizeOf(context).width < 760 ? 6 : (MediaQuery.sizeOf(context).width < 1100 ? 14 : 30),
+                top: MediaQuery.sizeOf(context).width < 760 ? 8 : 18,
+                child: _BackButton(onPressed: _back),
+              ),
+          ],
         ),
       ),
     );
@@ -168,4 +181,80 @@ class _FullscreenIntent extends Intent {
 
 class _BackIntent extends Intent {
   const _BackIntent();
+}
+
+/// Tracks how deep the page stack is and whether the player is on top, for the back arrow.
+class _RouteWatcher extends NavigatorObserver {
+  _RouteWatcher(this.onChange);
+
+  final VoidCallback onChange;
+  final _stack = <Route<dynamic>>[];
+
+  int get depth => _stack.length;
+  bool get inPlayer => _stack.isNotEmpty && _stack.last.settings.name == 'player';
+
+  void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) => onChange());
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute) _stack.add(route);
+    _changed();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _changed();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _changed();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (i >= 0 && newRoute is PageRoute) {
+      _stack[i] = newRoute;
+    } else {
+      _stack.remove(oldRoute);
+      if (newRoute is PageRoute) _stack.add(newRoute);
+    }
+    _changed();
+  }
+}
+
+/// The round back arrow at the top left. Mouse only: on the keyboard, Esc goes back.
+class _BackButton extends StatefulWidget {
+  const _BackButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  State<_BackButton> createState() => _BackButtonState();
+}
+
+class _BackButtonState extends State<_BackButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onPressed,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: _hover ? Ember.white : const Color(0x991C1D17), shape: BoxShape.circle),
+          child: Icon(Icons.arrow_back_rounded, size: 24, color: _hover ? Ember.groundDeep : Ember.white),
+        ),
+      ),
+    );
+  }
 }
