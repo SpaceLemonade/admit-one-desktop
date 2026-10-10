@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
+import 'app/settings.dart';
 import 'app/trailers.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -32,7 +33,7 @@ Future<void> main() async {
     session = Session(serverUrl: _defaultServer, userId: '43bae058534e488e9b94f26d672088c3', accessToken: key, userName: 'SpaceLemonade');
   }
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
-  runApp(AppScope(store: store, deviceId: deviceId, client: client, child: const BlockbusterApp()));
+  runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: Settings.load(), child: const BlockbusterApp()));
 }
 
 class BlockbusterApp extends StatelessWidget {
