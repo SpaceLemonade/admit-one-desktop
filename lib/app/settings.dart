@@ -77,6 +77,8 @@ class Settings extends ChangeNotifier {
   bool _playBumper = true;
   bool _streamTrailersOnline = true;
   int? _maxStreamingBitrate;
+  SegmentSkip _skipIntros = SegmentSkip.ask;
+  SegmentSkip _skipCredits = SegmentSkip.ask;
 
   /// How much later (positive) or earlier (negative) the sound plays than the picture, in ms.
   int get audioDelayMs => _audioDelayMs;
@@ -112,6 +114,14 @@ class Settings extends ChangeNotifier {
   int? get maxStreamingBitrate => _maxStreamingBitrate;
   set maxStreamingBitrate(int? v) => _set(() => _maxStreamingBitrate, (x) => _maxStreamingBitrate = x, qualityChoices[_qualityIndexFor(v)].$2);
 
+  /// What to do when playback reaches an intro the server has marked.
+  SegmentSkip get skipIntros => _skipIntros;
+  set skipIntros(SegmentSkip v) => _set(() => _skipIntros, (x) => _skipIntros = x, v);
+
+  /// What to do when playback reaches the end credits the server has marked.
+  SegmentSkip get skipCredits => _skipCredits;
+  set skipCredits(SegmentSkip v) => _set(() => _skipCredits, (x) => _skipCredits = x, v);
+
   /// Puts every setting back to its default.
   void reset() {
     _read(const {});
@@ -128,6 +138,8 @@ class Settings extends ChangeNotifier {
     'playBumper': _playBumper,
     'streamTrailersOnline': _streamTrailersOnline,
     'maxStreamingBitrate': _maxStreamingBitrate,
+    'skipIntros': _skipIntros.name,
+    'skipCredits': _skipCredits.name,
   };
 
   void _read(Map<String, dynamic> j) {
@@ -142,6 +154,8 @@ class Settings extends ChangeNotifier {
     final rate = j['maxStreamingBitrate'];
     // always one of the choices: a value saved by an older version snaps to the nearest
     _maxStreamingBitrate = qualityChoices[_qualityIndexFor(rate is int ? rate : null)].$2;
+    _skipIntros = SegmentSkip.values.where((v) => v.name == j['skipIntros']).firstOrNull ?? SegmentSkip.ask;
+    _skipCredits = SegmentSkip.values.where((v) => v.name == j['skipCredits']).firstOrNull ?? SegmentSkip.ask;
   }
 
   void _set<T>(T Function() current, void Function(T) assign, T value) {
@@ -164,3 +178,7 @@ class Settings extends ChangeNotifier {
     }
   }
 }
+
+/// How the player treats a marked intro or credits: do nothing, offer a Skip button, or jump
+/// past it by itself.
+enum SegmentSkip { off, ask, auto }

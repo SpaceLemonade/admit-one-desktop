@@ -143,6 +143,38 @@ class RemoteTrailer {
 }
 
 /// A film, show, season, episode, collection, library or any other Jellyfin item.
+/// A chapter marker inside a film or episode (from the file's own metadata).
+class Chapter {
+  const Chapter({required this.name, required this.start});
+  final String name;
+  final Duration start;
+
+  factory Chapter.fromJson(Map<String, dynamic> j) =>
+      Chapter(name: _as<String>(j['Name']) ?? '', start: ticksToDuration(_int(j['StartPositionTicks']) ?? 0));
+}
+
+/// A stretch of a film or episode the server has marked: an intro, the credits, a recap, a
+/// preview or a commercial break. [type] is as the server names it: "Intro", "Outro", "Recap",
+/// "Preview", "Commercial" or "Unknown".
+class MediaSegment {
+  const MediaSegment({required this.itemId, required this.type, required this.start, required this.end});
+  final String itemId;
+  final String type;
+  final Duration start;
+  final Duration end;
+
+  bool get isIntro => type == 'Intro';
+  bool get isCredits => type == 'Outro';
+  bool contains(Duration at) => at >= start && at < end;
+
+  factory MediaSegment.fromJson(Map<String, dynamic> j) => MediaSegment(
+        itemId: _as<String>(j['ItemId']) ?? '',
+        type: _as<String>(j['Type']) ?? 'Unknown',
+        start: ticksToDuration(_int(j['StartTicks']) ?? 0),
+        end: ticksToDuration(_int(j['EndTicks']) ?? 0),
+      );
+}
+
 class BaseItem {
   const BaseItem({
     required this.id,
@@ -157,6 +189,7 @@ class BaseItem {
     this.backdropImageTags = const [],
     this.parentBackdropItemId,
     this.parentBackdropImageTags = const [],
+    this.chapters = const [],
     this.userData,
     this.mediaStreams = const [],
     this.mediaSources = const [],
@@ -184,6 +217,9 @@ class BaseItem {
 
   /// Image type ("Primary", "Logo", "Thumb", ...) to cache tag.
   final Map<String, String> imageTags;
+
+  /// Chapter markers, when the item was fetched with the 'Chapters' field (empty otherwise).
+  final List<Chapter> chapters;
   final List<String> backdropImageTags;
 
   /// Episodes and seasons borrow their show's backdrop.
@@ -237,6 +273,7 @@ class BaseItem {
         backdropImageTags: _strings(j['BackdropImageTags']),
         parentBackdropItemId: _as<String>(j['ParentBackdropItemId']),
         parentBackdropImageTags: _strings(j['ParentBackdropImageTags']),
+        chapters: _list(j['Chapters'], Chapter.fromJson),
         userData: j['UserData'] is Map<String, dynamic> ? UserData.fromJson(j['UserData'] as Map<String, dynamic>) : null,
         mediaStreams: _list(j['MediaStreams'], MediaStream.fromJson),
         mediaSources: _list(j['MediaSources'], MediaSource.fromJson),

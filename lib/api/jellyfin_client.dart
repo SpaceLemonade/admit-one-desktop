@@ -284,8 +284,18 @@ class JellyfinClient {
       ItemsResult.fromJson(await _getMap('/Shows/NextUp', {'userId': _user, 'limit': limit, 'seriesId': seriesId, 'fields': fields}));
 
   /// One item with everything the title page and the player need.
-  Future<BaseItem> item(String itemId, {List<String> fields = const ['MediaSources', 'MediaStreams', 'Overview', 'Genres', 'RemoteTrailers']}) async =>
+  Future<BaseItem> item(String itemId, {List<String> fields = const ['MediaSources', 'MediaStreams', 'Overview', 'Genres', 'RemoteTrailers', 'Chapters']}) async =>
       BaseItem.fromJson(await _getMap('/Items/$itemId', {'userId': _user, 'fields': fields}));
+
+  /// The stretches of [itemId] the server has marked (intro, credits, recap, preview, commercial),
+  /// in order. Empty when nothing is marked or the server has no segment support.
+  Future<List<MediaSegment>> mediaSegments(String itemId) async {
+    final r = await _getMap('/MediaSegments/$itemId');
+    final items = r['Items'];
+    return [
+      for (final s in (items is List ? items : const []).whereType<Map<String, dynamic>>()) MediaSegment.fromJson(s),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  }
 
   /// Seasons of a show.
   Future<List<BaseItem>> seasons(String seriesId, {List<String> fields = defaultFields}) =>
