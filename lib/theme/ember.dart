@@ -55,28 +55,24 @@ class _SlidePages extends PageTransitionsBuilder {
     // is redrawn per frame. (Dimming the page underneath was dropped: fading a whole page costs a
     // full-screen blend every frame, which showed as stutter when opening a title.)
     final page = RepaintBoundary(child: child);
-    if (Platform.environment['ADMITONE_OLD_TRANSITION'] == '1') {
-      // Development aid: the earlier transition, for comparing frame times.
-      return FadeTransition(
-        opacity: Tween<double>(begin: 1, end: 0.55).animate(secondaryAnimation),
-        child: AnimatedBuilder(
-          animation: animation,
-          child: child,
-          builder: (context, child) {
-            final leaving = animation.status == AnimationStatus.reverse;
-            final t = (leaving ? Curves.easeInCubic.flipped : Curves.easeOutCubic).transform(animation.value);
-            return FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child);
-          },
-        ),
-      );
-    }
+    // An experiment, off unless ADMITONE_HIDE_UNDER=1: not drawing the page underneath during the
+    // slide. It measured no faster and the new page then slides over an empty background.
+    final hideUnder = Platform.environment['ADMITONE_HIDE_UNDER'] == '1';
     return AnimatedBuilder(
-      animation: animation,
+      animation: Listenable.merge([animation, secondaryAnimation]),
       child: page,
       builder: (context, child) {
+        // (the experiment: while another page slides in over this one, this one is not drawn)
+        final beingCovered = hideUnder && secondaryAnimation.status == AnimationStatus.forward;
         final leaving = animation.status == AnimationStatus.reverse;
         final t = (leaving ? Curves.easeInCubic.flipped : Curves.easeOutCubic).transform(animation.value);
-        return FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child);
+        return Visibility(
+          visible: !beingCovered,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: FractionalTranslation(translation: Offset((leaving ? 1.0 : from) * (1 - t), 0), child: child),
+        );
       },
     );
   }
