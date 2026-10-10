@@ -1,7 +1,10 @@
-// Against the real server on the Pi, reading only. Uses the admin API key in
-// ~/.config/send-to-jellyfin/api-key as the token (so no password is needed) and the first
-// non-disabled user, or ADMITONE_TEST_USER. Skipped when the key or the server is missing.
-// Override the server with ADMITONE_TEST_SERVER.
+// Against a real Jellyfin server, reading only. Runs only when both are set:
+//   ADMITONE_TEST_SERVER   the server's address, e.g. http://192.168.0.10:8096
+//   ADMITONE_TEST_TOKEN    an access token for it: a signed-in user's token, or an API key
+// With an API key (which belongs to no user) the first enabled user is used, or the one named in
+// ADMITONE_TEST_USER. Without the two variables every test here is skipped. The server needs at
+// least a film library with a few dozen films and a show library; tests for optional things (an
+// "Intros" library) skip themselves when the server has none.
 @Tags(['live'])
 library;
 
@@ -14,33 +17,39 @@ import 'package:test/test.dart';
 
 void main() {
   final env = Platform.environment;
-  final server = env['ADMITONE_TEST_SERVER'] ?? 'http://192.0.2.10:8096';
-  final keyFile = File('${env['HOME']}/.config/send-to-jellyfin/api-key');
-  final key = keyFile.existsSync() ? keyFile.readAsStringSync().trim() : '';
+  final server = (env['ADMITONE_TEST_SERVER'] ?? '').replaceAll(RegExp(r'/+$'), '');
+  final key = env['ADMITONE_TEST_TOKEN'] ?? '';
 
   late JellyfinClient c;
   String? skip;
 
   setUpAll(() async {
-    if (key.isEmpty) {
-      skip = 'no API key at ${keyFile.path}';
+    if (server.isEmpty || key.isEmpty) {
+      skip = 'set ADMITONE_TEST_SERVER and ADMITONE_TEST_TOKEN to run the live tests';
       return;
     }
-    c = JellyfinClient(serverUrl: server, deviceId: 'admit-one-dart-test', deviceName: 'laptop (tests)', accessToken: key, timeout: const Duration(seconds: 30));
+    c = JellyfinClient(serverUrl: server, deviceId: 'admit-one-dart-test', deviceName: 'Admit One tests', accessToken: key, timeout: const Duration(seconds: 30));
     try {
       await c.publicSystemInfo();
-      final r = await http.get(Uri.parse('$server/Users'), headers: {'Authorization': 'MediaBrowser Token="$key"'});
-      final users = (jsonDecode(r.body) as List).cast<Map<String, dynamic>>();
+      final headers = {'Authorization': 'MediaBrowser Token="$key"'};
       final wanted = env['ADMITONE_TEST_USER'];
-      final user = users.firstWhere((u) => wanted == null ? (u['Policy']?['IsDisabled'] != true) : u['Name'] == wanted);
-      c.userId = user['Id'] as String;
+      // a user's own token knows who it is; an API key does not, so pick from the user list
+      final me = wanted == null ? await http.get(Uri.parse('$server/Users/Me'), headers: headers) : null;
+      if (me != null && me.statusCode == 200) {
+        c.userId = (jsonDecode(me.body) as Map<String, dynamic>)['Id'] as String;
+      } else {
+        final r = await http.get(Uri.parse('$server/Users'), headers: headers);
+        final users = (jsonDecode(r.body) as List).cast<Map<String, dynamic>>();
+        final user = users.firstWhere((u) => wanted == null ? (u['Policy']?['IsDisabled'] != true) : u['Name'] == wanted);
+        c.userId = user['Id'] as String;
+      }
     } on Object catch (e) {
       skip = 'server not usable at $server: $e';
     }
   });
 
   tearDownAll(() {
-    if (key.isNotEmpty) c.close();
+    if (server.isNotEmpty && key.isNotEmpty) c.close();
   });
 
   /// Runs [body] unless the server is unavailable, in which case the test is marked skipped.

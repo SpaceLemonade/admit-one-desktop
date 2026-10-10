@@ -41,6 +41,7 @@ class Settings extends ChangeNotifier {
   String _preferredSubtitleLanguage = 'eng';
   bool _startFullscreen = false;
   bool _playBumper = true;
+  bool _streamTrailersOnline = true;
 
   /// How much later (positive) or earlier (negative) the sound plays than the picture, in ms.
   int get audioDelayMs => _audioDelayMs;
@@ -66,6 +67,11 @@ class Settings extends ChangeNotifier {
   bool get playBumper => _playBumper;
   set playBumper(bool v) => _set(() => _playBumper, (x) => _playBumper = x, v);
 
+  /// Whether trailers are streamed from the internet when that is possible (it needs yt-dlp);
+  /// when off, or when it is not possible, only trailer files on the server are used.
+  bool get streamTrailersOnline => _streamTrailersOnline;
+  set streamTrailersOnline(bool v) => _set(() => _streamTrailersOnline, (x) => _streamTrailersOnline = x, v);
+
   /// Puts every setting back to its default.
   void reset() {
     _read(const {});
@@ -80,6 +86,7 @@ class Settings extends ChangeNotifier {
     'preferredSubtitleLanguage': _preferredSubtitleLanguage,
     'startFullscreen': _startFullscreen,
     'playBumper': _playBumper,
+    'streamTrailersOnline': _streamTrailersOnline,
   };
 
   void _read(Map<String, dynamic> j) {
@@ -90,6 +97,7 @@ class Settings extends ChangeNotifier {
     _preferredSubtitleLanguage = pick<String>('preferredSubtitleLanguage', 'eng');
     _startFullscreen = pick<bool>('startFullscreen', false);
     _playBumper = pick<bool>('playBumper', true);
+    _streamTrailersOnline = pick<bool>('streamTrailersOnline', true);
   }
 
   void _set<T>(T Function() current, void Function(T) assign, T value) {

@@ -1,13 +1,46 @@
 # Admit One (desktop)
 
-Native Linux desktop version of the Admit One media app: Flutter/Dart with mpv playback (media_kit),
-talking to the Jellyfin server on the Pi. Same Ember look as the TV app (SpaceLemonade/admit-one-tv).
+A desktop app for watching your [Jellyfin](https://jellyfin.org) library: films, shows, genres,
+search, and a "Roulette" random film picker, with playback through mpv. Built with Flutter for
+Linux, keyboard-first (arrows, Enter, Esc) and equally usable with a mouse. It has a sibling for
+televisions, [Admit One TV](https://github.com/SpaceLemonade/admit-one-tv).
 
-Build needs: Flutter 3.47 (`~/.local/share/flutter`), clang, cmake, ninja, pkgconf, gtk3, and `mpv` (libmpv).
+Admit One is an independent project. It is not affiliated with or endorsed by the Jellyfin project;
+it talks to a Jellyfin server you already run, through the server's public API.
 
-    flutter run -d linux                       # playback proof (plays one film from the Pi)
-    flutter build linux --release --no-tree-shake-icons   # build/linux/x64/release/bundle/admit-one
-                                               # (the full icon font: the trimmed one draws wrong icons)
-    tool/install.sh --build                    # build, then install for this user: app launcher entry,
-                                               # `admit-one` command; the emulator version stays as
-                                               # `admit-one-emulator`. tool/install.sh --remove undoes it.
+## What you need
+
+- A Jellyfin server (10.9 or later) reachable from this computer.
+- To run: `mpv` (the app plays through libmpv) and GTK 3. Optional: `yt-dlp`, for streaming
+  trailers online; without it only trailer files stored on the server are offered.
+- To build: Flutter 3.47 or later with Linux desktop support, plus clang, cmake, ninja, pkgconf
+  and the GTK 3 development files.
+
+## Build and install
+
+    flutter build linux --release --no-tree-shake-icons   # result: build/linux/x64/release/bundle/admit-one
+    tool/install.sh --build     # build, then install for the current user
+    tool/install.sh --remove    # take it out again
+
+`--no-tree-shake-icons` matters: with the trimmed icon font the app draws wrong or missing icons.
+`tool/install.sh` needs no root. It copies the app to `~/.local/share/admit-one`, links
+`~/.local/bin/admit-one`, and adds an entry to the application launcher.
+
+## First start
+
+The app looks for Jellyfin servers on your network and lists them; pick one, or type its address
+(a host name or IP is enough). Then sign in with your Jellyfin user. The session is kept in
+`~/.config/admit-one/` (the access token in `session.json`, readable only by you; preferences in
+`settings.json`). Signing out removes the session and remembers the server's address.
+
+## Development
+
+    flutter test                 # everything that needs no server
+    ADMITONE_TEST_SERVER=http://server:8096 ADMITONE_TEST_TOKEN=... flutter test test/api/live_test.dart
+
+The live tests only read from the server; the one test that changes watch state is tagged `writes`
+and skipped unless asked for (`dart test --run-skipped -t writes`). To start the app already signed
+in during development, point `ADMITONE_SESSION_FILE` at a session file kept outside the repository.
+
+Layout: `lib/api` is a small pure-Dart Jellyfin client (no Flutter imports); `lib/screens` and
+`lib/widgets` are the interface; `lib/player` is the mpv player; `lib/theme` holds the "Ember" look.

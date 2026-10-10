@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app/app_scope.dart';
 import '../app/settings.dart';
+import '../app/trailers.dart';
 import '../theme/ember.dart';
 import '../widgets/top_bar.dart';
 
@@ -90,6 +91,7 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         section('Playback and window'),
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
+                        toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
                         toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
                         section('Account'),
                         if (api != null)

@@ -85,7 +85,7 @@ void main() {
       return JellyfinClient(
         serverUrl: 'http://pi:8096',
         deviceId: 'dev1',
-        deviceName: 'laptop',
+        deviceName: 'den-pc',
         accessToken: token,
         userId: user,
         httpClient: MockClient((r) async {
@@ -103,7 +103,7 @@ void main() {
       final r = await c.authenticateByName('Me', 'pw');
       expect(seen.single.method, 'POST');
       expect(seen.single.url.path, '/Users/AuthenticateByName');
-      expect(seen.single.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="laptop", DeviceId="dev1", Version="0.1"');
+      expect(seen.single.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="den-pc", DeviceId="dev1", Version="0.1"');
       expect(jsonDecode(seen.single.body), {'Username': 'Me', 'Pw': 'pw'});
       expect(r.userName, 'Me');
       expect(c.session!.accessToken, 'newtok');

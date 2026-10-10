@@ -12,7 +12,7 @@ void main() {
 
   test('defaults when there is no file', () {
     final s = Settings.load(directory: dir);
-    expect([s.audioDelayMs, s.preferredAudioLanguage, s.subtitlesOn, s.preferredSubtitleLanguage, s.startFullscreen, s.playBumper], [0, 'eng', false, 'eng', false, true]);
+    expect([s.audioDelayMs, s.preferredAudioLanguage, s.subtitlesOn, s.preferredSubtitleLanguage, s.startFullscreen, s.playBumper, s.streamTrailersOnline], [0, 'eng', false, 'eng', false, true, true]);
     expect(file().existsSync(), isFalse, reason: 'nothing is written until something changes');
   });
 

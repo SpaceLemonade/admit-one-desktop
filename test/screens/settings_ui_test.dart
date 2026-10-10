@@ -28,7 +28,7 @@ void main() {
     deviceId: 'dev1',
     accessToken: token,
     userId: 'u1',
-    userName: 'SpaceLemonade',
+    userName: 'Sam Carter',
     httpClient: MockClient((r) async {
       calls.add('${r.method} ${r.url.path}');
       return http.Response(jsonEncode({}), 200, headers: {'content-type': 'application/json'});
@@ -62,7 +62,7 @@ void main() {
       expect(find.text('−150 ms'), findsOneWidget);
       expect(find.text('Spanish'), findsOneWidget);
       expect(find.text('English'), findsOneWidget);
-      expect(find.text('Signed in as SpaceLemonade'), findsOneWidget);
+      expect(find.text('Signed in as Sam Carter'), findsOneWidget);
       expect(find.text('Server: http://pi:8096'), findsOneWidget);
     });
 
@@ -105,6 +105,9 @@ void main() {
       await key(tester, LogicalKeyboardKey.arrowDown, 2); // subtitle language, then bumper
       await key(tester, LogicalKeyboardKey.enter);
       expect(s.playBumper, isFalse);
+      await key(tester, LogicalKeyboardKey.arrowDown); // stream trailers online
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(s.streamTrailersOnline, isFalse);
       await key(tester, LogicalKeyboardKey.arrowDown); // start fullscreen
       await key(tester, LogicalKeyboardKey.space);
       expect(s.startFullscreen, isTrue);
@@ -143,7 +146,7 @@ void main() {
 
     testWidgets('shows the name and initial; Enter opens the menu; Settings calls back', (tester) async {
       await show(tester, bar());
-      expect(find.text('SpaceLemonade'), findsOneWidget);
+      expect(find.text('Sam Carter'), findsOneWidget);
       expect(find.text('S'), findsOneWidget);
       await key(tester, LogicalKeyboardKey.tab);
       await key(tester, LogicalKeyboardKey.enter);
@@ -156,9 +159,20 @@ void main() {
       expect(find.text('Sign out'), findsNothing);
     });
 
+    testWidgets('in a narrow window only the initial shows, and the menu still opens', (tester) async {
+      await show(tester, bar());
+      tester.view.physicalSize = const Size(710, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('Sam Carter'), findsNothing);
+      expect(find.text('S'), findsOneWidget);
+      await tester.tap(find.text('S'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign out'), findsOneWidget);
+    });
+
     testWidgets('Esc closes the menu and changes nothing', (tester) async {
       final scope = await show(tester, bar());
-      await tester.tap(find.text('SpaceLemonade'));
+      await tester.tap(find.text('Sam Carter'));
       await tester.pumpAndSettle();
       await key(tester, LogicalKeyboardKey.escape);
       expect(find.text('Sign out'), findsNothing);
@@ -169,7 +183,7 @@ void main() {
     testWidgets('Switch user signs out here only', (tester) async {
       final scope = await show(tester, bar());
       await tester.runAsync(() => scope.store.save(scope.client.value!.session!));
-      await tester.tap(find.text('SpaceLemonade'));
+      await tester.tap(find.text('Sam Carter'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Switch user'));
       for (var i = 0; i < 10; i++) {
@@ -184,7 +198,7 @@ void main() {
     testWidgets('Sign out ends the saved session on the server too', (tester) async {
       final scope = await show(tester, bar());
       await tester.runAsync(() => scope.store.save(scope.client.value!.session!));
-      await tester.tap(find.text('SpaceLemonade'));
+      await tester.tap(find.text('Sam Carter'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out'));
       for (var i = 0; i < 10; i++) {
@@ -197,7 +211,7 @@ void main() {
 
     testWidgets('Sign out never ends a session this app did not save (a borrowed key)', (tester) async {
       final scope = await show(tester, bar(), c: client(token: 'borrowed-api-key'));
-      await tester.tap(find.text('SpaceLemonade'));
+      await tester.tap(find.text('Sam Carter'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out'));
       for (var i = 0; i < 10; i++) {

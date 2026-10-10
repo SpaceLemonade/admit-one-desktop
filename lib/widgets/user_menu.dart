@@ -6,16 +6,20 @@ import '../theme/ember.dart';
 
 enum _Choice { settings, switchUser, signOut }
 
-/// The signed-in user at the end of the top bar: initial and name. Enter or a click opens a menu:
+/// The signed-in user at the end of the top bar: initial and name (the initial alone when the
+/// window is narrower than [compactBelow], where the bar is short of room). Enter or a click opens a menu:
 /// Settings, Switch user, Sign out.
 ///
 /// Switch user goes back to the sign-in screen and leaves this device signed in on the server.
 /// Sign out also ends the session on the server, when it is one this app signed in itself.
 class UserMenu extends StatefulWidget {
-  const UserMenu({super.key, required this.onSettings});
+  const UserMenu({super.key, required this.onSettings, this.compactBelow = 1100});
 
   /// Opens the Settings screen.
   final VoidCallback onSettings;
+
+  /// Window width under which only the initial shows; the top bar's own compact width.
+  final double compactBelow;
 
   @override
   State<UserMenu> createState() => _UserMenuState();
@@ -73,6 +77,7 @@ class _UserMenuState extends State<UserMenu> {
   @override
   Widget build(BuildContext context) {
     final name = AppScope.of(context).client.value?.userName ?? '';
+    final showName = name.isNotEmpty && MediaQuery.sizeOf(context).width >= widget.compactBelow;
     final lit = _focused || _hovered;
     final fg = lit ? Ember.groundDeep : Ember.white;
     return Semantics(
@@ -90,7 +95,7 @@ class _UserMenuState extends State<UserMenu> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
             height: 40,
-            padding: EdgeInsets.fromLTRB(5, 0, name.isEmpty ? 5 : 14, 0),
+            padding: EdgeInsets.fromLTRB(5, 0, showName ? 14 : 5, 0),
             decoration: BoxDecoration(color: lit ? Ember.white : Colors.transparent, borderRadius: BorderRadius.circular(20)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -104,7 +109,7 @@ class _UserMenuState extends State<UserMenu> {
                       ? const Icon(Icons.person_rounded, size: 20, color: Ember.groundDeep)
                       : Text(name.characters.first.toUpperCase(), style: const TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w800, fontSize: 15, color: Ember.groundDeep, height: 1)),
                 ),
-                if (name.isNotEmpty) ...[
+                if (showName) ...[
                   const SizedBox(width: 9),
                   ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: fg))),
                 ],

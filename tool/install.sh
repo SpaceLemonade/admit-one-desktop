@@ -3,13 +3,12 @@
 #   tool/install.sh            install the release build that is already in build/
 #   tool/install.sh --build    build the release first, then install
 #                              (flutter build linux --release --no-tree-shake-icons)
-#   tool/install.sh --remove   take it out again (the emulator launcher is put back)
+#   tool/install.sh --remove   take it out again
 # What it does (no root needed; safe to run again after every build):
 #   ~/.local/share/admit-one/                     the app (a copy of build/linux/x64/release/bundle)
 #   ~/.local/bin/admit-one                        link to it, so `admit-one` works in a terminal
 #   ~/.local/share/applications/admit-one.desktop the launcher entry
 #   ~/.local/share/icons/hicolor/512x512/apps/admit-one.png   the ticket icon (assets/icon/)
-# The older launcher that starts the Android emulator version is kept as `admit-one-emulator`.
 # The launcher sets none of the ADMITONE_* test switches: the app starts as a user would see it.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -23,14 +22,10 @@ WMCLASS=com.spacelemonade.admitone
 refresh() { command -v update-desktop-database >/dev/null && update-desktop-database -q "$HOME/.local/share/applications" || true; }
 
 if [ "${1:-}" = "--remove" ]; then
-  [ -L "$BIN/admit-one" ] && rm -f "$BIN/admit-one"
+  # only our own link is removed: a file of the same name that this script did not make is left alone
+  [ -L "$BIN/admit-one" ] && [ "$(readlink "$BIN/admit-one")" = "$APP/admit-one" ] && rm -f "$BIN/admit-one"
   rm -rf "$APP" "$ICON" "$DESKTOP"
-  if [ -f "$BIN/admit-one-emulator" ] && [ ! -e "$BIN/admit-one" ]; then
-    mv "$BIN/admit-one-emulator" "$BIN/admit-one"
-    echo "Removed. 'admit-one' starts the emulator version again (it has no launcher entry now)."
-  else
-    echo "Removed."
-  fi
+  echo "Removed."
   refresh
   exit 0
 fi
@@ -60,14 +55,10 @@ rm -rf "$APP.old"
 mv "$APP.new" "$APP"
 rm -rf "$APP.old"
 
-# `admit-one` used to be a script that starts the Android emulator version: keep it under a new name
-if [ -f "$BIN/admit-one" ] && [ ! -L "$BIN/admit-one" ]; then
-  if [ -e "$BIN/admit-one-emulator" ]; then
-    echo "Both $BIN/admit-one (a file) and admit-one-emulator exist; not overwriting either. Move one away and run again." >&2
-    exit 1
-  fi
-  mv "$BIN/admit-one" "$BIN/admit-one-emulator"
-  echo "Kept the emulator launcher as: admit-one-emulator"
+# never overwrite something else that happens to be called admit-one
+if [ -e "$BIN/admit-one" ] && [ ! -L "$BIN/admit-one" ]; then
+  echo "$BIN/admit-one already exists and is not a link made by this script. Move it away and run again." >&2
+  exit 1
 fi
 ln -sfn "$APP/admit-one" "$BIN/admit-one"
 
