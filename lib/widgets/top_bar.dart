@@ -69,7 +69,7 @@ class TopBar extends StatelessWidget {
               // so it is drawn a little larger than the ticket itself).
               Image.asset(
                 'assets/brand/ticket.png',
-                height: tiny ? 40 : (compact ? 48 : 57), // includes the shadow's margin
+                height: tiny ? 43 : (compact ? 51 : 61), // the tilted ticket, shadow included
                 filterQuality: FilterQuality.medium,
                 semanticLabel: 'Admit One',
               ),
