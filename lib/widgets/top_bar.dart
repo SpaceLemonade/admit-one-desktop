@@ -49,8 +49,8 @@ class TopBar extends StatelessWidget {
               maintainState: true,
               child: Padding(padding: const EdgeInsets.only(right: 8), child: _BackArrow(onPressed: onBack ?? () {})),
             ),
-            Text(tiny ? 'A1' : 'ADMIT ONE',
-                style: TextStyle(fontFamily: Ember.titleFont, fontSize: compact ? 32 : 42, color: Ember.accent, letterSpacing: 1.5, height: 1)),
+            // The logo: the Admit One ticket, drawn on the bar's own ground.
+            Image.asset('assets/brand/ticket.png', height: tiny ? 28 : (compact ? 34 : 42), filterQuality: FilterQuality.medium, semanticLabel: 'Admit One'),
             SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
             Expanded(
               child: SingleChildScrollView(
