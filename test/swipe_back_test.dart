@@ -13,6 +13,18 @@ void main() {
     }
   }
 
+  /// A trackpad pan as Linux delivers it: start, updates carrying the running total, end.
+  Future<void> pan(WidgetTester tester, Offset at, Offset total, {int steps = 10}) async {
+    final pointer = TestPointer(2, PointerDeviceKind.trackpad);
+    await tester.sendEventToBinding(pointer.panZoomStart(at));
+    for (var i = 1; i <= steps; i++) {
+      await tester.sendEventToBinding(pointer.panZoomUpdate(at, pan: total * (i / steps)));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await tester.sendEventToBinding(pointer.panZoomEnd());
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
   Widget app({required VoidCallback onBack, bool canGoBack = true, Widget? child}) => MaterialApp(
         home: SwipeBack(canGoBack: () => canGoBack, onBack: onBack, child: child ?? const ColoredBox(color: Colors.black)),
       );
@@ -64,5 +76,36 @@ void main() {
     await swipe(tester, const Offset(400, 300), -SwipeBack.threshold * 1.5);
     expect(backs, 1, reason: 'the row is at its start, so the swipe is a back gesture');
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  group('as a trackpad pan (Linux)', () {
+    testWidgets('fingers moving right go back once; left, short, or mostly vertical do nothing', (tester) async {
+      var backs = 0;
+      await tester.pumpWidget(app(onBack: () => backs++));
+      await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 3, 10));
+      expect(backs, 1);
+      await pan(tester, const Offset(400, 300), const Offset(-SwipeBack.threshold * 3, 0));
+      await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 0.6, 0));
+      await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 1.5, 900));
+      expect(backs, 1);
+      await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 1.2, 0));
+      expect(backs, 2);
+    });
+
+    testWidgets('a row that scrolls takes the swipe; at its start the swipe goes back', (tester) async {
+      var backs = 0;
+      final controller = ScrollController(initialScrollOffset: 900);
+      await tester.pumpWidget(app(
+        onBack: () => backs++,
+        child: ListView.builder(controller: controller, scrollDirection: Axis.horizontal, itemCount: 40, itemBuilder: (_, i) => SizedBox(width: 200, child: Text('$i'))),
+      ));
+      await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 2, 0));
+      expect(controller.offset, lessThan(900), reason: 'the row followed the fingers');
+      expect(backs, 0);
+      controller.jumpTo(0);
+      await tester.pump();
+      await pan(tester, const Offset(400, 300), const Offset(SwipeBack.threshold * 1.5, 0));
+      expect(backs, 1, reason: 'the row is at its start, so the swipe is a back gesture');
+    });
   });
 }

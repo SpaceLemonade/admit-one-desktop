@@ -543,16 +543,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // forwards for the motion that scrolls a page forwards.
   double _scrub = 0;
 
-  void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || _preRoll || _panel != _Panel.none) return;
-    final d = event.scrollDelta;
-    if (d.dx.abs() < d.dy.abs() * 1.5 || d.dx == 0) return;
-    _scrub += d.dx;
+  // (Linux and macOS deliver a trackpad swipe as a pan gesture with a running total.)
+  double _panSeen = 0;
+
+  void _onPanZoom(PointerPanZoomUpdateEvent event) {
+    if (_preRoll || _panel != _Panel.none) return;
+    if (event.pan.dx.abs() < event.pan.dy.abs() * 1.5) return;
+    final moved = event.pan.dx - _panSeen;
+    _panSeen = event.pan.dx;
+    _scrubBy(-moved); // fingers moving left is forwards, as when scrolling a page
+  }
+
+  void _scrubBy(double dx) {
+    _scrub += dx;
     final steps = (_scrub / 40).truncate();
     if (steps == 0) return;
     _scrub -= steps * 40;
     _seekBy(Duration(seconds: 5 * steps));
     _poke();
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || _preRoll || _panel != _Panel.none) return;
+    final d = event.scrollDelta;
+    if (d.dx.abs() < d.dy.abs() * 1.5 || d.dx == 0) return;
+    _scrubBy(d.dx);
   }
 
   // ---- keys ----------------------------------------------------------------------------------
@@ -654,6 +669,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         onHover: (_) => _poke(),
         child: Listener(
           onPointerSignal: _onPointerSignal,
+          onPointerPanZoomStart: (_) {
+            _panSeen = 0;
+            _scrub = 0;
+          },
+          onPointerPanZoomUpdate: _onPanZoom,
           child: Material(
           color: Colors.black,
           child: Stack(

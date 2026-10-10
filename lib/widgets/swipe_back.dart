@@ -7,9 +7,9 @@ import '../theme/ember.dart';
 
 /// Two-finger swipe on a trackpad to go back, the way a browser does it.
 ///
-/// A trackpad swipe arrives as scroll events. Anything on the page that can still scroll that way
-/// (a row of posters that is not at its start) takes them first; what nobody takes comes here.
-/// Sideways travel towards "back" builds up, an arrow slides in from the left edge to show it, and
+/// A swipe that moves a row of posters sideways belongs to that row; one that moves nothing (the
+/// row is at its start, or there is no row under the fingers) is a back gesture. Its sideways
+/// travel builds up, an arrow slides in from the left edge to show it, and
 /// past the threshold the page goes back. One swipe goes back once, however long it coasts.
 class SwipeBack extends StatefulWidget {
   const SwipeBack({super.key, required this.child, required this.canGoBack, required this.onBack});
@@ -30,22 +30,57 @@ class SwipeBack extends StatefulWidget {
 class _SwipeBackState extends State<SwipeBack> {
   double _travel = 0; // towards back, 0 and up
   bool _fired = false; // this swipe has already gone back (its coasting is ignored)
+  bool _rowScrolled = false; // a row moved sideways during this swipe: the swipe was for the row
   Timer? _idle;
+
+  // A trackpad swipe reaches the app in one of two forms. On Linux (and macOS) it is a "pan"
+  // gesture with a running total; scrollables follow it like a finger drag. Elsewhere, and for
+  // mice with a sideways wheel, it is a series of scroll events.
+
+  void _onPanStart(PointerPanZoomStartEvent event) {
+    _idle?.cancel();
+    _fired = false;
+    _rowScrolled = false;
+    if (_travel != 0) setState(() => _travel = 0);
+  }
+
+  void _onPanUpdate(PointerPanZoomUpdateEvent event) {
+    if (_fired || _rowScrolled || !widget.canGoBack()) return;
+    final pan = event.pan; // the fingers' travel so far: rightwards is positive
+    if (pan.dx <= 0 || pan.dx < pan.dy.abs() * 1.5) {
+      if (_travel != 0) setState(() => _travel = 0);
+      return;
+    }
+    _advance(pan.dx);
+  }
+
+  void _onPanEnd(PointerPanZoomEndEvent event) => _end();
 
   void _onSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     final d = event.scrollDelta;
     if (d.dx.abs() < d.dy.abs() * 1.5 || d.dx == 0) return; // mostly up-and-down: not ours
     // Inner scrollables register first and win; this only runs when none of them wanted it.
-    GestureBinding.instance.pointerSignalResolver.register(event, (e) => _swipe((e as PointerScrollEvent).scrollDelta.dx));
+    GestureBinding.instance.pointerSignalResolver.register(event, (e) {
+      _idle?.cancel();
+      _idle = Timer(const Duration(milliseconds: 220), _end);
+      if (_fired || !widget.canGoBack()) return;
+      // scrolling a row back towards its start is a negative delta; the same motion is "back"
+      _advance(_travel - (e as PointerScrollEvent).scrollDelta.dx);
+    });
   }
 
-  void _swipe(double dx) {
-    _idle?.cancel();
-    _idle = Timer(const Duration(milliseconds: 220), _end);
-    if (_fired || !widget.canGoBack()) return;
-    // Scrolling a row back towards its start is a negative delta; the same motion is "back".
-    final next = (_travel - dx).clamp(0.0, SwipeBack.threshold * 1.2);
+  /// A row of posters moving sideways means the swipe is scrolling that row, not going back.
+  bool _onScroll(ScrollNotification n) {
+    if (n is ScrollUpdateNotification && n.metrics.axis == Axis.horizontal && (n.scrollDelta ?? 0) != 0) {
+      _rowScrolled = true;
+      if (_travel != 0) setState(() => _travel = 0);
+    }
+    return false;
+  }
+
+  void _advance(double travel) {
+    final next = travel.clamp(0.0, SwipeBack.threshold * 1.2);
     if (next == _travel) return;
     setState(() => _travel = next);
     if (_travel >= SwipeBack.threshold) {
@@ -57,6 +92,7 @@ class _SwipeBackState extends State<SwipeBack> {
 
   void _end() {
     _fired = false;
+    _rowScrolled = false;
     if (_travel != 0 && mounted) setState(() => _travel = 0);
   }
 
@@ -71,9 +107,12 @@ class _SwipeBackState extends State<SwipeBack> {
     final t = (_travel / SwipeBack.threshold).clamp(0.0, 1.0);
     return Listener(
       onPointerSignal: _onSignal,
+      onPointerPanZoomStart: _onPanStart,
+      onPointerPanZoomUpdate: _onPanUpdate,
+      onPointerPanZoomEnd: _onPanEnd,
       child: Stack(
         children: [
-          Positioned.fill(child: widget.child),
+          Positioned.fill(child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child)),
           // the arrow: slides in from the left edge and fills in as the swipe nears the threshold
           Positioned(
             left: -52 + 76 * Curves.easeOut.transform(t),
