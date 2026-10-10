@@ -292,16 +292,42 @@ class _ShellState extends State<_Shell> {
                         ),
                 ),
                 Expanded(
-                  child: ClipRect(
-                    child: TopBarHost(
-                      child: Navigator(
-                        key: _nav,
-                        observers: [_routes],
-                        onGenerateRoute: (_) => MaterialPageRoute(
-                          builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ClipRect(
+                          child: TopBarHost(
+                            child: Navigator(
+                              key: _nav,
+                              observers: [_routes],
+                              onGenerateRoute: (_) => MaterialPageRoute(
+                                builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      // The bar's soft shadow, falling on whatever page is underneath it.
+                      if (!_routes.inPlayer)
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 14,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Color(0x73000000), Color(0x26000000), Color(0x00000000)],
+                                  stops: [0, 0.45, 1],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],

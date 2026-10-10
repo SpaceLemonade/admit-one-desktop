@@ -50,7 +50,8 @@ class TopBar extends StatelessWidget {
         final tiny = w < 760;
         final pad = tiny ? 16.0 : (compact ? 28.0 : 48.0);
         return Padding(
-          padding: EdgeInsets.fromLTRB(pad, tiny ? 10 : 18, pad, 6),
+          // as slim as the ticket allows: its picture already carries a few pixels of margin for its shadow
+          padding: EdgeInsets.fromLTRB(pad, tiny ? 4 : 5, pad, 1),
           child: Row(
             children: [
               // The arrow keeps its space when hidden, so the bar never shifts between pages.
@@ -68,7 +69,7 @@ class TopBar extends StatelessWidget {
               // so it is drawn a little larger than the ticket itself).
               Image.asset(
                 'assets/brand/ticket.png',
-                height: tiny ? 44 : (compact ? 53 : 63),
+                height: tiny ? 40 : (compact ? 48 : 57), // includes the shadow's margin
                 filterQuality: FilterQuality.medium,
                 semanticLabel: 'Admit One',
               ),
