@@ -208,7 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (r != null && mounted) {
       _api = AppScope.of(context).api;
       unawaited(_api!
-          .reportPlaybackStart(itemId: r.itemId, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, positionTicks: durationToTicks(start))
+          .reportPlaybackStart(itemId: r.itemId, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, positionTicks: durationToTicks(start), playMethod: r.playMethod ?? 'DirectPlay')
           .catchError((_) {}));
       _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) => _reportProgress());
     }
@@ -304,7 +304,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (r == null || _api == null) return;
     unawaited(_api!
         .reportPlaybackProgress(
-            itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), isPaused: !_player.state.playing, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId)
+            itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), isPaused: !_player.state.playing, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, playMethod: r.playMethod ?? 'DirectPlay')
         .catchError((_) {}));
   }
 

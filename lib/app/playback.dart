@@ -5,8 +5,8 @@ import '../player/player_screen.dart';
 import 'app_scope.dart';
 import 'settings.dart';
 
-/// Start playing an item: resolve its stream through the server, then open the player, resuming
-/// where the user left off unless [fromStart]. An episode offers (and rolls into) the next one.
+/// Start playing an item: ask the server how to play it at the chosen quality, then open the player,
+/// resuming where the user left off unless [fromStart]. An episode offers (and rolls into) the next.
 Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = false}) async {
   final api = AppScope.of(context).api;
   final navigator = Navigator.of(context);
@@ -16,11 +16,44 @@ Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = fal
   await navigator.push(route);
 }
 
-Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart}) async {
-  final info = await api.playbackInfo(item.id);
+String _trackLabel(MediaStream s) => s.displayTitle ?? [if (s.title != null) s.title!, if (s.language != null) s.language!.toUpperCase()].join('  ·  ');
+
+/// One way of playing [item]: the original file when [maxBitrate] is null (or the server allows it
+/// at that cap), otherwise a stream the server converts on the fly.
+Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitrate, int? audioStreamIndex}) async {
+  final info = await api.playbackInfo(item.id, maxStreamingBitrate: maxBitrate, audioStreamIndex: audioStreamIndex);
   if (info.mediaSources.isEmpty) return null;
   final source = info.mediaSources.first;
-  final url = api.streamUrl(item.id, mediaSourceId: source.id, playSessionId: info.playSessionId);
+  final session = info.playSessionId;
+  final converted = source.needsTranscoding ? api.transcodeUrl(source) : null;
+  final url = converted ?? api.streamUrl(item.id, mediaSourceId: source.id, playSessionId: session);
+  final transcoding = converted != null;
+  return PlayerStream(
+    url: url.toString(),
+    transcoding: transcoding,
+    audioIndex: audioStreamIndex ?? source.mediaStreams.where((s) => s.isAudio && s.isDefault).firstOrNull?.index,
+    // The converted stream carries one audio track and no subtitles, so offer the server's own lists.
+    audio: [for (final s in source.mediaStreams.where((s) => s.isAudio)) ServerTrack(index: s.index, label: _trackLabel(s))],
+    subtitles: [
+      for (final s in source.mediaStreams.where((s) => s.isSubtitle && _textSubtitle(s)))
+        ServerTrack(index: s.index, label: _trackLabel(s), url: api.subtitleUrl(item.id, mediaSourceId: source.id, streamIndex: s.index).toString()),
+    ],
+    report: PlaybackReport(
+      itemId: item.id,
+      mediaSourceId: source.id,
+      playSessionId: session,
+      playMethod: transcoding ? 'Transcode' : 'DirectPlay',
+      onStopped: transcoding && session != null ? () => api.stopEncoding(session).catchError((_) {}) : null,
+    ),
+  );
+}
+
+/// Text subtitles can be fetched as a file; picture-based ones (PGS, DVD) cannot.
+bool _textSubtitle(MediaStream s) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'}.contains((s.codec ?? '').toLowerCase());
+
+Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart}) async {
+  final stream = await _resolve(api, item, maxBitrate: settings.maxStreamingBitrate);
+  if (stream == null) return null;
   final start = fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero);
   final title = item.isEpisode ? '${item.seriesName ?? ''}  ${item.episodeCode ?? ''}  ${item.name}'.trim() : item.name;
 
@@ -47,7 +80,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
   return MaterialPageRoute<void>(
     settings: const RouteSettings(name: 'player'),
     builder: (_) => PlayerScreen(
-      url: url.toString(),
+      url: stream.url,
       title: title,
       startPosition: start,
       preRollUrl: preRoll,
@@ -55,7 +88,17 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       onAudioDelayChanged: (ms) => settings.audioDelayMs = ms,
       preferredAudioLanguage: settings.preferredAudioLanguage,
       subtitleLanguage: settings.subtitlesOn ? settings.preferredSubtitleLanguage : null,
-      report: PlaybackReport(itemId: item.id, mediaSourceId: source.id, playSessionId: info.playSessionId),
+      report: stream.report,
+      transcoding: stream.transcoding,
+      serverAudio: stream.audio,
+      serverSubtitles: stream.subtitles,
+      serverAudioIndex: stream.audioIndex,
+      quality: PlayerQuality(
+        choices: Settings.qualityChoices,
+        current: settings.maxStreamingBitrate,
+        open: (maxBitrate, position, audioStreamIndex) => _resolve(api, item, maxBitrate: maxBitrate, audioStreamIndex: audioStreamIndex),
+        onChanged: (maxBitrate) => settings.maxStreamingBitrate = maxBitrate,
+      ),
       nextLabel: next == null ? null : (next.episodeCode ?? 'Next'),
       onNext: next == null
           ? null
