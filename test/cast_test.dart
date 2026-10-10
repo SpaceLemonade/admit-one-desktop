@@ -23,7 +23,9 @@ void main() {
     final hevc = castProfile(hevc: true, maxHeight: 720);
     expect(((hevc['DirectPlayProfiles'] as List).first as Map)['VideoCodec'], 'h264,hevc');
     expect((hevc['TranscodingProfiles'] as List).first, containsPair('Container', 'mp4'));
-    final limits = ((hevc['CodecProfiles'] as List).first as Map)['Conditions'] as List;
+    final profiles = (hevc['CodecProfiles'] as List).cast<Map>();
+    final limits = profiles.firstWhere((p) => p['Codec'] == 'h264')['Conditions'] as List;
+    expect(profiles.firstWhere((p) => p['Type'] == 'VideoAudio')['Conditions'], contains(allOf(containsPair('Property', 'AudioChannels'), containsPair('Value', '2'))), reason: 'stereo only');
     expect(limits, contains(allOf(containsPair('Property', 'Height'), containsPair('Value', '720'))));
     expect(limits, contains(allOf(containsPair('Property', 'Width'), containsPair('Value', '1280'))));
   });
