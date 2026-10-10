@@ -9,7 +9,7 @@
 #   ~/.local/bin/admit-one                        link to it, so `admit-one` works in a terminal
 #   ~/.local/share/applications/admit-one.desktop the launcher entry
 #   ~/.local/share/icons/hicolor/512x512/apps/admit-one.png   the ticket icon (assets/icon/)
-# The older launcher that starts the Android emulator version is kept as `blockbuster-emulator`.
+# The older launcher that starts the Android emulator version is kept as `admit-one-emulator`.
 # The launcher sets none of the ADMITONE_* test switches: the app starts as a user would see it.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -25,8 +25,8 @@ refresh() { command -v update-desktop-database >/dev/null && update-desktop-data
 if [ "${1:-}" = "--remove" ]; then
   [ -L "$BIN/admit-one" ] && rm -f "$BIN/admit-one"
   rm -rf "$APP" "$ICON" "$DESKTOP"
-  if [ -f "$BIN/blockbuster-emulator" ] && [ ! -e "$BIN/admit-one" ]; then
-    mv "$BIN/blockbuster-emulator" "$BIN/admit-one"
+  if [ -f "$BIN/admit-one-emulator" ] && [ ! -e "$BIN/admit-one" ]; then
+    mv "$BIN/admit-one-emulator" "$BIN/admit-one"
     echo "Removed. 'admit-one' starts the emulator version again (it has no launcher entry now)."
   else
     echo "Removed."
@@ -62,12 +62,12 @@ rm -rf "$APP.old"
 
 # `admit-one` used to be a script that starts the Android emulator version: keep it under a new name
 if [ -f "$BIN/admit-one" ] && [ ! -L "$BIN/admit-one" ]; then
-  if [ -e "$BIN/blockbuster-emulator" ]; then
-    echo "Both $BIN/admit-one (a file) and blockbuster-emulator exist; not overwriting either. Move one away and run again." >&2
+  if [ -e "$BIN/admit-one-emulator" ]; then
+    echo "Both $BIN/admit-one (a file) and admit-one-emulator exist; not overwriting either. Move one away and run again." >&2
     exit 1
   fi
-  mv "$BIN/admit-one" "$BIN/blockbuster-emulator"
-  echo "Kept the emulator launcher as: blockbuster-emulator"
+  mv "$BIN/admit-one" "$BIN/admit-one-emulator"
+  echo "Kept the emulator launcher as: admit-one-emulator"
 fi
 ln -sfn "$APP/admit-one" "$BIN/admit-one"
 

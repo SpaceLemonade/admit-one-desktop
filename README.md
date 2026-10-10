@@ -10,4 +10,4 @@ Build needs: Flutter 3.47 (`~/.local/share/flutter`), clang, cmake, ninja, pkgco
                                                # (the full icon font: the trimmed one draws wrong icons)
     tool/install.sh --build                    # build, then install for this user: app launcher entry,
                                                # `admit-one` command; the emulator version stays as
-                                               # `blockbuster-emulator`. tool/install.sh --remove undoes it.
+                                               # `admit-one-emulator`. tool/install.sh --remove undoes it.
