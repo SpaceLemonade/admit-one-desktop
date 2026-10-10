@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -63,7 +62,12 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     });
     List<BaseItem> items;
     try {
-      items = (await api.items(includeItemTypes: const ['Movie', 'Series'], recursive: true, sortBy: const [SortBy.random], limit: _reelSize)).items;
+      items = (await api.items(
+        includeItemTypes: const ['Movie', 'Series'],
+        recursive: true,
+        sortBy: const [SortBy.random],
+        limit: _reelSize,
+      )).items;
     } catch (_) {
       items = const [];
     }
@@ -129,61 +133,70 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           // The reel
           SizedBox(
             height: _posterH + 30,
-            child: LayoutBuilder(builder: (context, box) {
-              final centre = box.maxWidth / 2 - _posterW / 2;
-              return ClipRect(
-                child: Stack(
-                  children: [
-                    AnimatedBuilder(
-                      animation: _offset,
-                      builder: (context, _) {
-                        final dx = centre - _offset.value * _winner * step;
-                        return Stack(
-                          children: [
-                            for (var i = 0; i < _reel.length; i++)
-                              Positioned(
-                                left: dx + i * step,
-                                top: 15,
-                                child: SizedBox(
-                                  width: _posterW,
-                                  height: _posterH,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(5),
-                                    child: Image.network(api.posterUrl(_reel[i], maxHeight: 450).toString(), fit: BoxFit.cover, gaplessPlayback: true),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final centre = box.maxWidth / 2 - _posterW / 2;
+                return ClipRect(
+                  child: Stack(
+                    children: [
+                      AnimatedBuilder(
+                        animation: _offset,
+                        builder: (context, _) {
+                          final dx = centre - _offset.value * _winner * step;
+                          return Stack(
+                            children: [
+                              for (var i = 0; i < _reel.length; i++)
+                                Positioned(
+                                  left: dx + i * step,
+                                  top: 15,
+                                  child: SizedBox(
+                                    width: _posterW,
+                                    height: _posterH,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(5),
+                                      child: Image.network(
+                                        api.posterUrl(_reel[i], maxHeight: 450).toString(),
+                                        fit: BoxFit.cover,
+                                        gaplessPlayback: true,
+                                      ),
+                                    ),
                                   ),
                                 ),
+                            ],
+                          );
+                        },
+                      ),
+                      // edges fade into the ground; the frame marks where it stops
+                      const Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [Ember.ground, Color(0x002F3128), Color(0x002F3128), Ember.ground],
+                                stops: [0, 0.22, 0.78, 1],
                               ),
-                          ],
-                        );
-                      },
-                    ),
-                    // edges fade into the ground; the frame marks where it stops
-                    const Positioned.fill(
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(colors: [Ember.ground, Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.22, 0.78, 1]),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: centre - 7,
-                      top: 8,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        width: _posterW + 14,
-                        height: _posterH + 14,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(color: _landed ? Ember.white : Ember.accent, width: 3),
+                      Positioned(
+                        left: centre - 7,
+                        top: 8,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          width: _posterW + 14,
+                          height: _posterH + 14,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: _landed ? Ember.white : Ember.accent, width: 3),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
           const SizedBox(height: 26),
           Expanded(child: _landed ? _resultPanel(context) : _spinningPanel(context)),
@@ -193,14 +206,17 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   }
 
   Widget _spinningPanel(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_failed ? "COULDN'T REACH THE LIBRARY" : 'SPINNING…', style: Theme.of(context).textTheme.displayMedium?.copyWith(color: Ember.accent)),
-            if (_failed) ...[const SizedBox(height: 14), EmberButton(label: 'Spin again', onPressed: _spinReel, autofocus: true)],
-          ],
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          _failed ? "COULDN'T REACH THE LIBRARY" : 'SPINNING…',
+          style: Theme.of(context).textTheme.displayMedium?.copyWith(color: Ember.accent),
         ),
-      );
+        if (_failed) ...[const SizedBox(height: 14), EmberButton(label: 'Spin again', onPressed: _spinReel, autofocus: true)],
+      ],
+    ),
+  );
 
   Widget _resultPanel(BuildContext context) {
     final it = _result!;
@@ -209,69 +225,96 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       if (it.officialRating != null) it.officialRating!,
       if (it.isSeries) 'Series' else if (it.runTime != null) '${it.runTime!.inMinutes} min',
     ].join('   ');
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1180),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 48),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: 52)),
-                    const SizedBox(height: 4),
-                    Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
-                    const SizedBox(height: 10),
-                    Text(it.overview ?? '', maxLines: 4, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
-                    const SizedBox(height: 18),
-                    FocusTraversalGroup(
-                      child: Row(
-                        children: [
-                          EmberButton(
-                            label: 'Play',
-                            icon: Icons.play_arrow_rounded,
-                            autofocus: true,
-                            onPressed: () async {
-                              await _stopTrailer();
-                              if (context.mounted) await playItem(context, it);
-                            },
-                          ),
-                          const SizedBox(width: 10),
-                          EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinReel),
-                          const SizedBox(width: 10),
-                          EmberButton(label: 'More Info', onPressed: () => widget.onOpenItem(it)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final narrow = box.maxWidth < 1000;
+        final trailerWidth = narrow ? (box.maxWidth - 60).clamp(240.0, 480.0) : 480.0;
+        final details = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              it.name.toUpperCase(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: narrow ? 40 : 52),
+            ),
+            const SizedBox(height: 4),
+            Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+            const SizedBox(height: 10),
+            Text(it.overview ?? '', maxLines: 4, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 18),
+            FocusTraversalGroup(
+              child: Row(
+                children: [
+                  EmberButton(
+                    label: 'Play',
+                    icon: Icons.play_arrow_rounded,
+                    autofocus: true,
+                    onPressed: () async {
+                      await _stopTrailer();
+                      if (context.mounted) await playItem(context, it);
+                    },
+                  ),
+                  const SizedBox(width: 10),
+                  EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinReel),
+                  const SizedBox(width: 10),
+                  EmberButton(label: 'More Info', onPressed: () => widget.onOpenItem(it)),
+                ],
               ),
-              const SizedBox(width: 36),
-              // Its trailer
-              Container(
-                width: 480,
-                height: 270,
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0x40E4E6D6)),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: _trailerView != null
-                    ? Video(controller: _trailerView!, controls: NoVideoControls, fill: Colors.black)
-                    : Center(
-                        child: Text(_trailerLooked ? 'NO TRAILER FOR THIS ONE' : '',
-                            style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.textMuted)),
-                      ),
-              ),
-            ],
+            ),
+          ],
+        );
+        final trailer = Container(
+          width: trailerWidth,
+          height: trailerWidth * 9 / 16,
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0x40E4E6D6)),
           ),
-        ),
-      ),
+          clipBehavior: Clip.antiAlias,
+          child: _trailerView != null
+              ? Video(controller: _trailerView!, controls: NoVideoControls, fill: Colors.black)
+              : Center(
+                  child: Text(
+                    _trailerLooked ? 'NO TRAILER FOR THIS ONE' : '',
+                    style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.textMuted),
+                  ),
+                ),
+        );
+        if (narrow) {
+          // A half-screen tile: details on top, the trailer underneath, scrolling if need be.
+          return SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                details,
+                const SizedBox(height: 22),
+                Center(child: trailer),
+                const SizedBox(height: 24),
+              ],
+            ),
+          );
+        }
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 48),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: details),
+                  const SizedBox(width: 36),
+                  trailer,
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

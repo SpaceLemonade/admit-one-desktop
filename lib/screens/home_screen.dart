@@ -134,8 +134,9 @@ class _Hero extends StatelessWidget {
             if (it.officialRating != null) it.officialRating!,
             if (it.runTime != null) '${it.runTime!.inMinutes} min',
           ].join('   ');
+    final narrow = MediaQuery.sizeOf(context).width < 1000;
     return SizedBox(
-      height: 440,
+      height: narrow ? 360 : 440,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -165,10 +166,10 @@ class _Hero extends StatelessWidget {
           ),
           if (it != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(54, 40, 0, 0),
+              padding: EdgeInsets.fromLTRB(narrow ? 30 : 54, narrow ? 20 : 40, 0, 0),
               child: FractionallySizedBox(
                 alignment: Alignment.topLeft,
-                widthFactor: 0.46,
+                widthFactor: narrow ? 0.72 : 0.46,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -176,7 +177,7 @@ class _Hero extends StatelessWidget {
                     const Text('NEW TO YOUR LIBRARY',
                         style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
                     const SizedBox(height: 4),
-                    Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayLarge),
+                    Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: narrow ? 44 : 64)),
                     const SizedBox(height: 6),
                     Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
                     const SizedBox(height: 10),

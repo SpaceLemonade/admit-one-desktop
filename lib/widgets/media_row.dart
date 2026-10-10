@@ -39,11 +39,17 @@ class MediaRow extends StatefulWidget {
   State<MediaRow> createState() => _MediaRowState();
 }
 
-class _MediaRowState extends State<MediaRow> {
+class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin {
   late final Future<List<BaseItem>> _items = widget.load();
+
+  /// Keep a row's items and sideways position when it scrolls off the page, so coming back to it
+  /// (or returning from a title) finds it as it was, and shuffled rows don't reshuffle.
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final api = AppScope.of(context).api;
     return FutureBuilder<List<BaseItem>>(
       future: _items,

@@ -87,6 +87,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _preRoll = false;
   bool _showStats = Platform.environment['BLOCKBUSTER_STATS'] == '1';
   bool _showBar = true;
+  final bool _pinBar = Platform.environment['BLOCKBUSTER_PIN_BAR'] == '1'; // development aid: never hide the bar
   bool _tracksChosen = false;
   bool _leaving = false;
   _Panel _panel = _Panel.none;
@@ -224,7 +225,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => _showBar = true);
     _hideBar?.cancel();
     _hideBar = Timer(const Duration(seconds: 3), () {
-      if (mounted && _panel == _Panel.none && _dragTo == null) setState(() => _showBar = false);
+      if (mounted && _panel == _Panel.none && _dragTo == null && !_pinBar) setState(() => _showBar = false);
     });
   }
 

@@ -9,40 +9,62 @@ enum TopBarItem { home, genres, movies, shows, search, roulette }
 /// The bar along the top of every browsing screen: wordmark, Home / Genres / Movies / Shows /
 /// Search, the Roulette shuffle icon, and the clock. Items take keyboard focus like everything else.
 class TopBar extends StatelessWidget {
-  const TopBar({super.key, required this.active, required this.onSelect});
+  const TopBar({super.key, required this.active, required this.onSelect, this.trailing});
 
   final TopBarItem active;
   final void Function(TopBarItem item) onSelect;
 
+  /// Shown at the right, before the clock (the user menu).
+  final Widget? trailing;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(48, 18, 48, 6),
-      child: Row(
-        children: [
-          const Text('BLOCKBUSTER', style: TextStyle(fontFamily: Ember.titleFont, fontSize: 42, color: Ember.accent, letterSpacing: 1.5, height: 1)),
-          const SizedBox(width: 48),
-          _Pill(label: 'Home', selected: active == TopBarItem.home, onTap: () => onSelect(TopBarItem.home)),
-          _Pill(label: 'Genres', selected: active == TopBarItem.genres, onTap: () => onSelect(TopBarItem.genres)),
-          _Pill(label: 'Movies', selected: active == TopBarItem.movies, onTap: () => onSelect(TopBarItem.movies)),
-          _Pill(label: 'Shows', selected: active == TopBarItem.shows, onTap: () => onSelect(TopBarItem.shows)),
-          _Pill(label: 'Search', selected: active == TopBarItem.search, onTap: () => onSelect(TopBarItem.search)),
-          _Pill(icon: Icons.shuffle_rounded, selected: active == TopBarItem.roulette, onTap: () => onSelect(TopBarItem.roulette)),
-          const Spacer(),
-          const _Clock(),
-        ],
-      ),
-    );
+    // Adapts to the window: full size when wide; a smaller wordmark, tighter pills and no clock
+    // when narrow (a half-screen tile); the pills scroll sideways if they still don't fit.
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      final compact = w < 1100;
+      final tiny = w < 760;
+      final pad = tiny ? 16.0 : (compact ? 28.0 : 48.0);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(pad, tiny ? 10 : 18, pad, 6),
+        child: Row(
+          children: [
+            Text(tiny ? 'BB' : 'BLOCKBUSTER',
+                style: TextStyle(fontFamily: Ember.titleFont, fontSize: compact ? 32 : 42, color: Ember.accent, letterSpacing: 1.5, height: 1)),
+            SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _Pill(label: 'Home', compact: compact, selected: active == TopBarItem.home, onTap: () => onSelect(TopBarItem.home)),
+                    _Pill(label: 'Genres', compact: compact, selected: active == TopBarItem.genres, onTap: () => onSelect(TopBarItem.genres)),
+                    _Pill(label: 'Movies', compact: compact, selected: active == TopBarItem.movies, onTap: () => onSelect(TopBarItem.movies)),
+                    _Pill(label: 'Shows', compact: compact, selected: active == TopBarItem.shows, onTap: () => onSelect(TopBarItem.shows)),
+                    _Pill(label: 'Search', compact: compact, selected: active == TopBarItem.search, onTap: () => onSelect(TopBarItem.search)),
+                    _Pill(icon: Icons.shuffle_rounded, compact: compact, selected: active == TopBarItem.roulette, onTap: () => onSelect(TopBarItem.roulette)),
+                  ],
+                ),
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            if (!compact) ...[const SizedBox(width: 16), const _Clock()],
+          ],
+        ),
+      );
+    });
   }
 }
 
 class _Pill extends StatefulWidget {
-  const _Pill({this.label, this.icon, required this.selected, required this.onTap});
+  const _Pill({this.label, this.icon, required this.selected, required this.onTap, this.compact = false});
 
   final String? label;
   final IconData? icon;
   final bool selected;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   State<_Pill> createState() => _PillState();
@@ -67,11 +89,11 @@ class _PillState extends State<_Pill> {
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
-              padding: EdgeInsets.symmetric(horizontal: widget.icon != null ? 12 : 18, vertical: 9),
+              padding: EdgeInsets.symmetric(horizontal: widget.icon != null ? 12 : (widget.compact ? 12 : 18), vertical: widget.compact ? 7 : 9),
               decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
               child: widget.icon != null
                   ? Icon(widget.icon, size: 22, color: fg)
-                  : Text(widget.label!, style: TextStyle(fontFamily: Ember.textFont, fontSize: 16, fontWeight: FontWeight.w700, color: fg)),
+                  : Text(widget.label!, style: TextStyle(fontFamily: Ember.textFont, fontSize: widget.compact ? 14 : 16, fontWeight: FontWeight.w700, color: fg)),
             ),
           );
         }),

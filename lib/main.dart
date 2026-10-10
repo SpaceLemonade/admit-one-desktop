@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api/api.dart';
 import 'app/app_scope.dart';
+import 'app/playback.dart';
 import 'app/settings.dart';
 import 'app/trailers.dart';
 import 'screens/home_screen.dart';
@@ -33,7 +35,9 @@ Future<void> main() async {
     session = Session(serverUrl: _defaultServer, userId: '43bae058534e488e9b94f26d672088c3', accessToken: key, userName: 'SpaceLemonade');
   }
   final client = session == null ? null : JellyfinClient.withSession(session, deviceId: deviceId);
-  runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: Settings.load(), child: const BlockbusterApp()));
+  final settings = Settings.load();
+  if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
+  runApp(AppScope(store: store, deviceId: deviceId, client: client, settings: settings, child: const BlockbusterApp()));
 }
 
 class BlockbusterApp extends StatelessWidget {
@@ -83,7 +87,12 @@ class _ShellState extends State<_Shell> {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final item = await AppScope.of(context).api.item(open);
         _openItem(item);
-        // Development aid: BLOCKBUSTER_TRAILER=1 also starts that title's trailer.
+        // Development aids: BLOCKBUSTER_PLAY=1 starts playing it; BLOCKBUSTER_TRAILER=1 its trailer.
+        if (Platform.environment['BLOCKBUSTER_PLAY'] == '1') {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          final ctx = _nav.currentContext;
+          if (ctx != null && ctx.mounted) await playItem(ctx, item, fromStart: Platform.environment['BLOCKBUSTER_FROM_START'] == '1');
+        }
         if (Platform.environment['BLOCKBUSTER_TRAILER'] == '1') {
           await Future<void>.delayed(const Duration(seconds: 2));
           final ctx = _nav.currentContext;
@@ -128,8 +137,6 @@ class _ShellState extends State<_Shell> {
       case TopBarItem.roulette:
         nav.popUntil((r) => r.isFirst);
         nav.push(MaterialPageRoute(builder: (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem)));
-      default:
-        ScaffoldMessenger.of(_nav.currentContext!).showSnackBar(SnackBar(content: Text('${where.name} coming')));
     }
   }
 
