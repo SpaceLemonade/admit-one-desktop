@@ -42,126 +42,186 @@ class PosterCard extends StatefulWidget {
 
 class _PosterCardState extends State<PosterCard> {
   bool _focused = false;
+  bool _byMouse = false; // the focus came from the pointer: don't scroll the card under it
+  final _node = FocusNode();
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final w = widget.wide ? widget.height * 16 / 9 : widget.height * 2 / 3;
-    return Focus(
-      autofocus: widget.autofocus,
-      onFocusChange: (f) {
-        setState(() => _focused = f);
-        if (f) {
-          widget.onFocus?.call();
-          Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
-        }
+    // Pointing at a card selects it, exactly as arrowing onto it does: outline, lift and caption.
+    return MouseRegion(
+      onEnter: (_) {
+        if (_node.hasFocus) return;
+        _byMouse = true;
+        _node.requestFocus();
       },
-      onKeyEvent: (node, e) {
-        if (e is KeyDownEvent && (e.logicalKey.keyLabel == 'Enter' || e.logicalKey.keyLabel == ' ')) {
-          widget.onOpen();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Builder(builder: (context) {
-        return GestureDetector(
-          onTap: () {
-            Focus.of(context).requestFocus();
+      child: Focus(
+        focusNode: _node,
+        autofocus: widget.autofocus,
+        onFocusChange: (f) {
+          setState(() => _focused = f);
+          if (f) {
+            widget.onFocus?.call();
+            if (!_byMouse)
+              Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+          }
+          _byMouse = false;
+        },
+        onKeyEvent: (node, e) {
+          if (e is KeyDownEvent && (e.logicalKey.keyLabel == 'Enter' || e.logicalKey.keyLabel == ' ')) {
             widget.onOpen();
-          },
-          child: SizedBox(
-            width: w + 12,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: AnimatedScale(
-                    scale: _focused ? 1.06 : 1,
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOut,
-                    child: AnimatedContainer(
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Builder(
+          builder: (context) {
+            return GestureDetector(
+              onTap: () {
+                Focus.of(context).requestFocus();
+                widget.onOpen();
+              },
+              child: SizedBox(
+                width: w + 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: AnimatedScale(
+                        scale: _focused ? 1.06 : 1,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOut,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          width: w,
+                          height: widget.height,
+                          decoration: BoxDecoration(
+                            color: Ember.raised,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: _focused ? Ember.white : Colors.transparent, width: 3),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (widget.imageUrl != null)
+                                Image.network(
+                                  widget.imageUrl.toString(),
+                                  fit: BoxFit.cover,
+                                  gaplessPlayback: true,
+                                  frameBuilder: (_, child, frame, sync) => sync
+                                      ? child
+                                      : AnimatedOpacity(
+                                          opacity: frame == null ? 0 : 1,
+                                          duration: const Duration(milliseconds: 200),
+                                          child: child,
+                                        ),
+                                  errorBuilder: (_, _, _) =>
+                                      const Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
+                                )
+                              else
+                                Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(
+                                      widget.item.name,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(color: Ember.textMuted),
+                                    ),
+                                  ),
+                                ),
+                              if (widget.overlayLabel != null)
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.fromLTRB(8, 36, 8, 12),
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [Colors.transparent, Color(0xF0000000)],
+                                      ),
+                                    ),
+                                    child: Text(
+                                      widget.overlayLabel!.toUpperCase(),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: Ember.titleFont,
+                                        fontSize: 30,
+                                        height: 1,
+                                        color: Ember.white,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (widget.progress != null)
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(2),
+                                      child: LinearProgressIndicator(
+                                        value: widget.progress,
+                                        minHeight: 4,
+                                        backgroundColor: Colors.white24,
+                                        color: Ember.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    AnimatedOpacity(
+                      opacity: _focused ? 1 : 0,
                       duration: const Duration(milliseconds: 160),
-                      width: w,
-                      height: widget.height,
-                      decoration: BoxDecoration(
-                        color: Ember.raised,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: _focused ? Ember.white : Colors.transparent, width: 3),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (widget.imageUrl != null)
-                            Image.network(
-                              widget.imageUrl.toString(),
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              frameBuilder: (_, child, frame, sync) => sync
-                                  ? child
-                                  : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 200), child: child),
-                              errorBuilder: (_, _, _) => const Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
-                            )
-                          else
-                            Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Text(widget.item.name, textAlign: TextAlign.center, style: const TextStyle(color: Ember.textMuted)),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 6, top: 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.caption ?? widget.item.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: Ember.textFont,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: Ember.white,
                               ),
                             ),
-                          if (widget.overlayLabel != null)
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.fromLTRB(8, 36, 8, 12),
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xF0000000)]),
-                                ),
-                                child: Text(widget.overlayLabel!.toUpperCase(),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 30, height: 1, color: Ember.white, letterSpacing: 1)),
-                              ),
+                            Text(
+                              widget.subcaption ?? widget.item.officialRating ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted),
                             ),
-                          if (widget.progress != null)
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(2),
-                                  child: LinearProgressIndicator(value: widget.progress, minHeight: 4, backgroundColor: Colors.white24, color: Ember.accent),
-                                ),
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                AnimatedOpacity(
-                  opacity: _focused ? 1 : 0,
-                  duration: const Duration(milliseconds: 160),
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 6, top: 2),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.caption ?? widget.item.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, fontWeight: FontWeight.w600, color: Ember.white)),
-                        Text(widget.subcaption ?? widget.item.officialRating ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

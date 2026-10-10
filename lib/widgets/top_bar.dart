@@ -65,7 +65,7 @@ class TopBar extends StatelessWidget {
                 ),
               ),
               // The logo: the Admit One ticket with a soft shadow (the picture includes the shadow's margin,
-            // so it is drawn a little larger than the ticket itself).
+              // so it is drawn a little larger than the ticket itself).
               Image.asset(
                 'assets/brand/ticket.png',
                 height: tiny ? 44 : (compact ? 53 : 63),
@@ -154,51 +154,58 @@ class _Pill extends StatefulWidget {
 
 class _PillState extends State<_Pill> {
   bool _focused = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    final bg = _focused ? Ember.white : (widget.selected ? Ember.line : Colors.transparent);
-    final fg = _focused ? Ember.groundDeep : Ember.white;
+    final lit = _focused || _hovered; // the keyboard's selection, or the pointer over it
+    final bg = lit ? Ember.white : (widget.selected ? Ember.line : Colors.transparent);
+    final fg = lit ? Ember.groundDeep : Ember.white;
     return Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: Focus(
-        focusNode: widget.focusNode,
-        onFocusChange: (f) => setState(() => _focused = f),
-        onKeyEvent: (node, e) {
-          if (e is KeyDownEvent && (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.space)) {
-            widget.onTap();
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
-        child: Builder(
-          builder: (context) {
-            return GestureDetector(
-              onTap: () {
-                Focus.of(context).requestFocus();
-                widget.onTap();
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                padding: EdgeInsets.symmetric(
-                  horizontal: widget.icon != null ? 12 : (widget.compact ? 12 : 18),
-                  vertical: widget.compact ? 7 : 9,
-                ),
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
-                child: widget.icon != null
-                    ? Icon(widget.icon, size: 22, color: fg)
-                    : Text(
-                        widget.label!,
-                        style: TextStyle(
-                          fontFamily: Ember.textFont,
-                          fontSize: widget.compact ? 14 : 16,
-                          fontWeight: FontWeight.w700,
-                          color: fg,
-                        ),
-                      ),
-              ),
-            );
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Focus(
+          focusNode: widget.focusNode,
+          onFocusChange: (f) => setState(() => _focused = f),
+          onKeyEvent: (node, e) {
+            if (e is KeyDownEvent && (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.space)) {
+              widget.onTap();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
           },
+          child: Builder(
+            builder: (context) {
+              return GestureDetector(
+                onTap: () {
+                  Focus.of(context).requestFocus();
+                  widget.onTap();
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.icon != null ? 12 : (widget.compact ? 12 : 18),
+                    vertical: widget.compact ? 7 : 9,
+                  ),
+                  decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(22)),
+                  child: widget.icon != null
+                      ? Icon(widget.icon, size: 22, color: fg)
+                      : Text(
+                          widget.label!,
+                          style: TextStyle(
+                            fontFamily: Ember.textFont,
+                            fontSize: widget.compact ? 14 : 16,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
+                        ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
