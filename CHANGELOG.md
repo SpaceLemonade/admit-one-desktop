@@ -31,6 +31,9 @@ The first version. Everything below is new.
 - Streaming quality (Original, 1080p, 720p, 480p, 360p) for slower connections: the server
   converts the video, the player says so while it starts, and reports when a conversion fails.
 - Trailers stream online when yt-dlp is installed, otherwise from trailer files on the server.
+- Cast to a Chromecast: pick a device from the top bar and Play goes to the TV, with a
+  remote-control screen on the computer. (Subtitles, choosing the audio track and next episode are
+  not available while casting yet.)
 - Optional theatre bumper before a film, from a server library named "Intros".
 
 ### Signing in and settings

@@ -21,6 +21,12 @@ Problems in the Jellyfin server itself are best reported to the Jellyfin project
 - **Finding servers.** On the sign-in screen the app asks devices on your local network whether
   they are a Jellyfin server (one small UDP packet each, private address ranges only). It always
   shows a found server's address beside its name; check it is the one you expect.
+- **Casting.** Looking for Chromecast devices sends a query on your local network (mDNS, for
+  `_googlecast._tcp`). When you cast, the device is given the address of the stream on your
+  server, which contains your access token, so that it can fetch the video itself; cast only to
+  devices you trust. Cast devices identify themselves with a device certificate that never
+  matches their address, so, like every Cast sender, the app accepts that connection without
+  checking the certificate. It stays on your local network.
 - **On disk.** Library lists and artwork are cached in `~/.cache/admit-one` so the app opens
   quickly. The folder is readable only by your user, and the saved lists are removed when you sign
   out or sign in as someone else. Deleting that folder is always safe. Preferences are in
