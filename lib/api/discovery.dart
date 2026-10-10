@@ -34,13 +34,17 @@ Future<List<ServerInfo>> discoverServers({Duration wait = const Duration(seconds
     socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
     socket.broadcastEnabled = true;
     final done = Completer<void>();
-    socket.listen((event) {
-      if (event != RawSocketEvent.read) return;
-      final packet = socket!.receive();
-      if (packet == null) return;
-      final server = parseDiscoveryReply(packet.data);
-      if (server != null) found.putIfAbsent(server.id ?? server.address, () => server);
-    }, onError: (Object _) {}, onDone: () => done.isCompleted ? null : done.complete());
+    socket.listen(
+      (event) {
+        if (event != RawSocketEvent.read) return;
+        final packet = socket!.receive();
+        if (packet == null) return;
+        final server = parseDiscoveryReply(packet.data);
+        if (server != null) found.putIfAbsent(server.id ?? server.address, () => server);
+      },
+      onError: (Object _) {},
+      onDone: () => done.isCompleted ? null : done.complete(),
+    );
     final message = utf8.encode('who is JellyfinServer?');
     for (final target in targets ?? await _broadcastAddresses()) {
       try {
@@ -145,3 +149,37 @@ Future<ServerInfo?> findServer(String typed, {http.Client Function()? httpClient
   }
   return null;
 }
+
+/// Whether [address] points inside the home or office network: a private or loopback IP, a
+/// single-label host name, or a name under one of the suffixes reserved for local networks.
+/// Anything else has to be assumed to cross the internet.
+bool isLocalAddress(String address) {
+  final Uri uri;
+  try {
+    uri = Uri.parse(address.contains('://') ? address : 'http://$address');
+  } on FormatException {
+    return false;
+  }
+  final host = uri.host.toLowerCase();
+  if (host.isEmpty) return false;
+  final ip = InternetAddress.tryParse(host);
+  if (ip != null) {
+    if (ip.isLoopback || ip.isLinkLocal) return true;
+    final b = ip.rawAddress;
+    if (ip.type == InternetAddressType.IPv4) {
+      return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+    }
+    return (b[0] & 0xfe) == 0xfc; // IPv6 unique local addresses, fc00::/7
+  }
+  if (host == 'localhost' || !host.contains('.')) return true;
+  return const ['.local', '.lan', '.home', '.internal', '.home.arpa', '.localdomain'].any(host.endsWith);
+}
+
+/// True when signing in at [address] would send the password and access token unprotected over
+/// the internet: a plain http address that is not on the local network.
+bool isUnprotectedRemote(String address) => address.toLowerCase().startsWith('http://') && !isLocalAddress(address);
+
+/// [text] with access keys blanked, safe to print or log. Stream, subtitle and converted-stream
+/// addresses carry the user's key in their query; never log one without passing it through here.
+String redactSecrets(String text) =>
+    text.replaceAllMapped(RegExp(r'''((?:api_key|apikey|access_token|token)=)[^&\s"']+''', caseSensitive: false), (m) => '${m[1]}[hidden]').replaceAllMapped(RegExp(r'(Token=")[^"]*(")'), (m) => '${m[1]}[hidden]${m[2]}');

@@ -261,6 +261,25 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                       errorLine,
                     ] else ...[
+                      if (isUnprotectedRemote(server.address))
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 20),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(12), border: Border.all(color: Ember.accent)),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.lock_open_rounded, size: 22, color: Ember.accent),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'This connection is not encrypted. Your password and everything you watch would cross the internet in plain view. If your server has an https:// address, use that instead.',
+                                  style: t.bodyMedium!.copyWith(color: Ember.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (_users.isNotEmpty) ...[
                         FocusTraversalOrder(
                           order: const NumericFocusOrder(1),

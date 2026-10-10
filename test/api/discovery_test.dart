@@ -18,6 +18,26 @@ void main() {
     expect(candidateAddresses('[fe80::1]:8096'), ['https://[fe80::1]:8096', 'http://[fe80::1]:8096']);
   });
 
+  test('local and remote addresses', () {
+    for (final local in ['http://192.168.0.10:8096', 'http://10.1.2.3', 'http://172.20.0.5:8096', '127.0.0.1', 'http://localhost:8096', 'http://[::1]:8096', 'http://[fd12:3456::1]', 'http://den:8096', 'http://den.local', 'https://media.lan', 'http://nas.home.arpa:8096', 'http://100.101.102.103:8096', 'http://169.254.1.1']) {
+      expect(isLocalAddress(local), isTrue, reason: local);
+      expect(isUnprotectedRemote(local), isFalse, reason: local);
+    }
+    for (final remote in ['http://jf.example.org:8096', 'http://203.0.113.7:8096', 'http://172.32.0.1', 'http://[2001:db8::1]:8096', 'http://my.dyndns.net']) {
+      expect(isLocalAddress(remote), isFalse, reason: remote);
+      expect(isUnprotectedRemote(remote), isTrue, reason: remote);
+    }
+    expect(isUnprotectedRemote('https://jf.example.org'), isFalse, reason: 'encrypted is fine wherever it goes');
+  });
+
+  test('secrets are blanked for logging', () {
+    expect(redactSecrets('http://pi:8096/Videos/i1/stream?static=true&mediaSourceId=m1&api_key=abc123&x=1'), 'http://pi:8096/Videos/i1/stream?static=true&mediaSourceId=m1&api_key=[hidden]&x=1');
+    expect(redactSecrets('/videos/i/master.m3u8?ApiKey=SECRET&PlaySessionId=p'), '/videos/i/master.m3u8?ApiKey=[hidden]&PlaySessionId=p');
+    expect(redactSecrets('MediaBrowser Client="Admit One", Token="SECRET"'), 'MediaBrowser Client="Admit One", Token="[hidden]"');
+    expect(redactSecrets('Failed to open http://h/v?api_key=SECRET.'), isNot(contains('SECRET')));
+    expect(redactSecrets('nothing to hide here'), 'nothing to hide here');
+  });
+
   test('discovery replies', () {
     final s = parseDiscoveryReply(utf8.encode('{"Address":"http://192.168.0.10:8096/","Id":"abc","Name":"Den","EndpointAddress":null}'))!;
     expect([s.address, s.id, s.name], ['http://192.168.0.10:8096', 'abc', 'Den']);

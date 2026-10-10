@@ -130,6 +130,23 @@ void main() {
       expect(find.text('Den'), findsOneWidget, reason: 'the network was searched instead');
     });
 
+    testWidgets('plain http to an internet address is called out; the same on the home network is not', (tester) async {
+      Object? anywhere(http.Request r) => switch (r.url.path) { '/System/Info/Public' => r.url.scheme == 'http' ? {'ServerName': 'Far', 'Id': 'x'} : 404, '/Users/Public' => const <Object>[], _ => 404 };
+      await show(tester, SignInScreen(httpClientFactory: () => fake(anywhere), discover: none));
+      await tester.enterText(find.byType(TextField), 'jf.example.org');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Far'), findsOneWidget);
+      expect(find.textContaining('This connection is not encrypted'), findsOneWidget);
+      await tester.tap(find.widgetWithText(EmberButton, 'Change server'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '192.168.0.10');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Far'), findsOneWidget);
+      expect(find.textContaining('This connection is not encrypted'), findsNothing);
+    });
+
     testWidgets('a wrong password says so and stays signed out', (tester) async {
       SessionStore(directory: dir).rememberServer('http://pi:8096');
       final scope = await show(tester, SignInScreen(httpClientFactory: () => fake(server()), discover: none));

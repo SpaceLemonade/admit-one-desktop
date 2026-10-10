@@ -55,6 +55,8 @@ class SessionStore {
   /// Saves the session, readable only by the user (it holds the access token).
   Future<void> save(Session session) async {
     await directory.create(recursive: true);
+    // the folder too is for this user only
+    if (!Platform.isWindows) Process.runSync('chmod', ['700', directory.path]);
     final tmp = File('${_sessionFile.path}.tmp');
     await tmp.writeAsString('${const JsonEncoder.withIndent('  ').convert(session.toJson())}\n', flush: true);
     if (!Platform.isWindows) Process.runSync('chmod', ['600', tmp.path]);
