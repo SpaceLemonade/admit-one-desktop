@@ -48,6 +48,28 @@ void main() {
     expect(Settings.load(directory: dir).playBumper, isTrue);
   });
 
+  test('streaming quality: Original by default, saved as bits per second, odd values tolerated', () {
+    final s = Settings.load(directory: dir);
+    expect(s.maxStreamingBitrate, isNull);
+    expect(s.qualityLabel, 'Original');
+    expect(Settings.qualityChoices.first, ('Original', null));
+    expect(Settings.qualityChoices.map((c) => c.$2).skip(1).toList(), [20000000, 10000000, 6000000, 4000000, 2000000, 1000000]);
+    s.maxStreamingBitrate = 6000000;
+    expect(s.qualityLabel, '720p · 6 Mbps');
+    expect(Settings.load(directory: dir).maxStreamingBitrate, 6000000);
+    s.maxStreamingBitrate = 5000000; // not one of the choices: shown as the nearest at or under it
+    expect(s.qualityLabel, '720p · 4 Mbps');
+    s.maxStreamingBitrate = 500;
+    expect(s.qualityIndex, Settings.qualityChoices.length - 1);
+    s.maxStreamingBitrate = 0;
+    expect(s.maxStreamingBitrate, isNull);
+    s.maxStreamingBitrate = 2000000;
+    s.maxStreamingBitrate = null;
+    expect(Settings.load(directory: dir).maxStreamingBitrate, isNull);
+    file().writeAsStringSync('{"maxStreamingBitrate": "fast"}');
+    expect(Settings.load(directory: dir).maxStreamingBitrate, isNull);
+  });
+
   test('reset restores the defaults and saves them', () {
     final s = Settings.load(directory: dir)
       ..audioDelayMs = 40

@@ -90,6 +90,14 @@ class SettingsScreen extends StatelessWidget {
                           onActivate: () => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, 1),
                         ),
                         section('Playback and window'),
+                        _Row(
+                          title: 'Streaming quality',
+                          note: 'Original plays every file as it is: best at home. Lower settings have the server convert the video to fit a slower connection, which needs a server strong enough to do it.',
+                          value: s.qualityLabel,
+                          onStep: (step) => s.maxStreamingBitrate = Settings.qualityChoices[(s.qualityIndex + step).clamp(0, Settings.qualityChoices.length - 1)].$2,
+                          canStepDown: s.qualityIndex > 0,
+                          canStepUp: s.qualityIndex < Settings.qualityChoices.length - 1,
+                        ),
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
                         toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
                         toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
@@ -178,7 +186,7 @@ class _RowState extends State<_Row> {
         mainAxisSize: MainAxisSize.min,
         children: [
           arrow(Icons.chevron_left_rounded, -1, widget.canStepDown),
-          SizedBox(width: 110, child: Text(widget.value, textAlign: TextAlign.center, style: t.labelLarge!.copyWith(color: strong))),
+          SizedBox(width: 132, child: Text(widget.value, textAlign: TextAlign.center, style: t.labelLarge!.copyWith(color: strong))),
           arrow(Icons.chevron_right_rounded, 1, widget.canStepUp),
         ],
       );
