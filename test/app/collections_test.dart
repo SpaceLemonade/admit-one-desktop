@@ -12,6 +12,7 @@ void main() {
   late Directory dir;
   late List<String> lookups; // the series the catalogue was asked about
   late int lookupStatus;
+  late Object? serverArt; // what the server answers for its collection-art index (null: it has none)
 
   Map<String, dynamic> film(String id, String name, int year, {String? series, String? tmdb, bool poster = true}) => {
     'Id': id,
@@ -49,6 +50,9 @@ void main() {
         final names = {'1570': 'Die Hard Collection', '263': 'The Dark Knight Collection'};
         return http.Response(jsonEncode([if (names[id] != null) {'Name': names[id], 'ImageUrl': 'https://image.tmdb.org/t/p/original/$id.jpg'}]), 200, headers: json);
       }
+      if (r.url.path.startsWith('/web/')) {
+        return serverArt == null ? http.Response('Not found', 404) : http.Response(serverArt is String ? serverArt as String : jsonEncode(serverArt), 200, headers: json);
+      }
       final ids = r.url.queryParameters['ids']?.split(',');
       final items = ids == null ? library : library.where((f) => ids.contains(f['Id'])).toList();
       return http.Response(jsonEncode({'Items': items, 'TotalRecordCount': items.length}), 200, headers: json);
@@ -61,6 +65,7 @@ void main() {
     collectionArtFolder = Directory('${dir.path}/collection-art');
     lookups = [];
     lookupStatus = 200;
+    serverArt = null;
   });
 
   tearDown(() => dir.deleteSync(recursive: true));
@@ -126,6 +131,29 @@ void main() {
     final own = found.last.posterUrl(api, 600)!;
     expect((own.scheme, own.pathSegments.last, own.queryParameters['height']), ('file', '1570.jpg', '600'));
     expect(found.first.posterUrl(api, 600).toString(), startsWith('https://image.tmdb.org/')); // no picture of its own
+  });
+
+  test('a poster kept on the server replaces the catalogue\'s; one on this computer replaces both', () async {
+    serverArt = {
+      'version': 1,
+      'posters': {
+        '1570': {'file': '1570.jpg', 'v': 'abc'},
+        '263': {'file': '263.jpg', 'v': 'def'},
+      },
+    };
+    collectionArtFolder.createSync();
+    File('${collectionArtFolder.path}/263.png').writeAsBytesSync([0]);
+    final api = client();
+    final found = await loadCollections(api);
+    expect(found.last.posterUrl(api, 600).toString(), 'http://pi:8096/web/admit-one/collection-art/1570.jpg?v=abc');
+    expect(found.first.posterUrl(api, 600)!.scheme, 'file');
+  });
+
+  test('a server whose web folder answers with something else has no chosen posters', () async {
+    serverArt = '<html>not json</html>';
+    final api = client();
+    final found = await loadCollections(api);
+    expect(found.last.posterUrl(api, 600).toString(), startsWith('https://image.tmdb.org/'));
   });
 
   test('guessing a name from titles', () {

@@ -354,6 +354,31 @@ class JellyfinClient {
     return r.whereType<Map<String, dynamic>>().map(RemoteMatch.fromJson).nonNulls.firstOrNull;
   }
 
+  /// Posters the server's owner has chosen for film collections, by the series' id in the film
+  /// catalogue (TMDb). They are plain files kept beside the server's web pages, in
+  /// `/web/admit-one/collection-art/`, with an `index.json` listing them:
+  /// `{"posters": {"8945": {"file": "8945.jpg", "v": "<changes when the picture does>"}}}`.
+  /// Empty when the server has none (most don't).
+  Future<Map<String, Uri>> collectionArt() async {
+    const folder = '/web/admit-one/collection-art';
+    final Object? index;
+    try {
+      index = await _send('GET', '$folder/index.json');
+    } on JellyfinException catch (e) {
+      if (e.statusCode == 404) return const {};
+      rethrow;
+    } on FormatException {
+      return const {}; // something else answers at that address
+    }
+    final posters = index is Map<String, dynamic> ? index['posters'] : null;
+    if (posters is! Map<String, dynamic>) return const {};
+    return {
+      for (final MapEntry(key: id, value: poster) in posters.entries)
+        if (poster is Map<String, dynamic> && poster['file'] is String)
+          id: _uri('$folder/${poster['file']}', {'v': poster['v']}),
+    };
+  }
+
   /// Recently added items, newest first, optionally within one library.
   Future<List<BaseItem>> latest({String? parentId, List<String> includeItemTypes = const [], int limit = 20, List<String> fields = defaultFields}) =>
       _getItemList('/Items/Latest', {'userId': _user, 'parentId': parentId, 'includeItemTypes': includeItemTypes, 'limit': limit, 'fields': fields});
