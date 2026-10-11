@@ -138,6 +138,7 @@ class _ShellState extends State<_Shell> {
     super.initState();
     // Learn which libraries exist, so the bar only offers what the server has.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      unawaited(_findCollections()); // alongside, not after: a slow server must not hold the pill back
       try {
         final api = AppScope.of(context).api;
         final (views, fromCache) = await api.fromCache(api.userViews);
@@ -147,7 +148,6 @@ class _ShellState extends State<_Shell> {
           if (mounted) setState(() => _views = fresh);
         }
       } catch (_) {}
-      await _findCollections();
     });
     // Development aid: ADMITONE_START=movies|shows|genres|collections opens that screen at launch.
     final start = Platform.environment['ADMITONE_START'];
