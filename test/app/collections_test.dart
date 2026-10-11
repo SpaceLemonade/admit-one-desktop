@@ -58,6 +58,7 @@ void main() {
   setUp(() {
     dir = Directory.systemTemp.createTempSync('collections_test');
     keepCollectionNamesIn(File('${dir.path}/collections.json'));
+    collectionArtFolder = Directory('${dir.path}/collection-art');
     lookups = [];
     lookupStatus = 200;
   });
@@ -114,6 +115,17 @@ void main() {
     expect(collectionOf(const BaseItem(id: 'x', name: 'Heat', type: 'Movie')), isNull);
     final films = await collectionFilms(api, found.last);
     expect([for (final f in films.items) f.name], ['Die Hard', 'Die Hard 2', 'Die Hard with a Vengeance']);
+  });
+
+  test('a poster of your own, named after the series id, replaces the catalogue\'s', () async {
+    collectionArtFolder.createSync();
+    File('${collectionArtFolder.path}/1570.jpg').writeAsBytesSync([0]);
+    File('${collectionArtFolder.path}/notes.txt').writeAsStringSync('not a poster');
+    final api = client();
+    final found = await loadCollections(api);
+    final own = found.last.posterUrl(api, 600)!;
+    expect((own.scheme, own.pathSegments.last, own.queryParameters['height']), ('file', '1570.jpg', '600'));
+    expect(found.first.posterUrl(api, 600).toString(), startsWith('https://image.tmdb.org/')); // no picture of its own
   });
 
   test('guessing a name from titles', () {

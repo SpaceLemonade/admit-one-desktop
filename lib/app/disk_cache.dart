@@ -140,7 +140,14 @@ int artPixels(BuildContext context, double logical) {
 /// A network picture that is saved to disk the first time and read from there afterwards.
 /// Jellyfin's image addresses change when the picture does (they carry a tag), so a saved copy
 /// never goes stale.
-ImageProvider cachedImage(String url) => _CachedImage(url);
+///
+/// A picture already on this computer (a `file:` address) is read where it is; a `height` in its
+/// query is how tall, in pixels, it will be drawn, so a large picture is not decoded at full size.
+ImageProvider cachedImage(String url) {
+  if (!url.startsWith('file:')) return _CachedImage(url);
+  final uri = Uri.parse(url);
+  return ResizeImage.resizeIfNeeded(null, int.tryParse(uri.queryParameters['height'] ?? ''), FileImage(File(Uri(scheme: 'file', path: uri.path).toFilePath())));
+}
 
 final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 15);
 

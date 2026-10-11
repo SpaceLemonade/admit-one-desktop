@@ -12,8 +12,11 @@ import 'disk_cache.dart';
 /// every series the library holds two or more films of is a collection. Nothing has to be set up
 /// on the server, and its own collections (which the Genres page may be made of) are left alone.
 /// The series' name and poster are asked from the catalogue through the server, once, and kept.
+///
+/// A poster of your own choosing replaces the catalogue's: a picture named after the series'
+/// catalogue id (`8945.jpg` for Mad Max; jpg, png or webp) in [collectionArtFolder].
 class FilmCollection {
-  FilmCollection({required this.tmdbId, required this.name, required this.films, this.poster});
+  FilmCollection({required this.tmdbId, required this.name, required this.films, this.poster, this.ownPoster});
 
   /// The series' id in the film catalogue.
   final String tmdbId;
@@ -27,6 +30,9 @@ class FilmCollection {
   /// The catalogue's poster for the series, when it has one.
   final String? poster;
 
+  /// The user's own poster for it, when there is one in [collectionArtFolder].
+  final File? ownPoster;
+
   /// The name without the word every one of them ends with: "Die Hard".
   String get shortName {
     final short = name.replaceFirst(RegExp(r'\s+collection$', caseSensitive: false), '').trim();
@@ -36,9 +42,11 @@ class FilmCollection {
   /// The collection as something the poster grids can show and open.
   BaseItem get tile => BaseItem(id: '$_tileId$tmdbId', name: shortName, type: tileType, childCount: films.length);
 
-  /// The poster's address for artwork drawn [pixels] tall: the catalogue's, in the smallest of its
-  /// sizes that is large enough; else the first film's own poster.
+  /// The poster's address for artwork drawn [pixels] tall: the user's own; else the catalogue's, in
+  /// the smallest of its sizes that is large enough; else the first film's own poster.
   Uri? posterUrl(JellyfinClient api, int pixels) {
+    // (the height rides along so the picture is decoded at the size it is shown: see cachedImage)
+    if (ownPoster != null) return ownPoster!.uri.replace(queryParameters: {'height': '$pixels'});
     final match = poster == null ? null : _catalogueImage.firstMatch(poster!);
     if (match != null) {
       final width = const [342, 500, 780].firstWhere((w) => w * 3 / 2 >= pixels, orElse: () => 780);
@@ -52,6 +60,21 @@ class FilmCollection {
   static const tileType = 'FilmCollection';
   static const _tileId = 'film-collection:';
   static final _catalogueImage = RegExp(r'^(https://image\.tmdb\.org/t/p/)original(/.+)$');
+}
+
+/// Where the user's own collection posters are looked for: `collection-art` beside the app's settings.
+Directory collectionArtFolder = Directory('${SessionStore.defaultDirectory().path}${Platform.pathSeparator}collection-art');
+
+/// The pictures in [collectionArtFolder], by the catalogue id each is named after.
+Map<String, File> _ownPosters() {
+  try {
+    return {
+      for (final f in collectionArtFolder.listSync().whereType<File>())
+        if (RegExp(r'^(\d+)\.(jpe?g|png|webp)$', caseSensitive: false).firstMatch(f.uri.pathSegments.last) case final m?) m[1]!: f,
+    };
+  } catch (_) {
+    return const {}; // no such folder: nobody has put a poster there
+  }
 }
 
 final _shown = <String, FilmCollection>{};
@@ -78,12 +101,14 @@ Future<List<FilmCollection>> loadCollections(JellyfinClient api, {Duration patie
   // two copies of one film are still one film
   series.removeWhere((_, films) => {for (final f in films) f.providerIds['Tmdb'] ?? f.id}.length < 2);
   await _CatalogueNames.learn(api, series.keys).timeout(patience, onTimeout: () {});
+  final own = _ownPosters();
   final collections = [
     for (final MapEntry(key: id, value: films) in series.entries)
       FilmCollection(
         tmdbId: id,
         name: _CatalogueNames.known[id]?.name ?? guessCollectionName([for (final f in films) f.name]),
         poster: _CatalogueNames.known[id]?.imageUrl,
+        ownPoster: own[id],
         films: films,
       ),
   ]..sort((a, b) => _sortKey(a.shortName).compareTo(_sortKey(b.shortName)));
