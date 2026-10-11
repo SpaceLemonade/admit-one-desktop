@@ -59,6 +59,9 @@ abstract final class DiskCache {
     return '${a.toRadixString(16).padLeft(8, '0')}${b.toRadixString(16).padLeft(8, '0')}-${key.length}';
   }
 
+  /// A file of the app's own in the cache folder (not a server reply, so it outlives a sign-out).
+  static File file(String name) => File('${root.path}${Platform.pathSeparator}$name');
+
   static File imageFile(String url) => File('${_images.path}${Platform.pathSeparator}${_name(url)}');
 
   /// Forget the saved replies (on sign-out: they belong to one account). Artwork is kept.

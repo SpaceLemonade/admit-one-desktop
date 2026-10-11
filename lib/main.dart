@@ -15,6 +15,7 @@ import 'app/app_scope.dart';
 import 'cast/cast_button.dart';
 import 'cast/cast_controller.dart';
 import 'cast/cast_discovery.dart';
+import 'app/collections.dart';
 import 'app/disk_cache.dart';
 import 'app/genres.dart';
 import 'app/playback.dart';
@@ -122,6 +123,7 @@ class _ShellState extends State<_Shell> {
   final _nav = GlobalKey<NavigatorState>();
   late final _routes = _RouteWatcher(() => mounted ? setState(() {}) : null);
   List<BaseItem>? _views;
+  bool _hasCollections = false; // the library holds two or more films of some series
   final _barFocus = FocusNode(debugLabel: 'top bar');
 
   Future<void> _toggleFullscreen() async => windowManager.setFullScreen(!await windowManager.isFullScreen());
@@ -145,8 +147,9 @@ class _ShellState extends State<_Shell> {
           if (mounted) setState(() => _views = fresh);
         }
       } catch (_) {}
+      await _findCollections();
     });
-    // Development aid: ADMITONE_START=movies|shows|genres opens that screen at launch.
+    // Development aid: ADMITONE_START=movies|shows|genres|collections opens that screen at launch.
     final start = Platform.environment['ADMITONE_START'];
     // Development aid: ADMITONE_CAST_DIALOG=1 opens the list of cast devices at start.
     if (Platform.environment['ADMITONE_CAST_DIALOG'] == '1') {
@@ -208,6 +211,25 @@ class _ShellState extends State<_Shell> {
     }
   }
 
+  /// Work out the film collections now, so the bar knows whether to offer them and their names
+  /// are there by the time the page is opened.
+  Future<void> _findCollections() async {
+    if (!mounted) return;
+    try {
+      final api = AppScope.of(context).api;
+      final (found, fromCache) = await api.fromCache(() => loadCollections(api));
+      if (mounted) setState(() => _hasCollections = found.isNotEmpty);
+      if (fromCache) {
+        final fresh = await loadCollections(api);
+        if (mounted) setState(() => _hasCollections = fresh.isNotEmpty);
+      }
+    } catch (_) {}
+  }
+
+  /// Whether the bar offers Collections: the app found some, and the server has no collections
+  /// library of its own in the bar already (that one is the server owner's arrangement and wins).
+  bool get _showCollections => _hasCollections && !_libraries.any((v) => v.collectionType == 'boxsets');
+
   /// The kinds of library the app can browse. (Music, books, photos, live TV and playlists are not
   /// offered: the app plays films and shows.) A null kind is a mixed-content folder.
   static const _browsable = {'movies', 'tvshows', 'boxsets', 'homevideos', 'musicvideos', null};
@@ -235,12 +257,14 @@ class _ShellState extends State<_Shell> {
   /// Left-to-right position of a destination in the bar, for the slide direction between tabs.
   int _order(TopBarItem item, String? libraryId) {
     final libs = _libraries;
+    final first = _showCollections ? 3 : 2; // where the libraries start
     return switch (item) {
       TopBarItem.home => 0,
       TopBarItem.genres => 1,
-      TopBarItem.library => 2 + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.isEmpty ? 0 : libs.length - 1),
-      TopBarItem.search => 2 + libs.length,
-      TopBarItem.roulette => 3 + libs.length,
+      TopBarItem.collections => 2,
+      TopBarItem.library => first + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.isEmpty ? 0 : libs.length - 1),
+      TopBarItem.search => first + libs.length,
+      TopBarItem.roulette => first + 1 + libs.length,
     };
   }
 
@@ -248,6 +272,7 @@ class _ShellState extends State<_Shell> {
   List<VoidCallback> get _tabs => [
     () => _goTo(TopBarItem.home),
     () => _goTo(TopBarItem.genres),
+    if (_showCollections) () => _goTo(TopBarItem.collections),
     for (final lib in _barLibraries) () => _goToLibrary(lib),
     () => _goTo(TopBarItem.search),
     () => _goTo(TopBarItem.roulette),
@@ -279,6 +304,22 @@ class _ShellState extends State<_Shell> {
   }
 
   void _openItem(BaseItem item) {
+    final collection = collectionOf(item);
+    if (collection != null) {
+      _nav.currentState!.push(
+        MaterialPageRoute(
+          builder: (_) => LibraryScreen.of(
+            title: collection.name,
+            load: (api) => collectionFilms(api, collection),
+            noteFor: (film) => film.productionYear?.toString() ?? '', // a series reads in the order it was made
+            active: TopBarItem.collections,
+            onOpenItem: _openItem,
+            onTopBar: _goTo,
+          ),
+        ),
+      );
+      return;
+    }
     if (item.type == 'BoxSet' || item.type == 'Genre' || item.type == 'Folder' || item.type == 'CollectionFolder') {
       _nav.currentState!.push(
         MaterialPageRoute(
@@ -332,6 +373,25 @@ class _ShellState extends State<_Shell> {
           ),
           (r) => r.isFirst,
         );
+      case TopBarItem.collections:
+        nav.pushAndRemoveUntil(
+          _tab(
+            where,
+            (_) => LibraryScreen.of(
+              title: 'Collections',
+              load: (api) async {
+                final all = await loadCollections(api);
+                return ItemsResult(items: [for (final c in all) c.tile], totalRecordCount: all.length);
+              },
+              artFor: (api, tile, pixels) => collectionOf(tile)?.posterUrl(api, pixels),
+              noteFor: (tile) => '${tile.childCount} films',
+              active: where,
+              onOpenItem: _openItem,
+              onTopBar: _goTo,
+            ),
+          ),
+          (r) => r.isFirst,
+        );
       case TopBarItem.library:
         // (only reached by name; libraries are opened through _goToLibrary)
         final first = _libraries.firstOrNull;
@@ -372,6 +432,7 @@ class _ShellState extends State<_Shell> {
                       : TopBar(
                           active: _routes.activeTab,
                           libraries: _barLibraries,
+                          showCollections: _showCollections,
                           activeLibraryId: _routes.activeLibraryId,
                           onSelectLibrary: _goToLibrary,
                           onSelect: _goTo,

@@ -294,6 +294,8 @@ class JellyfinClient {
       _getItemList('/UserViews', {'userId': _user, if (includeHidden) 'includeHidden': true});
 
   /// Items under [parentId], or across the whole library when it is null and [recursive] is true.
+  /// [lean] leaves out each item's pictures and what the user has done with it: much less for the
+  /// server to work out when a long list is only wanted for its names and ids.
   Future<ItemsResult> items({
     String? parentId,
     List<String> includeItemTypes = const [],
@@ -309,6 +311,7 @@ class JellyfinClient {
     bool? isPlayed,
     List<String> ids = const [],
     List<String> personIds = const [],
+    bool lean = false,
   }) async =>
       ItemsResult.fromJson(await _getMap('/Items', {
         'userId': _user,
@@ -326,6 +329,8 @@ class JellyfinClient {
         'isPlayed': isPlayed,
         'ids': ids,
         'personIds': personIds,
+        if (lean) 'enableUserData': false,
+        if (lean) 'enableImages': false,
         'enableTotalRecordCount': true,
       }));
 
@@ -335,6 +340,19 @@ class JellyfinClient {
   /// image; list a genre's titles with `items(genres: [name], recursive: true, ...)`.
   Future<List<BaseItem>> genres({String? parentId, List<String> includeItemTypes = const [], int? limit}) =>
       _getItemList('/Genres', {'userId': _user, 'parentId': parentId, 'includeItemTypes': includeItemTypes, 'sortBy': 'SortName', 'sortOrder': 'Ascending', 'limit': limit});
+
+  /// What the server's film catalogue (TMDb) calls the film collection with id [tmdbId], and its
+  /// poster there; null when the catalogue has nothing. The server does the asking, so the app
+  /// needs no catalogue account of its own. Throws when the server refuses or cannot be reached.
+  Future<RemoteMatch?> boxSetLookup({required String tmdbId}) async {
+    final r = await _send('POST', '/Items/RemoteSearch/BoxSet', body: {
+      'SearchInfo': {
+        'ProviderIds': {'Tmdb': tmdbId},
+      },
+    });
+    if (r is! List) return null;
+    return r.whereType<Map<String, dynamic>>().map(RemoteMatch.fromJson).nonNulls.firstOrNull;
+  }
 
   /// Recently added items, newest first, optionally within one library.
   Future<List<BaseItem>> latest({String? parentId, List<String> includeItemTypes = const [], int limit = 20, List<String> fields = defaultFields}) =>

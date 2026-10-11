@@ -9,7 +9,7 @@ import 'user_menu.dart';
 
 /// The fixed destinations in the bar. Libraries (films, shows, collections, home videos) are not
 /// fixed: the server says which exist, and each gets its own pill under [TopBarItem.library].
-enum TopBarItem { home, genres, library, search, roulette }
+enum TopBarItem { home, genres, collections, library, search, roulette }
 
 /// A library shown as a pill in the bar.
 class BarLibrary {
@@ -27,8 +27,8 @@ class BarLibrary {
   int get hashCode => id.hashCode;
 }
 
-/// The bar along the top of every browsing screen: wordmark, Home / Genres / one pill per library /
-/// Search, the Roulette shuffle icon, and the clock. Items take keyboard focus like everything else.
+/// The bar along the top of every browsing screen: wordmark, Home / Genres / Collections / one pill
+/// per library / Search, the Roulette shuffle icon, and the clock. Items take keyboard focus like everything else.
 class TopBar extends StatelessWidget {
   const TopBar({
     super.key,
@@ -40,6 +40,7 @@ class TopBar extends StatelessWidget {
     this.libraries = const [],
     this.activeLibraryId,
     this.onSelectLibrary,
+    this.showCollections = false,
   });
 
   final TopBarItem active;
@@ -53,6 +54,9 @@ class TopBar extends StatelessWidget {
 
   /// The server's libraries, in its order; each is a pill between Genres and Search.
   final List<BarLibrary> libraries;
+
+  /// Whether the library has film collections to offer (a pill between Genres and the libraries).
+  final bool showCollections;
 
   /// Which library pill is lit (when [active] is [TopBarItem.library]).
   final String? activeLibraryId;
@@ -117,6 +121,14 @@ class TopBar extends StatelessWidget {
                         selected: active == TopBarItem.genres,
                         onTap: () => onSelect(TopBarItem.genres),
                       ),
+                      if (showCollections)
+                        _Pill(
+                          label: 'Collections',
+                          compact: compact,
+                          focusNode: active == TopBarItem.collections ? activeFocusNode : null,
+                          selected: active == TopBarItem.collections,
+                          onTap: () => onSelect(TopBarItem.collections),
+                        ),
                       for (final lib in libraries)
                         _Pill(
                           label: lib.name,

@@ -9,8 +9,8 @@ import '../theme/ember.dart';
 import '../widgets/poster_card.dart';
 import '../widgets/top_bar.dart';
 
-/// A library as a poster grid: Movies, Shows, the Genres collections, or the titles inside one
-/// genre. Seven across on a wide window (fewer when narrow), loaded a page at a time as you move
+/// A library as a poster grid: Movies, Shows, the Genres collections, the titles inside one
+/// genre, or a list the app put together itself (the film collections). Seven across on a wide window (fewer when narrow), loaded a page at a time as you move
 /// down, sorted by name. Arrows move the focus, Enter opens, Esc goes back.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
@@ -20,13 +20,40 @@ class LibraryScreen extends StatefulWidget {
     required this.active,
     required this.onOpenItem,
     required this.onTopBar,
-  }) : assert(parent != null || allGenres);
+  }) : assert(parent != null || allGenres),
+       title = null,
+       load = null,
+       artFor = null,
+       noteFor = null;
+
+  /// A grid of something that is not a library on the server: [load] says what is in it.
+  const LibraryScreen.of({
+    super.key,
+    required String this.title,
+    required Future<ItemsResult> Function(JellyfinClient api) this.load,
+    this.artFor,
+    this.noteFor,
+    required this.active,
+    required this.onOpenItem,
+    required this.onTopBar,
+  }) : parent = null,
+       allGenres = false;
 
   /// The library, genre collection or built-in genre to show.
   final BaseItem? parent;
 
   /// Show the server's built-in genres themselves (used when it has no curated Genres library).
   final bool allGenres;
+
+  /// The heading and the whole contents of a grid made with [LibraryScreen.of].
+  final String? title;
+  final Future<ItemsResult> Function(JellyfinClient api)? load;
+
+  /// The picture for an item drawn [pixels] tall, when it is not the item's own poster.
+  final Uri? Function(JellyfinClient api, BaseItem item, int pixels)? artFor;
+
+  /// The small line under an item's name, when it is not its rating or year.
+  final String Function(BaseItem item)? noteFor;
   final TopBarItem active;
   final void Function(BaseItem item) onOpenItem;
   final void Function(TopBarItem item) onTopBar;
@@ -43,7 +70,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   BaseItem? _focused;
 
   bool get _isGenreList => widget.allGenres || widget.parent?.collectionType == 'boxsets';
-  String get _title => widget.allGenres ? 'Genres' : widget.parent!.name;
+  String get _title => widget.title ?? (widget.allGenres ? 'Genres' : widget.parent!.name);
 
   @override
   void initState() {
@@ -53,6 +80,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   /// One page of this screen's contents, starting at [start].
   Future<ItemsResult> _fetch(JellyfinClient api, int start) async {
+    if (widget.load != null) return widget.load!(api);
     if (widget.allGenres) {
       final all = await api.genres(includeItemTypes: const ['Movie', 'Series']);
       return ItemsResult(items: all, totalRecordCount: all.length, startIndex: 0);
@@ -166,10 +194,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           item: it,
                           height: cardHeight,
                           autofocus: i == 0,
-                          imageUrl: api.posterUrl(it, maxHeight: artPixels(context, cardHeight)),
+                          imageUrl: widget.artFor == null
+                              ? api.posterUrl(it, maxHeight: artPixels(context, cardHeight))
+                              : widget.artFor!(api, it, artPixels(context, cardHeight)),
                           caption: it.name,
                           overlayLabel: it.type == 'Genre' ? it.name : null, // built-in genre art is a collage with no name on it
-                          subcaption: _isGenreList
+                          subcaption: widget.noteFor != null
+                              ? widget.noteFor!(it)
+                              : _isGenreList
                               ? (it.childCount == null ? '' : '${it.childCount} titles')
                               : (it.officialRating ?? it.productionYear?.toString() ?? ''),
                           onOpen: () => widget.onOpenItem(it),

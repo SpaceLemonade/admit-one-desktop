@@ -202,6 +202,7 @@ class BaseItem {
     this.collectionType,
     this.childCount,
     this.remoteTrailers = const [],
+    this.providerIds = const {},
   });
 
   final String id;
@@ -246,6 +247,10 @@ class BaseItem {
   /// Online trailers (asked for with the RemoteTrailers field).
   final List<RemoteTrailer> remoteTrailers;
 
+  /// The item's ids in online catalogues (asked for with the ProviderIds field): "Tmdb", "Imdb",
+  /// and for a film that belongs to a series of films, "TmdbCollection".
+  final Map<String, String> providerIds;
+
   Duration? get runTime => runTimeTicks == null ? null : ticksToDuration(runTimeTicks!);
   bool get isMovie => type == 'Movie';
   bool get isSeries => type == 'Series';
@@ -286,10 +291,25 @@ class BaseItem {
         collectionType: _as<String>(j['CollectionType']),
         childCount: _int(j['ChildCount']),
         remoteTrailers: j['RemoteTrailers'] is List ? [for (final e in j['RemoteTrailers'] as List) if (e is Map<String, dynamic>) ?RemoteTrailer.fromJson(e)] : const [],
+        providerIds: _stringMap(j['ProviderIds']),
       );
 
   @override
   String toString() => '$type "$name" ($id)';
+}
+
+/// What an online catalogue says about something looked up through the server: its name there and
+/// a picture of it.
+class RemoteMatch {
+  const RemoteMatch({required this.name, this.imageUrl});
+
+  final String name;
+  final String? imageUrl;
+
+  static RemoteMatch? fromJson(Map<String, dynamic> j) {
+    final name = _as<String>(j['Name']);
+    return name == null || name.isEmpty ? null : RemoteMatch(name: name, imageUrl: _as<String>(j['ImageUrl']));
+  }
 }
 
 /// A page of items plus how many exist in total.
