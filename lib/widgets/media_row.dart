@@ -26,6 +26,7 @@ class MediaRow extends StatefulWidget {
     this.autofocusFirst = false,
     this.horizontalPadding = 42,
     this.refresh = RowRefresh.visible,
+    this.seeAll,
   });
 
   final String title;
@@ -43,6 +44,10 @@ class MediaRow extends StatefulWidget {
 
   /// What to do with the fresh list when the row was first shown from the saved copy.
   final RowRefresh refresh;
+
+  /// What the row is a sample of (a genre), when it is one: shown as a last card, "See all",
+  /// which opens it.
+  final BaseItem? seeAll;
 
   @override
   State<MediaRow> createState() => _MediaRowState();
@@ -115,8 +120,21 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                           child: ListView.builder(
                             scrollDirection: Axis.horizontal,
                             padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
-                            itemCount: items.length,
+                            itemCount: items.length + (widget.seeAll != null && items.isNotEmpty ? 1 : 0),
                             itemBuilder: (context, i) {
+                              if (i == items.length) {
+                                final all = widget.seeAll!;
+                                return PosterCard(
+                                  item: all,
+                                  wide: widget.wide,
+                                  height: widget.height,
+                                  imageUrl: api.posterUrl(all, maxHeight: artPixels(context, widget.height)),
+                                  overlayLabel: 'See all',
+                                  caption: 'See all',
+                                  subcaption: all.name,
+                                  onOpen: () => widget.onOpen(all),
+                                );
+                              }
                               final it = items[i];
                               final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
                               final sub = it.isEpisode

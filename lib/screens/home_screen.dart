@@ -168,6 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           MediaRow(
                             key: ValueKey('genre-${g.id}'),
                             title: g.name,
+                            seeAll: g,
                             refresh: RowRefresh.nextTime, // shuffled: keep this visit's order, reshuffle next time
                             load: () async => (await genreTitles(_api, g, sortBy: const [SortBy.random], limit: 20)).items,
                             onOpen: widget.onOpenItem,
