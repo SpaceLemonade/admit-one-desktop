@@ -10,7 +10,7 @@ import 'disk_cache.dart';
 /// Film collections: films of the same series (Die Hard, Harry Potter), gathered by the app itself.
 /// The server marks each film with the id of the series it belongs to in its film catalogue (TMDb);
 /// every series the library holds two or more films of is a collection. Nothing has to be set up
-/// on the server, and its own collections (which the Genres page may be made of) are left alone.
+/// on the server, and its own collections (which the home page's genre rows may be made of) are left alone.
 /// The series' name and poster are asked from the catalogue through the server, once, and kept.
 ///
 /// A chosen poster replaces the catalogue's. The server's owner can keep a set on the server for

@@ -9,19 +9,17 @@ import '../theme/ember.dart';
 import '../widgets/poster_card.dart';
 import '../widgets/top_bar.dart';
 
-/// A library as a poster grid: Movies, Shows, the Genres collections, the titles inside one
+/// A library as a poster grid: Movies, Shows, a collections library, the titles inside one
 /// genre, or a list the app put together itself (the film collections). Seven across on a wide window (fewer when narrow), loaded a page at a time as you move
 /// down, sorted by name. Arrows move the focus, Enter opens, Esc goes back.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
     super.key,
-    this.parent,
-    this.allGenres = false,
+    required BaseItem this.parent,
     required this.active,
     required this.onOpenItem,
     required this.onTopBar,
-  }) : assert(parent != null || allGenres),
-       title = null,
+  }) : title = null,
        load = null,
        artFor = null,
        noteFor = null;
@@ -36,14 +34,10 @@ class LibraryScreen extends StatefulWidget {
     required this.active,
     required this.onOpenItem,
     required this.onTopBar,
-  }) : parent = null,
-       allGenres = false;
+  }) : parent = null;
 
   /// The library, genre collection or built-in genre to show.
   final BaseItem? parent;
-
-  /// Show the server's built-in genres themselves (used when it has no curated Genres library).
-  final bool allGenres;
 
   /// The heading and the whole contents of a grid made with [LibraryScreen.of].
   final String? title;
@@ -69,8 +63,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _loading = false;
   BaseItem? _focused;
 
-  bool get _isGenreList => widget.allGenres || widget.parent?.collectionType == 'boxsets';
-  String get _title => widget.title ?? (widget.allGenres ? 'Genres' : widget.parent!.name);
+  bool get _isGenreList => widget.parent?.collectionType == 'boxsets';
+  String get _title => widget.title ?? widget.parent!.name;
 
   @override
   void initState() {
@@ -81,10 +75,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// One page of this screen's contents, starting at [start].
   Future<ItemsResult> _fetch(JellyfinClient api, int start) async {
     if (widget.load != null) return widget.load!(api);
-    if (widget.allGenres) {
-      final all = await api.genres(includeItemTypes: const ['Movie', 'Series']);
-      return ItemsResult(items: all, totalRecordCount: all.length, startIndex: 0);
-    }
     final parent = widget.parent!;
     if (parent.type == 'Genre') return genreTitles(api, parent, startIndex: start, limit: _page);
     // Films and shows are listed flat; a collections library lists its collections; home videos,

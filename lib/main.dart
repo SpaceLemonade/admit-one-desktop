@@ -149,7 +149,7 @@ class _ShellState extends State<_Shell> {
         }
       } catch (_) {}
     });
-    // Development aid: ADMITONE_START=movies|shows|genres|collections opens that screen at launch.
+    // Development aid: ADMITONE_START=movies|shows|collections opens that screen at launch.
     final start = Platform.environment['ADMITONE_START'];
     // Development aid: ADMITONE_CAST_DIALOG=1 opens the list of cast devices at start.
     if (Platform.environment['ADMITONE_CAST_DIALOG'] == '1') {
@@ -235,7 +235,7 @@ class _ShellState extends State<_Shell> {
   static const _browsable = {'movies', 'tvshows', 'boxsets', 'homevideos', 'musicvideos', null};
 
   /// The libraries that get a pill in the bar: every browsable one except the curated Genres
-  /// library, which is the Genres pill.
+  /// library, whose genres are the rows of the home page.
   List<BaseItem> get _libraries {
     final views = _views;
     if (views == null) return const [];
@@ -257,11 +257,10 @@ class _ShellState extends State<_Shell> {
   /// Left-to-right position of a destination in the bar, for the slide direction between tabs.
   int _order(TopBarItem item, String? libraryId) {
     final libs = _libraries;
-    final first = _showCollections ? 3 : 2; // where the libraries start
+    final first = _showCollections ? 2 : 1; // where the libraries start
     return switch (item) {
       TopBarItem.home => 0,
-      TopBarItem.genres => 1,
-      TopBarItem.collections => 2,
+      TopBarItem.collections => 1,
       TopBarItem.library => first + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.isEmpty ? 0 : libs.length - 1),
       TopBarItem.search => first + libs.length,
       TopBarItem.roulette => first + 1 + libs.length,
@@ -271,7 +270,6 @@ class _ShellState extends State<_Shell> {
   /// Every destination in the bar, left to right, as something to call.
   List<VoidCallback> get _tabs => [
     () => _goTo(TopBarItem.home),
-    () => _goTo(TopBarItem.genres),
     if (_showCollections) () => _goTo(TopBarItem.collections),
     for (final lib in _barLibraries) () => _goToLibrary(lib),
     () => _goTo(TopBarItem.search),
@@ -323,7 +321,7 @@ class _ShellState extends State<_Shell> {
     if (item.type == 'BoxSet' || item.type == 'Genre' || item.type == 'Folder' || item.type == 'CollectionFolder') {
       _nav.currentState!.push(
         MaterialPageRoute(
-          builder: (_) => LibraryScreen(parent: item, active: TopBarItem.genres, onOpenItem: _openItem, onTopBar: _goTo),
+          builder: (_) => LibraryScreen(parent: item, active: _routes.activeTab, onOpenItem: _openItem, onTopBar: _goTo),
         ),
       );
       return;
@@ -362,17 +360,6 @@ class _ShellState extends State<_Shell> {
     switch (where) {
       case TopBarItem.home:
         nav.popUntil((r) => r.isFirst);
-      case TopBarItem.genres:
-        // A curated "Genres" collections library when the server has one; otherwise its built-in genres.
-        _views ??= await AppScope.of(context).api.userViews();
-        final curated = curatedGenresLibrary(_views!);
-        nav.pushAndRemoveUntil(
-          _tab(
-            where,
-            (_) => LibraryScreen(parent: curated, allGenres: curated == null, active: where, onOpenItem: _openItem, onTopBar: _goTo),
-          ),
-          (r) => r.isFirst,
-        );
       case TopBarItem.collections:
         nav.pushAndRemoveUntil(
           _tab(

@@ -90,7 +90,7 @@ void main() {
     expect(find.text('Shows'), findsOneWidget);
     expect(find.text('People'), findsOneWidget);
     expect(find.text('Episodes'), findsNothing);
-    expect(find.text('Genres'), findsOneWidget, reason: 'only the top bar entry');
+    expect(find.text('Genres'), findsNothing);
   });
 
   testWidgets('fast typing asks the server once, for the final text', (tester) async {
