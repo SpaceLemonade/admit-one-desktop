@@ -41,6 +41,10 @@ The first version. Everything below is new.
   episode rolls into the next one, and the TV shows the show, season and episode. (Choosing the
   audio track and picture-based subtitles are not available while casting yet.)
 - Optional theatre bumper before a film, from a server library named "Intros".
+- Sleep timer (T, or the moon in the player's bar): Off, the end of this film or episode, or 15,
+  30, 60 or 90 minutes. When it runs out the sound fades over ten seconds, playback pauses and the
+  player closes, keeping your place. A timed one carries on through the next episode; it is
+  cleared when you leave the player. The cast remote has the same timer.
 
 ### Signing in and settings
 - Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed

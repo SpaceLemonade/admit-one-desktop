@@ -154,6 +154,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       skipIntros: settings.skipIntros,
       skipCredits: settings.skipCredits,
       autoPlayNext: settings.autoPlayNextEpisode,
+      isEpisode: item.isEpisode,
       nextLabel: next == null ? null : (next.episodeCode ?? 'Next'),
       onNext: next == null
           ? null
