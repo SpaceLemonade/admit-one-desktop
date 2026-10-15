@@ -18,14 +18,17 @@ Future<List<BaseItem>> loadGenres(JellyfinClient api, List<BaseItem> views) asyn
   return api.genres(includeItemTypes: const ['Movie', 'Series']);
 }
 
-/// Titles in [genre], which is either a curated collection or a built-in genre.
+/// Titles in [genre], which is either a curated collection or a built-in genre; with
+/// [unwatchedOnly], only those not yet watched.
 Future<ItemsResult> genreTitles(
   JellyfinClient api,
   BaseItem genre, {
   List<SortBy> sortBy = const [SortBy.sortName],
   int? limit,
   int? startIndex,
+  bool unwatchedOnly = false,
 }) {
+  final isPlayed = unwatchedOnly ? false : null;
   if (genre.type == 'Genre') {
     return api.items(
       genres: [genre.name],
@@ -34,7 +37,8 @@ Future<ItemsResult> genreTitles(
       sortBy: sortBy,
       limit: limit,
       startIndex: startIndex,
+      isPlayed: isPlayed,
     );
   }
-  return api.items(parentId: genre.id, sortBy: sortBy, limit: limit, startIndex: startIndex);
+  return api.items(parentId: genre.id, sortBy: sortBy, limit: limit, startIndex: startIndex, isPlayed: isPlayed);
 }

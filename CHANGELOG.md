@@ -24,6 +24,11 @@ The first version. Everything below is new.
 - The library's lists and artwork are kept on disk, so the app opens at once and refreshes in the
   background.
 
+- My List: a home row of your favourite films and shows, after Next up. The heart on a title
+  page adds to it, and the row updates straight away; it is hidden while you have no favourites.
+- "Hide watched in home rows" (Settings, off by default) leaves watched films and finished shows
+  out of My List and the genre rows. Continue watching and Next up are not affected.
+
 ### Playback
 - Plays through mpv, straight from the original file by default.
 - On-screen controls: seek bar, audio and subtitle menus, audio delay in 10 ms steps, next

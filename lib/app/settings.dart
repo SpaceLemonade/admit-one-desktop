@@ -84,6 +84,7 @@ class Settings extends ChangeNotifier {
   String _preferredSubtitleLanguage = 'eng';
   bool _startFullscreen = false;
   bool _playBumper = true;
+  bool _hideWatchedInRows = false;
   bool _streamTrailersOnline = true;
   int? _maxStreamingBitrate;
   SegmentSkip _skipIntros = SegmentSkip.ask;
@@ -120,6 +121,11 @@ class Settings extends ChangeNotifier {
   /// Whether a theatre bumper from the Intros library plays before a film started from the beginning.
   bool get playBumper => _playBumper;
   set playBumper(bool v) => _set(() => _playBumper, (x) => _playBumper = x, v);
+
+  /// Whether the home page's genre rows and My List leave out what has been watched (Continue
+  /// watching and Next up are about unfinished things anyway, and are never filtered).
+  bool get hideWatchedInRows => _hideWatchedInRows;
+  set hideWatchedInRows(bool v) => _set(() => _hideWatchedInRows, (x) => _hideWatchedInRows = x, v);
 
   /// Whether trailers are streamed from the internet when that is possible (it needs yt-dlp);
   /// when off, or when it is not possible, only trailer files on the server are used.
@@ -229,6 +235,7 @@ class Settings extends ChangeNotifier {
     'preferredSubtitleLanguage': _preferredSubtitleLanguage,
     'startFullscreen': _startFullscreen,
     'playBumper': _playBumper,
+    'hideWatchedInRows': _hideWatchedInRows,
     'streamTrailersOnline': _streamTrailersOnline,
     'maxStreamingBitrate': _maxStreamingBitrate,
     'skipIntros': _skipIntros.name,
@@ -246,6 +253,7 @@ class Settings extends ChangeNotifier {
     _preferredSubtitleLanguage = pick<String>('preferredSubtitleLanguage', 'eng');
     _startFullscreen = pick<bool>('startFullscreen', false);
     _playBumper = pick<bool>('playBumper', true);
+    _hideWatchedInRows = pick<bool>('hideWatchedInRows', false);
     _streamTrailersOnline = pick<bool>('streamTrailersOnline', true);
     final rate = j['maxStreamingBitrate'];
     // always one of the choices: a value saved by an older version snaps to the nearest

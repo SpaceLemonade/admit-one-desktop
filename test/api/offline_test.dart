@@ -185,6 +185,32 @@ void main() {
       await expectLater(c.quickConnectAuthorize('000000'), throwsA(isA<JellyfinException>().having((e) => e.statusCode, 'statusCode', 404)));
     });
 
+    test('My List asks for favourite films and shows; unwatched only when asked', () async {
+      final c = client((_) => {'Items': [{'Id': 'a', 'Name': 'Alien', 'Type': 'Movie'}], 'TotalRecordCount': 1});
+      final list = await c.myList();
+      var q = seen.single.url.queryParameters;
+      expect(list.single.name, 'Alien');
+      expect([q['isFavorite'], q['recursive'], q['includeItemTypes'], q['sortBy']], ['true', 'true', 'Movie,Series', 'SortName']);
+      expect(q.containsKey('isPlayed'), isFalse);
+      await c.myList(unwatchedOnly: true);
+      q = seen.last.url.queryParameters;
+      expect(q['isPlayed'], 'false');
+    });
+
+    test('favourite and watched changes are announced once they are saved', () async {
+      var fail = false;
+      final c = client((_) => fail ? 500 : null);
+      final heard = <UserDataChange>[];
+      c.userDataChanges.listen(heard.add);
+      await c.setFavorite('a', true);
+      await c.markPlayed('a');
+      await c.markUnplayed('a');
+      fail = true;
+      await expectLater(c.setFavorite('a', false), throwsA(isA<JellyfinException>()));
+      await Future<void>.delayed(Duration.zero);
+      expect(heard, [UserDataChange.favorite, UserDataChange.played, UserDataChange.played], reason: 'a change the server refused is not announced');
+    });
+
     test('items query', () async {
       final c = client((_) => {'Items': [{'Id': 'a', 'Name': 'A', 'Type': 'Movie'}], 'TotalRecordCount': 40, 'StartIndex': 20});
       final r = await c.items(parentId: 'lib', includeItemTypes: const ['Movie'], sortBy: const [SortBy.sortName], limit: 20, startIndex: 20, recursive: true);

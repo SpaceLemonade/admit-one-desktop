@@ -86,7 +86,20 @@ class JellyfinClient {
   /// The session to save after signing in.
   Session? get session => isSignedIn ? Session(serverUrl: serverUrl, userId: userId!, accessToken: accessToken!, userName: userName) : null;
 
-  void close() => _http.close();
+  void close() {
+    _http.close();
+    _changes.close();
+  }
+
+  final _changes = StreamController<UserDataChange>.broadcast();
+
+  /// Announces each change this client makes to the user's favourites or watched marks, so
+  /// lists built from them (My List, rows that hide watched titles) can reload.
+  Stream<UserDataChange> get userDataChanges => _changes.stream;
+
+  void _changed(UserDataChange c) {
+    if (!_changes.isClosed) _changes.add(c);
+  }
 
   // ---------------------------------------------------------------------------------------------
   // plumbing
@@ -566,21 +579,47 @@ class JellyfinClient {
 
   /// Tells the server playback ended, which saves the resume point. ([playMethod] is accepted so
   /// the three reports can be called alike; the server's stop report has no such field.)
-  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId, String? playMethod}) => _send('POST', '/Sessions/Playing/Stopped', body: {
-        'ItemId': itemId,
-        'MediaSourceId': ?mediaSourceId,
-        'PlaySessionId': ?playSessionId,
-        'PositionTicks': positionTicks,
-      });
+  /// Announced as a watched change: the server marks a title watched by itself when it is played
+  /// to (near) the end.
+  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId, String? playMethod}) async {
+    await _send('POST', '/Sessions/Playing/Stopped', body: {
+      'ItemId': itemId,
+      'MediaSourceId': ?mediaSourceId,
+      'PlaySessionId': ?playSessionId,
+      'PositionTicks': positionTicks,
+    });
+    _changed(UserDataChange.played);
+  }
 
   /// Marks an item watched.
-  Future<void> markPlayed(String itemId) => _send('POST', '/UserPlayedItems/$itemId', query: {'userId': _user});
+  Future<void> markPlayed(String itemId) async {
+    await _send('POST', '/UserPlayedItems/$itemId', query: {'userId': _user});
+    _changed(UserDataChange.played);
+  }
 
   /// Marks an item unwatched.
-  Future<void> markUnplayed(String itemId) => _send('DELETE', '/UserPlayedItems/$itemId', query: {'userId': _user});
+  Future<void> markUnplayed(String itemId) async {
+    await _send('DELETE', '/UserPlayedItems/$itemId', query: {'userId': _user});
+    _changed(UserDataChange.played);
+  }
 
   /// Adds or removes a favourite.
-  Future<void> setFavorite(String itemId, bool favorite) => _send(favorite ? 'POST' : 'DELETE', '/UserFavoriteItems/$itemId', query: {'userId': _user});
+  Future<void> setFavorite(String itemId, bool favorite) async {
+    await _send(favorite ? 'POST' : 'DELETE', '/UserFavoriteItems/$itemId', query: {'userId': _user});
+    _changed(UserDataChange.favorite);
+  }
+
+  /// The user's favourite films and shows, by name: the My List row. [unwatchedOnly] leaves out
+  /// what has been watched (for a show: every episode).
+  Future<List<BaseItem>> myList({bool unwatchedOnly = false, int limit = 60}) async => (await items(
+        recursive: true,
+        includeItemTypes: const ['Movie', 'Series'],
+        isFavorite: true,
+        isPlayed: unwatchedOnly ? false : null,
+        sortBy: const [SortBy.sortName],
+        limit: limit,
+      ))
+          .items;
 
   // ---------------------------------------------------------------------------------------------
   // images
@@ -625,3 +664,6 @@ class _CacheUse {
   bool asked = false;
   bool missed = false;
 }
+
+/// What [JellyfinClient.userDataChanges] reports: which kind of mark changed.
+enum UserDataChange { favorite, played }
