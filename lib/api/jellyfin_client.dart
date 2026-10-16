@@ -42,12 +42,16 @@ class JellyfinClient {
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 20),
   })  : serverUrl = serverUrl.replaceAll(RegExp(r'/+$'), ''),
-        deviceName = deviceName ?? localDeviceName(),
+        deviceName = deviceName ?? defaultDeviceName,
         _http = httpClient ?? http.Client();
 
   /// A client for a saved [session].
   factory JellyfinClient.withSession(Session session, {required String deviceId, http.Client? httpClient}) =>
       JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, userName: session.userName, httpClient: httpClient);
+
+  /// How this app is listed to the user's other devices (in "Play on…" lists, and on the server's
+  /// dashboard). The TV app calls itself "Admit One (TV)".
+  static const defaultDeviceName = 'Admit One (Laptop)';
 
   /// This machine's host name, made safe for a header (plain ASCII, no quotes); "Computer" when
   /// it cannot be read.
@@ -69,7 +73,7 @@ class JellyfinClient {
   final String deviceId;
   final String clientName;
 
-  /// How this device is listed on the server: the machine's host name unless one is given.
+  /// How this device is listed on the server: [defaultDeviceName] unless one is given.
   final String deviceName;
   final String version;
   final Duration timeout;
@@ -608,6 +612,46 @@ class JellyfinClient {
     await _send(favorite ? 'POST' : 'DELETE', '/UserFavoriteItems/$itemId', query: {'userId': _user});
     _changed(UserDataChange.favorite);
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // other devices: "Play on…", and being told to play
+
+  /// Tells the server what this app can be asked to do from another device: play video, and be
+  /// paused, stopped or sent to a title. Send it again after every new connection.
+  Future<void> reportCapabilities() => _send('POST', '/Sessions/Capabilities/Full', body: {
+        'PlayableMediaTypes': ['Video'],
+        'SupportedCommands': ['Play', 'PlayState', 'DisplayContent'],
+        'SupportsMediaControl': true,
+      });
+
+  /// The user's other devices that can be told to play a video now (this one left out).
+  Future<List<RemoteSession>> playTargets() async {
+    final r = await _send('GET', '/Sessions', query: {'controllableByUserId': _user, 'activeWithinSeconds': 960}, keep: false);
+    if (r is! List) return const [];
+    return [
+      for (final e in r)
+        if (e is Map<String, dynamic>)
+          if (RemoteSession.fromJson(e) case final s when s.userId == userId && s.deviceId != deviceId && s.canPlayVideo) s,
+    ];
+  }
+
+  /// Asks the device in [sessionId] to play [itemId] from [start] at once.
+  Future<void> playOn(String sessionId, String itemId, {Duration start = Duration.zero}) => _send('POST', '/Sessions/$sessionId/Playing', query: {
+        'playCommand': 'PlayNow',
+        'itemIds': itemId,
+        'startPositionTicks': start.inMicroseconds * 10,
+      });
+
+  /// Where to open the server's live connection, which carries commands from other devices. It
+  /// is signed with [socketHeaders] (Jellyfin 12 no longer takes `api_key=` there), so the address
+  /// itself holds no secret.
+  Uri socketUrl() {
+    final base = Uri.parse(serverUrl);
+    return base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '${base.path}/socket', queryParameters: {'deviceId': deviceId});
+  }
+
+  /// The headers that sign the live connection as this device and user.
+  Map<String, String> get socketHeaders => {'Authorization': _authorization};
 
   /// The user's favourite films and shows, by name: the My List row. [unwatchedOnly] leaves out
   /// what has been watched (for a show: every episode).

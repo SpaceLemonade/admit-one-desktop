@@ -370,6 +370,34 @@ class QuickConnect {
   factory QuickConnect.fromJson(Map<String, dynamic> j) => QuickConnect(secret: _as<String>(j['Secret']) ?? '', code: _as<String>(j['Code']) ?? '', authenticated: _as<bool>(j['Authenticated']) ?? false);
 }
 
+/// One of the user's devices as the server sees it, for "Play on…".
+class RemoteSession {
+  const RemoteSession({required this.id, required this.deviceName, this.deviceId, this.client, this.userId, this.canPlayVideo = false});
+
+  final String id;
+  final String deviceName;
+  final String? deviceId;
+
+  /// The app it is ("Admit One TV", "Jellyfin Web").
+  final String? client;
+  final String? userId;
+
+  /// It can be remote-controlled and plays video.
+  final bool canPlayVideo;
+
+  factory RemoteSession.fromJson(Map<String, dynamic> j) {
+    final types = j['PlayableMediaTypes'] ?? (j['Capabilities'] is Map ? (j['Capabilities'] as Map)['PlayableMediaTypes'] : null);
+    return RemoteSession(
+      id: _as<String>(j['Id']) ?? '',
+      deviceName: _as<String>(j['DeviceName']) ?? 'Device',
+      deviceId: _as<String>(j['DeviceId']),
+      client: _as<String>(j['Client']),
+      userId: _as<String>(j['UserId']),
+      canPlayVideo: (_as<bool>(j['SupportsRemoteControl']) ?? false) && types is List && types.contains('Video'),
+    );
+  }
+}
+
 /// A user as listed on the sign-in screen.
 class PublicUser {
   const PublicUser({required this.id, required this.name, this.hasPassword = true, this.primaryImageTag});

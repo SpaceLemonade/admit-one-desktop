@@ -45,6 +45,11 @@ The first version. Everything below is new.
   30, 60 or 90 minutes. When it runs out the sound fades over ten seconds, playback pauses and the
   player closes, keeping your place. A timed one carries on through the next episode; it is
   cleared when you leave the player. The cast remote has the same timer.
+- Play on… (P, or the TV button in the player's bar) hands what is playing to another of your
+  devices that is running Admit One or a Jellyfin app, at the same point, and stops it here. The
+  other way round works too: while signed in, Admit One is listed to your other devices as
+  "Admit One (Laptop)", and opens the player when one of them sends it something (pause, carry
+  on, stop and seek from there are followed as well).
 
 ### Signing in and settings
 - Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed

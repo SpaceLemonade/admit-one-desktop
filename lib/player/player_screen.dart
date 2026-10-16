@@ -70,13 +70,13 @@ class PlayerQuality {
   final void Function(int? maxBitrate)? onChanged;
 }
 
-enum _Panel { none, audio, subtitles, quality, chapters, sleep }
+enum _Panel { none, audio, subtitles, quality, chapters, sleep, playOn }
 
 /// Full-window playback through mpv (media_kit), with an on-screen control bar.
 ///
 /// Mouse: move to show the bar; click the seek bar or any button. Keyboard: space play/pause,
 /// left/right 10 s, up/down 60 s, A audio menu, S subtitle menu, V quality menu, C chapters, T sleep timer,
-/// [ and ] audio delay, N next episode, F fullscreen, I stats, Esc back (or closes an open menu).
+/// P play on another device, [ and ] audio delay, N next episode, F fullscreen, I stats, Esc back (or closes an open menu).
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
     super.key,
@@ -158,6 +158,46 @@ class PlayerScreen extends StatefulWidget {
 /// Does nothing when no film is playing.
 Future<void> stopPlaybackForExit() async => _PlayerScreenState._current?._stopForExit();
 
+/// Whether a film or episode is open in the player.
+bool get playerIsOpen => _PlayerScreenState._current != null;
+
+/// Closes the player, if one is open (another device asked this one to play something else).
+/// Completes once it has gone.
+Future<void> closePlayer() async {
+  final p = _PlayerScreenState._current;
+  if (p == null) return;
+  p._leave();
+  final deadline = DateTime.now().add(const Duration(seconds: 3));
+  while (_PlayerScreenState._current == p && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
+/// Carries out a command from another device (Pause, Unpause, PlayPause, Stop, Seek, NextTrack)
+/// in the open player. False when no player is open or the command is not one it takes.
+bool remotePlaystate(String command, {Duration? seekTo}) {
+  final p = _PlayerScreenState._current;
+  if (p == null || !p.mounted) return false;
+  switch (command) {
+    case 'Pause':
+      unawaited(p._player.pause());
+    case 'Unpause':
+      unawaited(p._player.play());
+    case 'PlayPause':
+      unawaited(p._player.playOrPause());
+    case 'Stop':
+      p._leave();
+    case 'Seek' when seekTo != null:
+      unawaited(p._player.seek(seekTo));
+    case 'NextTrack':
+      unawaited(p._next());
+    default:
+      return false;
+  }
+  p._poke();
+  return true;
+}
+
 class _PlayerScreenState extends State<PlayerScreen> {
   static _PlayerScreenState? _current;
 
@@ -198,6 +238,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Timer? _statsTimer;
   Timer? _progressTimer;
   JellyfinClient? _api;
+
+  /// The user's other devices that can take what is playing; null while they are being looked up.
+  List<RemoteSession>? _targets;
+  String? _targetsProblem;
+  bool _sending = false;
 
   SleepTimer? _sleep;
   Timer? _sleepTick;
@@ -548,6 +593,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       case _Panel.chapters:
         final current = _currentChapter();
         return [for (final (i, c) in widget.chapters.indexed) ('${_clock(c.start)}   ${c.name.isEmpty ? 'Chapter ${i + 1}' : c.name}', i == current)];
+      case _Panel.playOn:
+        final t = _targets;
+        if (_targetsProblem != null) return [(_targetsProblem!, false)];
+        if (t == null) return [('Looking for your other devices…', false)];
+        if (t.isEmpty) return [('No other device is ready to play', false)];
+        return [for (final d in t) (d.client == null || d.deviceName.contains(d.client!) ? d.deviceName : '${d.deviceName}  ·  ${d.client}', false)];
       case _Panel.sleep:
         final current = _sleep?.choice ?? SleepChoice.off;
         return [for (final c in SleepChoice.values) (c.label(episode: widget.isEpisode), c == current)];
@@ -557,6 +608,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _openPanel(_Panel p) {
+    if (p == _Panel.playOn && _panel != _Panel.playOn) unawaited(_findTargets());
     final current = _panelRows(p).indexWhere((r) => r.$2);
     setState(() {
       _panel = _panel == p ? _Panel.none : p;
@@ -565,8 +617,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  Future<void> _findTargets() async {
+    final api = _api ?? AppScope.of(context).api;
+    setState(() {
+      _targets = null;
+      _targetsProblem = null;
+    });
+    try {
+      final found = await api.playTargets();
+      if (mounted) setState(() => _targets = found);
+    } on Object {
+      if (mounted) setState(() => _targetsProblem = "Couldn't ask the server for your devices");
+    }
+  }
+
+  /// Hand what is playing to [target] at the current position, then stop here.
+  Future<void> _playOn(RemoteSession target) async {
+    final r = _stream.report;
+    final api = _api ?? AppScope.of(context).api;
+    if (r == null || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await api.playOn(target.id, r.itemId, start: _player.state.position);
+      await _player.pause();
+      _leave(); // closing reports where it stopped, as usual
+    } on Object {
+      if (mounted) setState(() => _targetsProblem = "${target.deviceName} didn't take it");
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _pick(int i) async {
     final panel = _panel;
+    if (panel == _Panel.playOn) {
+      final t = _targets;
+      if (_targetsProblem == null && t != null && i < t.length) await _playOn(t[i]);
+      return;
+    }
     if (panel == _Panel.sleep) {
       _setSleep(SleepChoice.values[i]);
       setState(() => _panel = _Panel.none);
@@ -674,7 +762,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() => _panelIndex = (_panelIndex - 1 + count) % count);
       } else if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) {
         _pick(_panelIndex);
-      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.keyS || k == LogicalKeyboardKey.keyV || k == LogicalKeyboardKey.keyC || k == LogicalKeyboardKey.keyT) {
+      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyA || k == LogicalKeyboardKey.keyS || k == LogicalKeyboardKey.keyV || k == LogicalKeyboardKey.keyC || k == LogicalKeyboardKey.keyT || k == LogicalKeyboardKey.keyP) {
         setState(() => _panel = _Panel.none);
         _poke();
       }
@@ -702,6 +790,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _openPanel(_Panel.chapters);
     } else if (k == LogicalKeyboardKey.keyT) {
       _openPanel(_Panel.sleep);
+    } else if (k == LogicalKeyboardKey.keyP && _stream.report != null) {
+      _openPanel(_Panel.playOn);
     } else if (k == LogicalKeyboardKey.bracketLeft) {
       _nudgeDelay(-10);
     } else if (k == LogicalKeyboardKey.bracketRight) {
@@ -925,6 +1015,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         Text('${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 14, color: Ember.textMuted)),
                         _Ctl(icon: Icons.add_rounded, tip: 'Audio later (])', onTap: () => _nudgeDelay(10)),
                       ],
+                      if (_stream.report != null)
+                        _Ctl(icon: Icons.connected_tv_rounded, label: narrow ? null : 'Play on…', tip: 'Play on another device (P)', active: _panel == _Panel.playOn, onTap: () => _openPanel(_Panel.playOn)),
                       _Ctl(
                           icon: _sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded,
                           label: _sleep == null || narrow ? null : _sleepLabel,
@@ -946,7 +1038,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Widget _trackPanel(BuildContext context) {
     final rows = _panelRows(_panel);
-    final heading = switch (_panel) { _Panel.audio => 'AUDIO', _Panel.subtitles => 'SUBTITLES', _Panel.chapters => 'CHAPTERS', _Panel.sleep => 'SLEEP TIMER', _ => 'QUALITY' };
+    final heading = switch (_panel) { _Panel.audio => 'AUDIO', _Panel.subtitles => 'SUBTITLES', _Panel.chapters => 'CHAPTERS', _Panel.sleep => 'SLEEP TIMER', _Panel.playOn => 'PLAY ON', _ => 'QUALITY' };
     return Positioned(
       right: 40,
       bottom: 150,

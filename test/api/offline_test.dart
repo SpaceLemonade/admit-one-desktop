@@ -240,12 +240,45 @@ void main() {
       expect(seen.last.url.queryParameters['recursive'], 'true');
     });
 
-    test('the device is named after this machine unless told otherwise', () async {
-      final named = JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd');
-      expect(named.deviceName, JellyfinClient.localDeviceName());
-      expect(named.deviceName, isNotEmpty);
-      expect(named.deviceName, matches(RegExp(r'^[\x20-\x7E]+$')));
-      expect(named.deviceName, isNot(contains('"')));
+    test('the device is listed as "Admit One (Laptop)" unless told otherwise', () async {
+      expect(JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd').deviceName, 'Admit One (Laptop)');
+      expect(JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd', deviceName: 'den-pc').deviceName, 'den-pc');
+      final host = JellyfinClient.localDeviceName();
+      expect(host, isNotEmpty);
+      expect(host, matches(RegExp(r'^[\x20-\x7E]+$')));
+      expect(host, isNot(contains('"')));
+    });
+
+    test('Play on: capabilities, the list of other devices, and the command', () async {
+      final c = client((r) => r.url.path == '/Sessions'
+          ? [
+              {'Id': 's-tv', 'DeviceName': 'Admit One (TV)', 'DeviceId': 'tv1', 'Client': 'Admit One TV', 'UserId': 'u1', 'SupportsRemoteControl': true, 'PlayableMediaTypes': ['Video']},
+              {'Id': 's-me', 'DeviceName': 'Admit One (Laptop)', 'DeviceId': 'dev1', 'UserId': 'u1', 'SupportsRemoteControl': true, 'PlayableMediaTypes': ['Video']},
+              {'Id': 's-phone', 'DeviceName': 'iPhone', 'DeviceId': 'p1', 'UserId': 'u1', 'SupportsRemoteControl': false, 'PlayableMediaTypes': ['Video']},
+              {'Id': 's-music', 'DeviceName': 'Speaker', 'DeviceId': 'm1', 'UserId': 'u1', 'SupportsRemoteControl': true, 'Capabilities': {'PlayableMediaTypes': ['Audio']}},
+              {'Id': 's-other', 'DeviceName': 'Guest TV', 'DeviceId': 'g1', 'UserId': 'u2', 'SupportsRemoteControl': true, 'PlayableMediaTypes': ['Video']},
+            ]
+          : null);
+      await c.reportCapabilities();
+      expect(seen.last.url.path, '/Sessions/Capabilities/Full');
+      final caps = jsonDecode(seen.last.body) as Map;
+      expect(caps['PlayableMediaTypes'], ['Video']);
+      expect(caps['SupportsMediaControl'], isTrue);
+      expect(caps['SupportedCommands'], containsAll(['Play', 'DisplayContent']));
+      final targets = await c.playTargets();
+      expect(seen.last.url.queryParameters['controllableByUserId'], 'u1');
+      expect([for (final t in targets) t.deviceName], ['Admit One (TV)'], reason: 'not this device, not one that cannot be controlled or play video, not another user\'s');
+      await c.playOn('s-tv', 'm1', start: const Duration(minutes: 2));
+      expect(seen.last.method, 'POST');
+      expect(seen.last.url.path, '/Sessions/s-tv/Playing');
+      expect(seen.last.url.queryParameters, {'playCommand': 'PlayNow', 'itemIds': 'm1', 'startPositionTicks': '1200000000'});
+    });
+
+    test('the live connection goes to /socket, over wss when the server is https, signed by header', () {
+      final c = client((_) => null);
+      expect(c.socketUrl().toString(), 'ws://pi:8096/socket?deviceId=dev1');
+      expect(c.socketHeaders['Authorization'], endsWith('Token="tok"'));
+      expect(JellyfinClient(serverUrl: 'https://media.example.org/jf/', deviceId: 'd', accessToken: 't').socketUrl().toString(), 'wss://media.example.org/jf/socket?deviceId=d');
     });
 
     test('playback info: the original file when nothing limits it', () async {

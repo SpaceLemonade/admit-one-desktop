@@ -18,6 +18,10 @@ Problems in the Jellyfin server itself are best reported to the Jellyfin project
   next-episode autoplay are stored in your account on your server, so other devices follow them.
   Changing your password sends the current and the new one to your server and nowhere else;
   neither is kept by the app.
+- **Other devices.** While you are signed in, the app keeps a live connection to your server so
+  your other devices can send it something to play ("Play on…"), and pause or stop it. Only
+  devices signed in to the same account (or the server's administrators) can do that. The
+  connection is signed with your token in a header, not in its address.
 - **Quick Connect.** Signing in with a code means the server hands this computer a session once
   a signed-in device approves the code; no password is typed here. Approving a code from this
   app signs whatever device is showing it in to your account, so only approve a code you can see
