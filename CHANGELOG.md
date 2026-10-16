@@ -54,6 +54,10 @@ The first version. Everything below is new.
   other way round works too: while signed in, Admit One is listed to your other devices as
   "Admit One (Laptop)", and opens the player when one of them sends it something (pause, carry
   on, stop and seek from there are followed as well).
+- Channels: one per genre. Pick one and its films and shows play one after another without
+  stopping, unwatched first, with the theatre bumper before each film; a show plays one to three
+  episodes in order from where you are in it. Esc leaves; coming back, "Carry on watching" picks
+  the channel up where you left it.
 
 ### Signing in and settings
 - Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed
