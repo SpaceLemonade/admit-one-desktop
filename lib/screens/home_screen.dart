@@ -16,8 +16,8 @@ import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
 import '../widgets/top_bar.dart';
 
-/// Home: the featured banner, then Continue Watching, Next Up, Recently Added, and a row for each
-/// genre. Opening a title goes to [onOpenItem] (the title page, when it exists) and Play on the
+/// Home: the featured banner, then Continue Watching, Next Up, My List (favourites; hidden when
+/// there are none), Recently Added, and a row for each genre. Opening a title goes to [onOpenItem] (the title page, when it exists) and Play on the
 /// banner starts playback directly.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onOpenItem, required this.onTopBar});
@@ -116,6 +116,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => _page(context, settings.hideWatchedInRows),
+    );
+  }
+
+  Widget _page(BuildContext context, bool hideWatched) {
     return Scaffold(
       body: Column(
         children: [
@@ -145,6 +153,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     load: () async => (await _api.nextUp(limit: 30)).items,
                     onOpen: (it) => playItem(context, it),
                   ),
+                  // My List and the genre rows follow "Hide watched in home rows": changing it
+                  // rebuilds them (the key changes) so they fetch again.
+                  MediaRow(
+                    key: ValueKey('my-list-$hideWatched'),
+                    title: 'My List',
+                    load: () => _api.myList(unwatchedOnly: hideWatched),
+                    // a new favourite, or one gone; a title marked watched too while those are hidden
+                    reloadOn: _api.userDataChanges.where((c) => c == UserDataChange.favorite || hideWatched),
+                    onOpen: widget.onOpenItem,
+                  ),
                   // One "Recently added" row for each film and show library, under its own name.
                   FutureBuilder<List<BaseItem>>(
                     future: _views,
@@ -166,11 +184,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         for (final g in snap.data ?? const <BaseItem>[])
                           MediaRow(
-                            key: ValueKey('genre-${g.id}'),
+                            key: ValueKey('genre-${g.id}-$hideWatched'),
                             title: g.name,
                             seeAll: g,
                             refresh: RowRefresh.nextTime, // shuffled: keep this visit's order, reshuffle next time
-                            load: () async => (await genreTitles(_api, g, sortBy: const [SortBy.random], limit: 20)).items,
+                            load: () async => (await genreTitles(_api, g, sortBy: const [SortBy.random], limit: 20, unwatchedOnly: hideWatched)).items,
                             onOpen: widget.onOpenItem,
                           ),
                       ],

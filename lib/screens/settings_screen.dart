@@ -121,6 +121,8 @@ class SettingsScreen extends StatelessWidget {
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
                         toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
                         toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
+                        section('Home'),
+                        toggle('Hide watched in home rows', 'Leave watched films and finished shows out of My List and the genre rows. Continue watching and Next up are not affected.', s.hideWatchedInRows, (v) => s.hideWatchedInRows = v),
                         section('Account'),
                         if (api != null)
                           _Row(

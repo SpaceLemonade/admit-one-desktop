@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ class MediaRow extends StatefulWidget {
     this.horizontalPadding = 42,
     this.refresh = RowRefresh.visible,
     this.seeAll,
+    this.reloadOn,
   });
 
   final String title;
@@ -49,6 +51,9 @@ class MediaRow extends StatefulWidget {
   /// which opens it.
   final BaseItem? seeAll;
 
+  /// Fetch the list again whenever this reports something (the row may appear, change or go).
+  final Stream<Object?>? reloadOn;
+
   @override
   State<MediaRow> createState() => _MediaRowState();
 }
@@ -56,6 +61,30 @@ class MediaRow extends StatefulWidget {
 class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin {
   List<BaseItem>? _shown;
   bool _started = false;
+  StreamSubscription<Object?>? _reloads;
+  int _generation = 0; // a reload outdates any fetch still on its way
+
+  @override
+  void initState() {
+    super.initState();
+    _reloads = widget.reloadOn?.listen((_) => _reload());
+  }
+
+  @override
+  void dispose() {
+    _reloads?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final mine = ++_generation;
+    try {
+      final fresh = await widget.load();
+      if (mounted && mine == _generation) setState(() => _shown = fresh);
+    } catch (_) {
+      // keep what is shown; the next change or visit tries again
+    }
+  }
 
   /// Show the list saved from last time at once (so the app opens with its rows already filled),
   /// then fetch the current one: it replaces what is shown, or is only saved for next time, as
@@ -63,10 +92,11 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
   Future<void> _start() async {
     final api = AppScope.of(context).api;
     final settled = afterPageTransition(context); // don't add artwork while the page is sliding in
+    final mine = _generation;
     try {
       final (saved, fromCache) = await api.fromCache(widget.load);
       await settled;
-      if (!mounted) return;
+      if (!mounted || mine != _generation) return;
       perfMark('row shown: ${widget.title} (${saved.length})');
       setState(() => _shown = saved);
       // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
@@ -77,7 +107,7 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
         );
       if (!fromCache) return; // that was already the current list
       final fresh = await widget.load();
-      if (mounted && widget.refresh == RowRefresh.visible) setState(() => _shown = fresh);
+      if (mounted && mine == _generation && widget.refresh == RowRefresh.visible) setState(() => _shown = fresh);
     } catch (_) {
       if (mounted && _shown == null) setState(() => _shown = const []);
     }

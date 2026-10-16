@@ -24,6 +24,10 @@ The first version. Everything below is new.
 - The library's lists and artwork are kept on disk, so the app opens at once and refreshes in the
   background.
 
+- My List: a home row of your favourite films and shows, after Next up. The heart on a title
+  page adds to it, and the row updates straight away; it is hidden while you have no favourites.
+- "Hide watched in home rows" (Settings, off by default) leaves watched films and finished shows
+  out of My List and the genre rows. Continue watching and Next up are not affected.
 - Stubs (in the user menu): every film you have watched, as the torn-off stub of an Admit One
   ticket with the date you watched it, its running time and a serial number counted from your
   first film. Above them, the year so far: films, hours, top genre and longest run of days in a
@@ -41,6 +45,15 @@ The first version. Everything below is new.
   episode rolls into the next one, and the TV shows the show, season and episode. (Choosing the
   audio track and picture-based subtitles are not available while casting yet.)
 - Optional theatre bumper before a film, from a server library named "Intros".
+- Sleep timer (T, or the moon in the player's bar): Off, the end of this film or episode, or 15,
+  30, 60 or 90 minutes. When it runs out the sound fades over ten seconds, playback pauses and the
+  player closes, keeping your place. A timed one carries on through the next episode; it is
+  cleared when you leave the player. The cast remote has the same timer.
+- Play on… (P, or the TV button in the player's bar) hands what is playing to another of your
+  devices that is running Admit One or a Jellyfin app, at the same point, and stops it here. The
+  other way round works too: while signed in, Admit One is listed to your other devices as
+  "Admit One (Laptop)", and opens the player when one of them sends it something (pause, carry
+  on, stop and seek from there are followed as well).
 
 ### Signing in and settings
 - Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed

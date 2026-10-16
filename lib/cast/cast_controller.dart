@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../api/api.dart';
+import '../player/sleep_timer.dart';
 import 'cast_channel.dart';
 import 'cast_discovery.dart';
 import 'cast_plan.dart';
@@ -57,6 +58,11 @@ class CastController extends ChangeNotifier {
   DateTime _statusAt = DateTime.now();
   Duration? _duration;
   double volume = 1;
+
+  /// The sleep timer, while one is set. It runs across a run of episodes and is cleared when
+  /// casting stops.
+  SleepTimer? sleep;
+  double _volumeBeforeSleep = 1; // the TV's volume before any fading
 
   JellyfinClient? _api;
   _Played? _played;
@@ -287,6 +293,44 @@ class CastController extends ChangeNotifier {
     await _quietly(_session?.setVolume(volume) ?? Future.value());
   }
 
+  /// Set the sleep timer (Off clears it, and puts the sound back if it was fading).
+  void setSleep(SleepChoice choice) {
+    if (choice == SleepChoice.off) {
+      _clearSleep();
+    } else {
+      if (sleep == null) _volumeBeforeSleep = volume;
+      sleep = SleepTimer(choice, now: DateTime.now());
+    }
+    notifyListeners();
+  }
+
+  /// What is left on the sleep timer, for the remote ("28 min", "End of episode"); null when off.
+  String? get sleepLabel => sleep?.shortLabel(now: DateTime.now(), position: position, duration: _duration ?? Duration.zero, episode: item?.isEpisode ?? false);
+
+  void _clearSleep() {
+    if (sleep == null) return;
+    sleep = null;
+    if ((volume - _volumeBeforeSleep).abs() > 0.001) unawaited(setVolume(_volumeBeforeSleep));
+  }
+
+  /// Once a second while something is cast: fade the sound over the timer's last seconds, and
+  /// stop when it runs out (the server is told where it stopped, as with Stop).
+  void _sleepCheck() {
+    final timer = sleep;
+    if (timer == null || loading) return;
+    final now = DateTime.now(), d = _duration ?? Duration.zero;
+    if (timer.isDue(now: now, position: position, duration: d)) {
+      unawaited(() async {
+        await _quietly(_session?.pause() ?? Future.value());
+        _clearSleep();
+        await stop();
+      }());
+      return;
+    }
+    final want = _volumeBeforeSleep * timer.volumeFactor(now: now, position: position, duration: d);
+    if ((want - volume).abs() > 0.01) unawaited(setVolume(want));
+  }
+
   /// Ask the device where it stands now.
   Future<void> refresh() async => _session?.refresh();
 
@@ -319,7 +363,9 @@ class CastController extends ChangeNotifier {
       if (s.failed) error = "${device?.name ?? 'The device'} couldn't play that.";
       // played to the end, stopped on the device, or replaced by someone else's cast
       final n = next, go = _castNext;
-      if (s.finished && n != null && go != null && _autoNext) {
+      if (s.finished && sleep?.choice == SleepChoice.endOfItem) {
+        _clearSleep(); // asked to stop at the end of this one: no next episode
+      } else if (s.finished && n != null && go != null && _autoNext) {
         _closeAt = _duration; // it played to the end: the server should count it as watched
         unawaited(go(n)); // on to the next episode (cast() closes this one off first)
         return;
@@ -335,6 +381,7 @@ class CastController extends ChangeNotifier {
     _ticks++;
     if (_ticks % 5 == 0) unawaited(_session?.refresh());
     if (_ticks % 10 == 0) _report();
+    _sleepCheck();
     notifyListeners(); // the clock on the remote moves
   }
 
@@ -351,6 +398,7 @@ class CastController extends ChangeNotifier {
   Future<void> _finish({required bool stopOnDevice, Duration? endedAt}) async {
     final api = _api, p = _played, at = endedAt ?? position, s = _session;
     final wasActive = active;
+    if (!switching) _clearSleep(); // casting has stopped; between two episodes the timer runs on
     _tick?.cancel();
     _tick = null;
     _played = null;

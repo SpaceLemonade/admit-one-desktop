@@ -8,6 +8,7 @@ import '../app/disk_cache.dart';
 import '../theme/ember.dart';
 import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
+import '../player/sleep_timer.dart';
 import 'cast_controller.dart';
 
 /// The remote control for what is playing on the cast device: where it is, play and pause, skip
@@ -52,7 +53,22 @@ class _CastScreenState extends State<CastScreen> {
   }
 
   /// The list of subtitle tracks for what is playing: pick one, or turn them off.
-  Future<void> _chooseSubtitles(BuildContext context, CastController cast) {
+  Future<void> _chooseSubtitles(BuildContext context, CastController cast) => _choose(context, 'Subtitles on the TV', [
+        ('Off', cast.activeSubtitle == null, () => cast.setSubtitle(null)),
+        for (final s in cast.subtitles) (s.label.isEmpty ? 'Track ${s.streamIndex}' : s.label, s == cast.activeSubtitle, () => cast.setSubtitle(s)),
+      ]);
+
+  /// The sleep timer's choices: stop after a while, or at the end of what is playing.
+  Future<void> _chooseSleep(BuildContext context, CastController cast) {
+    final current = cast.sleep?.choice ?? SleepChoice.off;
+    final episode = cast.item?.isEpisode ?? false;
+    return _choose(context, 'Sleep timer', [
+      for (final c in SleepChoice.values) (c.label(episode: episode), c == current, () => cast.setSleep(c)),
+    ]);
+  }
+
+  /// A small list to pick one from: (label, is the current one, what picking it does).
+  Future<void> _choose(BuildContext context, String title, List<(String, bool, VoidCallback)> choices) {
     final t = Theme.of(context).textTheme;
     Widget row(String label, bool selected, VoidCallback onTap, {bool autofocus = false}) => Material(
           color: Colors.transparent,
@@ -83,15 +99,12 @@ class _CastScreenState extends State<CastScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('Subtitles on the TV', style: t.titleLarge)),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text(title, style: t.titleLarge)),
                 const SizedBox(height: 10),
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
-                    children: [
-                      row('Off', cast.activeSubtitle == null, () => cast.setSubtitle(null), autofocus: cast.activeSubtitle == null),
-                      for (final s in cast.subtitles) row(s.label.isEmpty ? 'Track ${s.streamIndex}' : s.label, s == cast.activeSubtitle, () => cast.setSubtitle(s), autofocus: s == cast.activeSubtitle),
-                    ],
+                    children: [for (final (label, selected, pick) in choices) row(label, selected, pick, autofocus: selected)],
                   ),
                 ),
               ],
@@ -225,6 +238,12 @@ class _CastScreenState extends State<CastScreen> {
                                   label: cast.activeSubtitle == null ? 'Subtitles' : 'Subtitles: ${cast.activeSubtitle!.language?.toUpperCase() ?? 'on'}',
                                   onPressed: () => _chooseSubtitles(context, cast),
                                 ),
+                              EmberButton(
+                                icon: cast.sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded,
+                                label: cast.sleepLabel ?? 'Sleep timer',
+                                tooltip: cast.sleep == null ? null : 'Sleep timer',
+                                onPressed: cast.active ? () => _chooseSleep(context, cast) : null,
+                              ),
                               EmberButton(icon: Icons.stop_rounded, label: 'Stop', onPressed: cast.active ? cast.stop : null),
                               EmberButton(
                                 icon: Icons.cast_rounded,

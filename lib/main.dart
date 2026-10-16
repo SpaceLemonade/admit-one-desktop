@@ -19,6 +19,8 @@ import 'app/collections.dart';
 import 'app/disk_cache.dart';
 import 'app/genres.dart';
 import 'app/playback.dart';
+import 'app/remote_actions.dart';
+import 'app/remote_control.dart';
 import 'app/settings.dart';
 import 'app/trailers.dart';
 import 'player/live_players.dart';
@@ -127,6 +129,9 @@ class _ShellState extends State<_Shell> {
   bool _hasCollections = false; // the library holds two or more films of some series
   final _barFocus = FocusNode(debugLabel: 'top bar');
 
+  /// Lets the user's other devices play things here ("Play on…" from the TV or a phone).
+  RemoteControl? _remote;
+
   Future<void> _toggleFullscreen() async => windowManager.setFullScreen(!await windowManager.isFullScreen());
 
   void _back() {
@@ -137,6 +142,7 @@ class _ShellState extends State<_Shell> {
   @override
   void initState() {
     super.initState();
+    _startRemoteControl();
     // Learn which libraries exist, so the bar only offers what the server has.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       unawaited(_findCollections()); // alongside, not after: a slow server must not hold the pill back
@@ -520,8 +526,19 @@ class _ShellState extends State<_Shell> {
     }
   }
 
+  /// Be one of the devices the user's others can play on, for as long as someone is signed in.
+  void _startRemoteControl() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _remote = RemoteControl(AppScope.of(context).client)
+          ..start(onCommand: (c) {
+            final nav = _nav.currentState;
+            if (nav != null) unawaited(handleRemoteCommand(nav, c, openItem: _openItem));
+          });
+      });
+
   @override
   void dispose() {
+    unawaited(_remote?.stop());
     _barFocus.dispose();
     super.dispose();
   }

@@ -42,12 +42,16 @@ class JellyfinClient {
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 20),
   })  : serverUrl = serverUrl.replaceAll(RegExp(r'/+$'), ''),
-        deviceName = deviceName ?? localDeviceName(),
+        deviceName = deviceName ?? defaultDeviceName,
         _http = httpClient ?? http.Client();
 
   /// A client for a saved [session].
   factory JellyfinClient.withSession(Session session, {required String deviceId, http.Client? httpClient}) =>
       JellyfinClient(serverUrl: session.serverUrl, deviceId: deviceId, accessToken: session.accessToken, userId: session.userId, userName: session.userName, httpClient: httpClient);
+
+  /// How this app is listed to the user's other devices (in "Play on…" lists, and on the server's
+  /// dashboard). The TV app calls itself "Admit One (TV)".
+  static const defaultDeviceName = 'Admit One (Laptop)';
 
   /// This machine's host name, made safe for a header (plain ASCII, no quotes); "Computer" when
   /// it cannot be read.
@@ -69,7 +73,7 @@ class JellyfinClient {
   final String deviceId;
   final String clientName;
 
-  /// How this device is listed on the server: the machine's host name unless one is given.
+  /// How this device is listed on the server: [defaultDeviceName] unless one is given.
   final String deviceName;
   final String version;
   final Duration timeout;
@@ -86,7 +90,20 @@ class JellyfinClient {
   /// The session to save after signing in.
   Session? get session => isSignedIn ? Session(serverUrl: serverUrl, userId: userId!, accessToken: accessToken!, userName: userName) : null;
 
-  void close() => _http.close();
+  void close() {
+    _http.close();
+    _changes.close();
+  }
+
+  final _changes = StreamController<UserDataChange>.broadcast();
+
+  /// Announces each change this client makes to the user's favourites or watched marks, so
+  /// lists built from them (My List, rows that hide watched titles) can reload.
+  Stream<UserDataChange> get userDataChanges => _changes.stream;
+
+  void _changed(UserDataChange c) {
+    if (!_changes.isClosed) _changes.add(c);
+  }
 
   // ---------------------------------------------------------------------------------------------
   // plumbing
@@ -566,21 +583,87 @@ class JellyfinClient {
 
   /// Tells the server playback ended, which saves the resume point. ([playMethod] is accepted so
   /// the three reports can be called alike; the server's stop report has no such field.)
-  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId, String? playMethod}) => _send('POST', '/Sessions/Playing/Stopped', body: {
-        'ItemId': itemId,
-        'MediaSourceId': ?mediaSourceId,
-        'PlaySessionId': ?playSessionId,
-        'PositionTicks': positionTicks,
-      });
+  /// Announced as a watched change: the server marks a title watched by itself when it is played
+  /// to (near) the end.
+  Future<void> reportPlaybackStopped({required String itemId, required int positionTicks, String? mediaSourceId, String? playSessionId, String? playMethod}) async {
+    await _send('POST', '/Sessions/Playing/Stopped', body: {
+      'ItemId': itemId,
+      'MediaSourceId': ?mediaSourceId,
+      'PlaySessionId': ?playSessionId,
+      'PositionTicks': positionTicks,
+    });
+    _changed(UserDataChange.played);
+  }
 
   /// Marks an item watched.
-  Future<void> markPlayed(String itemId) => _send('POST', '/UserPlayedItems/$itemId', query: {'userId': _user});
+  Future<void> markPlayed(String itemId) async {
+    await _send('POST', '/UserPlayedItems/$itemId', query: {'userId': _user});
+    _changed(UserDataChange.played);
+  }
 
   /// Marks an item unwatched.
-  Future<void> markUnplayed(String itemId) => _send('DELETE', '/UserPlayedItems/$itemId', query: {'userId': _user});
+  Future<void> markUnplayed(String itemId) async {
+    await _send('DELETE', '/UserPlayedItems/$itemId', query: {'userId': _user});
+    _changed(UserDataChange.played);
+  }
 
   /// Adds or removes a favourite.
-  Future<void> setFavorite(String itemId, bool favorite) => _send(favorite ? 'POST' : 'DELETE', '/UserFavoriteItems/$itemId', query: {'userId': _user});
+  Future<void> setFavorite(String itemId, bool favorite) async {
+    await _send(favorite ? 'POST' : 'DELETE', '/UserFavoriteItems/$itemId', query: {'userId': _user});
+    _changed(UserDataChange.favorite);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // other devices: "Play on…", and being told to play
+
+  /// Tells the server what this app can be asked to do from another device: play video, and be
+  /// paused, stopped or sent to a title. Send it again after every new connection.
+  Future<void> reportCapabilities() => _send('POST', '/Sessions/Capabilities/Full', body: {
+        'PlayableMediaTypes': ['Video'],
+        'SupportedCommands': ['Play', 'PlayState', 'DisplayContent'],
+        'SupportsMediaControl': true,
+      });
+
+  /// The user's other devices that can be told to play a video now (this one left out).
+  Future<List<RemoteSession>> playTargets() async {
+    final r = await _send('GET', '/Sessions', query: {'controllableByUserId': _user, 'activeWithinSeconds': 960}, keep: false);
+    if (r is! List) return const [];
+    return [
+      for (final e in r)
+        if (e is Map<String, dynamic>)
+          if (RemoteSession.fromJson(e) case final s when s.userId == userId && s.deviceId != deviceId && s.canPlayVideo) s,
+    ];
+  }
+
+  /// Asks the device in [sessionId] to play [itemId] from [start] at once.
+  Future<void> playOn(String sessionId, String itemId, {Duration start = Duration.zero}) => _send('POST', '/Sessions/$sessionId/Playing', query: {
+        'playCommand': 'PlayNow',
+        'itemIds': itemId,
+        'startPositionTicks': start.inMicroseconds * 10,
+      });
+
+  /// Where to open the server's live connection, which carries commands from other devices. It
+  /// is signed with [socketHeaders] (Jellyfin 12 no longer takes `api_key=` there), so the address
+  /// itself holds no secret.
+  Uri socketUrl() {
+    final base = Uri.parse(serverUrl);
+    return base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '${base.path}/socket', queryParameters: {'deviceId': deviceId});
+  }
+
+  /// The headers that sign the live connection as this device and user.
+  Map<String, String> get socketHeaders => {'Authorization': _authorization};
+
+  /// The user's favourite films and shows, by name: the My List row. [unwatchedOnly] leaves out
+  /// what has been watched (for a show: every episode).
+  Future<List<BaseItem>> myList({bool unwatchedOnly = false, int limit = 60}) async => (await items(
+        recursive: true,
+        includeItemTypes: const ['Movie', 'Series'],
+        isFavorite: true,
+        isPlayed: unwatchedOnly ? false : null,
+        sortBy: const [SortBy.sortName],
+        limit: limit,
+      ))
+          .items;
 
   // ---------------------------------------------------------------------------------------------
   // images
@@ -625,3 +708,6 @@ class _CacheUse {
   bool asked = false;
   bool missed = false;
 }
+
+/// What [JellyfinClient.userDataChanges] reports: which kind of mark changed.
+enum UserDataChange { favorite, played }

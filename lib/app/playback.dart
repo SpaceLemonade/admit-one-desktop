@@ -9,13 +9,15 @@ import 'app_scope.dart';
 import 'settings.dart';
 
 /// Start playing an item: ask the server how to play it at the chosen quality, then open the player,
-/// resuming where the user left off unless [fromStart]. An episode offers (and rolls into) the next.
-Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = false}) async {
+/// resuming where the user left off unless [fromStart], or from [startAt] when given. An episode
+/// offers (and rolls into) the next. With [here], it plays in this app even while a TV is
+/// connected for casting (another device asked this one to play it).
+Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = false, Duration? startAt, bool here = false}) async {
   final api = AppScope.of(context).api;
   final navigator = Navigator.of(context);
   final settings = AppScope.of(context).settings;
   final cast = AppScope.of(context).cast;
-  if (cast.connected) {
+  if (cast.connected && !here) {
     // A TV is connected: play it there, and show the remote here.
     final choice = Settings.qualityChoices.indexWhere((c) => c.$2 == settings.maxStreamingBitrate);
     unawaited(cast.cast(
@@ -31,7 +33,7 @@ Future<void> playItem(BuildContext context, BaseItem item, {bool fromStart = fal
     await openCastRemote(navigator);
     return;
   }
-  final route = await _playerRoute(api, navigator, settings, item, fromStart: fromStart);
+  final route = await _playerRoute(api, navigator, settings, item, fromStart: fromStart, startAt: startAt);
   if (route == null || !navigator.mounted) return;
   await navigator.push(route);
 }
@@ -89,10 +91,10 @@ Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitra
 /// Text subtitles can be fetched as a file; picture-based ones (PGS, DVD) cannot.
 bool _textSubtitle(MediaStream s) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'}.contains((s.codec ?? '').toLowerCase());
 
-Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart}) async {
+Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart, Duration? startAt}) async {
   final stream = await _resolve(api, item, maxBitrate: settings.maxStreamingBitrate);
   if (stream == null) return null;
-  final start = fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero);
+  final start = startAt ?? (fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero));
   final title = item.isEpisode ? '${item.seriesName ?? ''}  ${item.episodeCode ?? ''}  ${item.name}'.trim() : item.name;
 
   // The bumper (a random clip from the server's "Intros" library): only before a film that starts
@@ -154,6 +156,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       skipIntros: settings.skipIntros,
       skipCredits: settings.skipCredits,
       autoPlayNext: settings.autoPlayNextEpisode,
+      isEpisode: item.isEpisode,
       nextLabel: next == null ? null : (next.episodeCode ?? 'Next'),
       onNext: next == null
           ? null
