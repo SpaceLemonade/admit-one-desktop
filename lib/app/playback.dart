@@ -91,7 +91,16 @@ Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitra
 /// Text subtitles can be fetched as a file; picture-based ones (PGS, DVD) cannot.
 bool _textSubtitle(MediaStream s) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'}.contains((s.codec ?? '').toLowerCase());
 
-Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart, Duration? startAt}) async {
+/// The player for [item], ready to push, for a programme of several titles (see programme.dart):
+/// [bumper] says whether the Intros bumper may play first (still only before a film started from
+/// the beginning, and only with the setting on), and [onNext] replaces the next-episode step, so
+/// Next and the end of the title move the programme on. Null when the server has nothing to play.
+Future<Route<void>?> programmePlayerRoute(BuildContext context, BaseItem item, {required bool bumper, required Future<void> Function() onNext, bool fromStart = true}) {
+  final scope = AppScope.of(context);
+  return _playerRoute(scope.api, Navigator.of(context), scope.settings, item, fromStart: fromStart, bumper: bumper, programmeNext: onNext);
+}
+
+Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart, Duration? startAt, bool bumper = true, Future<void> Function()? programmeNext}) async {
   final stream = await _resolve(api, item, maxBitrate: settings.maxStreamingBitrate);
   if (stream == null) return null;
   final start = startAt ?? (fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero));
@@ -100,7 +109,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
   // The bumper (a random clip from the server's "Intros" library): only before a film that starts
   // from the beginning, and only when the setting is on.
   String? preRoll;
-  if (item.isMovie && start == Duration.zero && settings.playBumper) {
+  if (bumper && item.isMovie && start == Duration.zero && settings.playBumper) {
     try {
       final intro = await api.randomIntro();
       if (intro != null && intro.mediaSources.isNotEmpty) preRoll = api.streamUrl(intro.id, mediaSourceId: intro.mediaSources.first.id).toString();
@@ -121,7 +130,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
 
   // The episode after this one, if any.
   BaseItem? next;
-  if (item.isEpisode && item.seriesId != null) {
+  if (programmeNext == null && item.isEpisode && item.seriesId != null) {
     try {
       final all = await api.episodes(item.seriesId!);
       final i = all.indexWhere((e) => e.id == item.id);
@@ -155,15 +164,16 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       chapters: chapters,
       skipIntros: settings.skipIntros,
       skipCredits: settings.skipCredits,
-      autoPlayNext: settings.autoPlayNextEpisode,
+      // a programme always moves on by itself; the setting is about a show's next episode
+      autoPlayNext: programmeNext != null || settings.autoPlayNextEpisode,
       isEpisode: item.isEpisode,
-      nextLabel: next == null ? null : (next.episodeCode ?? 'Next'),
-      onNext: next == null
+      nextLabel: programmeNext != null ? 'Next' : (next == null ? null : (next.episodeCode ?? 'Next')),
+      onNext: programmeNext ?? (next == null
           ? null
           : () async {
               final route = await _playerRoute(api, navigator, settings, next!, fromStart: true);
               if (route != null && navigator.mounted) await navigator.pushReplacement(route);
-            },
+            }),
     ),
   );
 }
