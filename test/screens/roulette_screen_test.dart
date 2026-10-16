@@ -64,7 +64,12 @@ void main() {
           if (q['sortBy'] == 'Random' && q['genres'] == null && q['personIds'] == null) items = [library[0], ...library.skip(1)];
           if (q['personIds'] case final p?) items = [for (final f in library) if (p.split(',').contains((f['People'] as List).first['Id'])) f];
           if (q['genres'] case final g?) items = [for (final f in library) if ((f['Genres'] as List).any(g.split('|').contains)) f];
+          if (!(q['fields'] ?? '').contains('People')) items = [for (final f in items) {...f}..remove('People')];
           return http.Response(jsonEncode({'Items': items, 'TotalRecordCount': items.length}), 200, headers: json);
+      }
+      if (r.url.pathSegments case ['Items', final id]) {
+        // one film with its credits (the reel's films come without them)
+        return http.Response(jsonEncode(library.firstWhere((f) => f['Id'] == id)), 200, headers: json);
       }
       return http.Response('', 404);
     }),

@@ -209,7 +209,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
         pair = await findPairing(api, candidate, keep: (f) => fitsLength(f, limit) && (inGenre?.call(f) ?? true));
         if (!mounted || run != _run) return;
         if (pair != null) {
-          first = candidate;
+          first = pair.first; // with its credits
           break;
         }
       }

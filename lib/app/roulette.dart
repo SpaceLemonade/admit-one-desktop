@@ -68,7 +68,10 @@ Future<List<BaseItem>> roulettePool(JellyfinClient api, {BaseItem? genre, int? m
 
 /// The second film of a double feature, and why it goes with the first.
 class Pairing {
-  const Pairing(this.film, this.reason);
+  const Pairing(this.film, this.reason, {required this.first});
+
+  /// The first film, with its credits.
+  final BaseItem first;
   final BaseItem film;
 
   /// One line, e.g. "Both directed by John Carpenter".
@@ -88,7 +91,7 @@ Pairing? pickPairing(BaseItem first, List<BaseItem> candidates, {math.Random? ra
   final byDirector = [for (final c in pool) if (c.directors.any((d) => directors.contains(d.id))) c];
   if (any(byDirector) case final film?) {
     final shared = film.directors.firstWhere((d) => directors.contains(d.id));
-    return Pairing(film, 'Both directed by ${shared.name}');
+    return Pairing(film, 'Both directed by ${shared.name}', first: first);
   }
 
   String? sharedGenre(BaseItem c) => first.genres.where(c.genres.contains).firstOrNull;
@@ -99,11 +102,11 @@ Pairing? pickPairing(BaseItem first, List<BaseItem> candidates, {math.Random? ra
   if (any(near) case final film?) {
     final apart = (film.productionYear! - first.productionYear!).abs();
     final when = apart == 0 ? 'both from ${film.productionYear}' : (apart == 1 ? 'a year apart' : '$apart years apart');
-    return Pairing(film, 'Both ${sharedGenre(film)}, $when');
+    return Pairing(film, 'Both ${sharedGenre(film)}, $when', first: first);
   }
 
   final loose = [for (final c in pool) if (sharedGenre(c) != null) c];
-  if (any(loose) case final film?) return Pairing(film, 'Both ${sharedGenre(film)}');
+  if (any(loose) case final film?) return Pairing(film, 'Both ${sharedGenre(film)}', first: first);
   return null;
 }
 
@@ -113,19 +116,22 @@ const pairingFields = ['Genres', 'ProductionYear', 'RunTimeTicks', 'People', 'Ov
 /// A second film for [first]: candidates by its directors and by its genres, kept to those that
 /// pass [keep] (the active filters), then matched by [pickPairing].
 Future<Pairing?> findPairing(JellyfinClient api, BaseItem first, {bool Function(BaseItem film)? keep}) async {
-  final full = first.directors.isEmpty && first.genres.isEmpty ? await api.item(first.id, fields: pairingFields) : first;
-  final candidates = <String, BaseItem>{};
-  if (full.directors.isNotEmpty) {
-    final byThem = await api.items(personIds: [for (final d in full.directors) d.id], includeItemTypes: const ['Movie'], recursive: true, fields: pairingFields, limit: 200);
-    for (final f in byThem.items) {
-      candidates[f.id] = f;
-    }
-  }
-  if (full.genres.isNotEmpty) {
-    final alike = await api.items(genres: full.genres, includeItemTypes: const ['Movie'], recursive: true, sortBy: const [SortBy.random], fields: pairingFields, limit: 200);
-    for (final f in alike.items) {
-      candidates.putIfAbsent(f.id, () => f);
-    }
+  // (films from a reel come without their credits)
+  final full = first.directors.isEmpty ? await api.item(first.id, fields: pairingFields) : first;
+  // Both asked at once. Only the director search needs the credits: asking for them on the genre
+  // search as well made it take ten seconds on a Raspberry Pi, and a film by the same director is
+  // found by the first search anyway.
+  final (byThem, alike) = await (
+    full.directors.isEmpty
+        ? Future.value(const <BaseItem>[])
+        : api.items(personIds: [for (final d in full.directors) d.id], includeItemTypes: const ['Movie'], recursive: true, fields: pairingFields, limit: 200).then((r) => r.items),
+    full.genres.isEmpty
+        ? Future.value(const <BaseItem>[])
+        : api.items(genres: full.genres, includeItemTypes: const ['Movie'], recursive: true, sortBy: const [SortBy.random], fields: [for (final f in pairingFields) if (f != 'People') f], limit: 200).then((r) => r.items),
+  ).wait;
+  final candidates = <String, BaseItem>{for (final f in byThem) f.id: f};
+  for (final f in alike) {
+    candidates.putIfAbsent(f.id, () => f);
   }
   final pool = [for (final c in candidates.values) if (c.hasPrimaryImage && (keep?.call(c) ?? true)) c];
   return pickPairing(full, pool);
