@@ -34,8 +34,8 @@ The first version. Everything below is new.
   page adds to it, and the row updates straight away; it is hidden while you have no favourites.
 - "Hide watched in home rows" (Settings, off by default) leaves watched films and finished shows
   out of My List and the genre rows. Continue watching and Next up are not affected.
-- Stubs (in the user menu): every film you have watched, as the torn-off stub of an Admit One
-  ticket with the date you watched it, its running time and a serial number counted from your
+- Stubs (in the user menu): every film you have watched, as a cream Admit One ticket (the TV
+  app's design) with the date you watched it, its running time and a serial number counted from your
   first film. Above them, the year so far: films, hours, top genre and longest run of days in a
   row with a film.
 

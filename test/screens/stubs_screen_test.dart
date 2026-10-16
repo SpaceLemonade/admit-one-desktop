@@ -85,11 +85,11 @@ void main() {
     expect(find.text('HORROR'), findsOneWidget);
     expect(find.text('3'), findsOneWidget); // 12, 13, 14 October
     expect(find.text('KRAMPUS'), findsOneWidget);
-    expect(find.text('No. 000006'), findsOneWidget);
+    expect(find.text('No.\n000006'), findsOneWidget); // on the short end, over two lines
     final krampus = tester.getTopLeft(find.text('KRAMPUS'));
     final tron = tester.getTopLeft(find.text('TRON: ARES'));
     expect(tron.dx, greaterThan(krampus.dx), reason: 'the newest comes first');
-    expect(find.textContaining('98 min'), findsOneWidget);
+    expect(find.textContaining('1h 38m'), findsOneWidget);
   });
 
   testWidgets('Enter on the focused stub opens its film; arrows move along', (tester) async {

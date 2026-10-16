@@ -80,7 +80,7 @@ class _StubsScreenState extends State<StubsScreen> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(46, 8, 46, 48),
             sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 360, mainAxisSpacing: 26, crossAxisSpacing: 26, childAspectRatio: _StubCard.aspect),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 420, mainAxisSpacing: 24, crossAxisSpacing: 24, childAspectRatio: _StubCard.aspect),
               itemCount: stubs.length,
               itemBuilder: (context, i) => _StubCard(stub: stubs[i], autofocus: i == 0, onOpen: () => widget.onOpenItem(stubs[i].film)),
             ),
@@ -172,12 +172,20 @@ int _seed(String id) {
   return h;
 }
 
-/// One stub: the ADMIT half of the ticket, torn off along the perforation, slightly askew. Focus
+/// The ticket's paper and ink (the same as the TV app's stubs).
+const _cream = Color(0xFFF3E7CC);
+const _ink = Color(0xFF2A2417);
+
+/// One stub: a cream Admit One ticket with a half-moon bitten out of each side, its film on the
+/// left and its serial number on the short end past the orange perforation, slightly askew. Focus
 /// (arrows or the pointer) straightens and lifts it; Enter or a click opens the film.
 class _StubCard extends StatefulWidget {
   const _StubCard({required this.stub, required this.onOpen, this.autofocus = false});
 
-  static const double aspect = 1.8;
+  static const double aspect = 2.5;
+
+  /// Where the perforation runs, as a share of the ticket's width.
+  static const double tear = 0.74;
 
   final Stub stub;
   final VoidCallback onOpen;
@@ -203,18 +211,17 @@ class _StubCardState extends State<_StubCard> {
 
   String get _dateLine {
     final w = widget.stub.watched;
-    final runtime = widget.stub.film.runTime;
+    final minutes = widget.stub.film.runTime?.inMinutes ?? 0;
     return [
       if (w != null) '${_weekdays[w.weekday - 1]} ${w.day} ${_months[w.month - 1]} ${w.year}' else 'Date unknown',
-      if (runtime != null && runtime.inMinutes > 0) '${runtime.inMinutes} min',
-    ].join('   ·   ');
+      if (minutes > 0) minutes >= 60 ? '${minutes ~/ 60}h ${minutes % 60}m' : '${minutes}m',
+    ].join('  ·  ');
   }
 
   @override
   Widget build(BuildContext context) {
     final seed = _seed(widget.stub.film.id);
     final tilt = ((seed % 401) / 400 * 4 - 2) * math.pi / 180; // ±2°
-    const ink = Ember.groundDeep;
     return Semantics(
       button: true,
       label: '${widget.stub.film.name}, ${widget.stub.serialLabel}, $_dateLine',
@@ -251,40 +258,52 @@ class _StubCardState extends State<_StubCard> {
               curve: Curves.easeOut,
               builder: (context, lift, child) => Transform.rotate(
                 angle: tilt * (1 - lift),
-                child: Transform.scale(scale: 1 + 0.05 * lift, child: child),
+                child: Transform.scale(scale: 1 + 0.06 * lift, child: child),
               ),
               child: LayoutBuilder(
                 builder: (context, box) {
                   final h = box.maxHeight;
                   return CustomPaint(
-                    painter: _StubPainter(seed: seed, outlined: _focused),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(h * 0.2, h * 0.11, h * 0.16, h * 0.1),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(child: Text('ADMIT ONE', maxLines: 1, overflow: TextOverflow.clip, softWrap: false, style: TextStyle(fontFamily: Ember.titleFont, fontSize: h * 0.12, height: 1, color: ink, letterSpacing: 2))),
-                              const SizedBox(width: 10),
-                              const Spacer(),
-                              Text(widget.stub.serialLabel, maxLines: 1, softWrap: false, style: TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w800, fontSize: h * 0.075, color: ink.withValues(alpha: 0.8), letterSpacing: 1)),
-                            ],
+                    painter: _StubPainter(outlined: _focused),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: (_StubCard.tear * 100).round(),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(h * 0.2, h * 0.08, h * 0.1, h * 0.08),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('ADMIT ONE', style: TextStyle(fontFamily: Ember.titleFont, fontSize: h * 0.11, height: 1.1, color: Ember.accent, letterSpacing: 1)),
+                                Text(
+                                  widget.stub.film.name.toUpperCase(),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontFamily: Ember.titleFont, fontSize: h * 0.21, height: 1, color: _ink),
+                                ),
+                                SizedBox(height: h * 0.02),
+                                Text(_dateLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w500, fontSize: h * 0.1, color: _ink.withValues(alpha: 0.75))),
+                              ],
+                            ),
                           ),
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerLeft,
+                        ),
+                        Expanded(
+                          flex: ((1 - _StubCard.tear) * 100).round(),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: h * 0.04),
+                            child: Center(
                               child: Text(
-                                widget.stub.film.name.toUpperCase(),
+                                // "No. 000123" over two lines on the short end
+                                widget.stub.serialLabel.replaceFirst(' ', '\n'),
+                                textAlign: TextAlign.center,
                                 maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontFamily: Ember.titleFont, fontSize: h * 0.2, height: 0.95, color: ink, letterSpacing: 0.5),
+                                style: TextStyle(fontFamily: Ember.titleFont, fontSize: h * 0.13, height: 1.05, color: Ember.accent, letterSpacing: 0.5),
                               ),
                             ),
                           ),
-                          Text(_dateLine, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w700, fontSize: h * 0.075, color: ink.withValues(alpha: 0.85))),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -297,53 +316,40 @@ class _StubCardState extends State<_StubCard> {
   }
 }
 
-/// The stub's paper: the ticket's orange, rounded on the left with the half-moon notch, the right
-/// edge torn raggedly along the perforation (the same tear every time, from [seed]), a row of
-/// perforation holes just inside the tear, and a soft shadow. [outlined] adds the white focus ring.
+/// The ticket's paper: cream, rounded, with a half-moon bitten out of each side, an orange dashed
+/// perforation before the short end. [outlined] adds the white focus ring and a shadow.
 class _StubPainter extends CustomPainter {
-  _StubPainter({required this.seed, required this.outlined});
+  _StubPainter({required this.outlined});
 
-  final int seed;
   final bool outlined;
 
   Path _shape(Size s) {
-    final r = s.height * 0.08; // corner
-    final notch = s.height * 0.13;
-    final rnd = math.Random(seed);
-    final tearX = s.width - s.height * 0.06;
-    final p = Path()
-      ..moveTo(r, 0)
-      ..lineTo(tearX, 0);
-    // the tear: small irregular teeth down the right side
-    var y = 0.0;
-    while (y < s.height) {
-      final step = s.height * (0.035 + rnd.nextDouble() * 0.04);
-      y = math.min(s.height, y + step);
-      p.lineTo(tearX + (rnd.nextDouble() - 0.35) * s.height * 0.05, y);
-    }
-    p
-      ..lineTo(tearX, s.height)
-      ..lineTo(r, s.height)
-      ..arcToPoint(Offset(0, s.height - r), radius: Radius.circular(r))
-      ..lineTo(0, s.height / 2 + notch)
-      ..arcToPoint(Offset(0, s.height / 2 - notch), radius: Radius.circular(notch), clockwise: false)
-      ..lineTo(0, r)
-      ..arcToPoint(Offset(r, 0), radius: Radius.circular(r))
-      ..close();
-    return p;
+    final corner = s.height * 0.08;
+    final notch = s.height * 0.11;
+    final body = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(corner)));
+    final bites = Path()
+      ..addOval(Rect.fromCircle(center: Offset(0, s.height / 2), radius: notch))
+      ..addOval(Rect.fromCircle(center: Offset(s.width, s.height / 2), radius: notch));
+    return Path.combine(PathOperation.difference, body, bites);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final shape = _shape(size);
-    canvas.drawShadow(shape, Colors.black, outlined ? 10 : 5, false);
-    canvas.drawPath(shape, Paint()..color = Ember.accent);
-    // what is left of the perforation, just inside the tear
-    final perf = size.width - size.height * 0.13;
-    final hole = Paint()..color = Ember.groundDeep.withValues(alpha: 0.28);
-    final holeH = size.height * 0.045, gap = size.height * 0.045;
-    for (var y = gap; y + holeH < size.height - gap / 2; y += holeH + gap) {
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(perf, y, size.height * 0.022, holeH), const Radius.circular(1)), hole);
+    // flat paper, as on the TV; only the selected stub lifts off the page (any shadow at rest
+    // darkens the bitten-out notches)
+    if (outlined) {
+      canvas.drawPath(shape.shift(const Offset(0, 6)), Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    }
+    canvas.drawPath(shape, Paint()..color = _cream);
+    final x = size.width * _StubCard.tear;
+    final dash = Paint()
+      ..color = Ember.accent
+      ..strokeWidth = 1.6;
+    for (var y = size.height * 0.08; y < size.height * 0.92; y += 9) {
+      canvas.drawLine(Offset(x, y), Offset(x, math.min(y + 5, size.height * 0.92)), dash);
     }
     if (outlined) {
       canvas.drawPath(shape, Paint()
@@ -354,5 +360,5 @@ class _StubPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StubPainter old) => old.seed != seed || old.outlined != outlined;
+  bool shouldRepaint(_StubPainter old) => old.outlined != outlined;
 }
