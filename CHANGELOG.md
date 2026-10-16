@@ -18,7 +18,13 @@ The first version. Everything below is new.
 - Title pages with artwork, details, Play or Resume, Start over, Trailer, watched and favourite
   buttons, seasons and episodes for shows, and "More like this". People have a page listing what
   they appear in.
-- Roulette: a slot-machine style random film picker.
+- Roulette: a slot-machine style random film picker. Filters narrow what it spins: a genre, and
+  a length (under 90 minutes, under 2 hours, or over by 11 pm if started now).
+- Double feature (in Roulette): the reel spins twice, for a film and then a second one that goes
+  with it: by the same director, else sharing a genre and made within ten years, else sharing a
+  genre. It says why they pair and how long the evening runs. Play runs the bumper, the first
+  film, a ten-minute intermission (Start now, or End the evening), the bumper and the second
+  film. Swap second keeps the first film and spins for another partner.
 - One fixed top bar; pages slide beneath it. Everything works from the keyboard (arrows, Enter,
   Esc) and with a mouse.
 - The library's lists and artwork are kept on disk, so the app opens at once and refreshes in the

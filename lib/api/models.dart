@@ -207,6 +207,7 @@ class BaseItem {
     this.childCount,
     this.remoteTrailers = const [],
     this.providerIds = const {},
+    this.directors = const [],
   });
 
   final String id;
@@ -255,6 +256,9 @@ class BaseItem {
   /// and for a film that belongs to a series of films, "TmdbCollection".
   final Map<String, String> providerIds;
 
+  /// Who directed it (asked for with the People field): (id, name) pairs.
+  final List<({String id, String name})> directors;
+
   Duration? get runTime => runTimeTicks == null ? null : ticksToDuration(runTimeTicks!);
   bool get isMovie => type == 'Movie';
   bool get isSeries => type == 'Series';
@@ -296,6 +300,10 @@ class BaseItem {
         childCount: _int(j['ChildCount']),
         remoteTrailers: j['RemoteTrailers'] is List ? [for (final e in j['RemoteTrailers'] as List) if (e is Map<String, dynamic>) ?RemoteTrailer.fromJson(e)] : const [],
         providerIds: _stringMap(j['ProviderIds']),
+        directors: [
+          for (final p in j['People'] is List ? j['People'] as List : const [])
+            if (p is Map && p['Type'] == 'Director' && p['Id'] is String && p['Name'] is String) (id: p['Id'] as String, name: p['Name'] as String),
+        ],
       );
 
   @override

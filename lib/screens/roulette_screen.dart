@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -8,7 +9,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../app/disk_cache.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/genres.dart';
 import '../app/playback.dart';
+import '../app/programme.dart';
+import '../app/roulette.dart';
 import '../app/trailers.dart';
 import '../player/live_players.dart';
 import '../player/player_screen.dart';
@@ -16,9 +20,23 @@ import '../theme/ember.dart';
 import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/top_bar.dart';
+import 'channels_view.dart';
+
+/// What the Roulette page is doing: one random pick, a pair of films to watch back to back, or
+/// the channels.
+enum RouletteMode {
+  spin('Spin'),
+  doubleFeature('Double feature'),
+  channels('Channels');
+
+  const RouletteMode(this.label);
+  final String label;
+}
 
 /// Roulette: a reel of posters spins sideways like a slot machine and stops on a random film or
-/// show. Then its details, its trailer (when it has one) and Play / Spin again.
+/// show, then its details, its trailer (when it has one) and Play / Spin again. In Double feature
+/// the reel spins twice: a film, then a second one that goes with it. Genre and length filters
+/// narrow what the reel holds. The mode and filters are kept while the app runs.
 class RouletteScreen extends StatefulWidget {
   const RouletteScreen({super.key, required this.onTopBar, required this.onOpenItem});
 
@@ -34,74 +52,227 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   static const _winner = 25;
   static const _posterW = 150.0, _posterH = 225.0, _gap = 14.0;
 
+  // remembered between visits while the app runs
+  static RouletteMode _mode = RouletteMode.spin;
+  static BaseItem? _genre;
+  static LengthFilter _length = LengthFilter.any;
+
   // The spin: a quick wind-up, then a long glide to a stop. The curve keeps the top speed low
   // enough that a poster moves well under its own width per frame (the app draws 60 frames a
   // second on Linux); the earlier curve started at full tilt, which read as flicker, not speed.
-  late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 5200));
+  late final AnimationController _spin = AnimationController(vsync: this, duration: _longSpin);
   late final Animation<double> _offset = CurvedAnimation(parent: _spin, curve: const Cubic(0.22, 0.34, 0.12, 1));
+  static const _longSpin = Duration(milliseconds: 5200), _shortSpin = Duration(milliseconds: 3800);
   double _lastValue = 0;
   double _speed = 0; // reel travel in the last frame, in logical pixels (for the motion blur)
   List<BaseItem> _reel = const [];
   bool _landed = false;
-  bool _failed = false;
+  String? _problem; // shown in place of the result when there is nothing to show
   Player? _trailer;
   VideoController? _trailerView;
   bool _trailerLooked = false;
+  int _run = 0; // bumped by every new spin, so a slow answer for an older one is dropped
+  List<BaseItem>? _genres;
+
+  // Double feature
+  BaseItem? _first;
+  Pairing? _second;
+  bool _seekingSecond = false;
 
   BaseItem? get _result => _landed && _reel.length > _winner ? _reel[_winner] : null;
 
   @override
   void initState() {
     super.initState();
-    _spin.addStatusListener((s) {
-      if (s == AnimationStatus.completed) {
-        setState(() => _landed = true);
-        _loadTrailer();
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _loadGenres();
+      _start();
     });
-    _spinReel();
   }
 
-  Future<void> _spinReel() async {
-    final api = AppScope.of(context).api;
+  Future<void> _loadGenres() async {
+    try {
+      final api = AppScope.of(context).api;
+      final genres = await loadGenres(api, await api.userViews());
+      if (mounted) setState(() => _genres = genres);
+    } catch (_) {}
+  }
+
+  /// A new spin for the current mode.
+  void _start() => switch (_mode) {
+    RouletteMode.spin => _spinOnce(),
+    RouletteMode.doubleFeature => _spinDouble(),
+    RouletteMode.channels => _stopTrailer(),
+  };
+
+  void _setMode(RouletteMode mode) {
+    if (mode == _mode) return;
+    _spin.stop();
+    setState(() {
+      _mode = mode;
+      _landed = false;
+      _problem = null;
+      _reel = const [];
+    });
+    _start();
+  }
+
+  void _setFilters({BaseItem? genre, bool clearGenre = false, LengthFilter? length}) {
+    setState(() {
+      if (clearGenre) _genre = null;
+      if (genre != null) _genre = genre;
+      if (length != null) _length = length;
+    });
+    _start();
+  }
+
+  Future<void> _reset() async {
+    _run++;
+    _spin.stop();
     await _stopTrailer();
     if (!mounted) return;
     setState(() {
       _landed = false;
-      _failed = false;
+      _problem = null;
       _trailerLooked = false;
+      _first = null;
+      _second = null;
+      _seekingSecond = false;
     });
-    List<BaseItem> items;
-    try {
-      items = (await api.items(
-        includeItemTypes: const ['Movie', 'Series'],
-        recursive: true,
-        sortBy: const [SortBy.random],
-        limit: _reelSize,
-      )).items;
-    } catch (_) {
-      items = const [];
-    }
-    items = items.where((i) => i.hasPrimaryImage).toList();
-    if (!mounted) return;
-    if (items.length <= _winner) {
-      setState(() => _failed = true);
-      return;
-    }
-    setState(() => _reel = items);
+  }
+
+  /// Spin the reel to stop on [winner], with [pool] around it. Completes when it has stopped.
+  Future<void> _spinTo(List<BaseItem> pool, BaseItem winner, {Duration duration = _longSpin}) async {
+    final api = AppScope.of(context).api;
+    final reel = fillReel(pool, winner: winner, size: _reelSize, winnerIndex: _winner);
+    setState(() {
+      _reel = reel;
+      _landed = false;
+    });
     // Have every poster on the reel decoded before it moves: one arriving mid-spin pops in and
     // costs a hitch. (Bounded, so a slow server delays the spin only so long.)
     try {
       await Future.wait([
-        for (final it in items)
+        for (final it in reel.toSet())
           if (api.posterUrl(it, maxHeight: _posterPixels) case final url?) precacheImage(cachedImage(url.toString()), context).catchError((_) {}),
       ]).timeout(const Duration(milliseconds: 2500));
     } catch (_) {}
     if (!mounted) return;
     _lastValue = 0;
     _speed = 0;
-    _spin.forward(from: 0);
+    _spin.duration = duration;
+    await _spin.forward(from: 0).orCancel.catchError((_) {});
+    if (mounted && _spin.isCompleted) setState(() => _landed = true);
   }
+
+  Future<void> _spinOnce() async {
+    await _reset();
+    final run = _run;
+    if (!mounted) return;
+    final api = AppScope.of(context).api;
+    final List<BaseItem> pool;
+    try {
+      pool = await roulettePool(api, genre: _genre, maxMinutes: maxMinutes(_length, DateTime.now()), want: _reelSize);
+    } catch (_) {
+      if (mounted && run == _run) setState(() => _problem = "COULDN'T REACH THE LIBRARY");
+      return;
+    }
+    if (!mounted || run != _run) return;
+    if (pool.isEmpty) {
+      setState(() => _problem = 'NOTHING FITS THESE FILTERS');
+      return;
+    }
+    await _spinTo(pool, pool.first);
+    if (mounted && run == _run && _landed) _loadTrailer();
+  }
+
+  Future<void> _spinDouble() async {
+    await _reset();
+    final run = _run;
+    if (!mounted) return;
+    final api = AppScope.of(context).api;
+    final now = DateTime.now();
+    try {
+      final inGenre = _genre == null ? null : await genreMembership(api, _genre!);
+      // a few first films are tried in case one has nothing to pair with
+      final firsts = await roulettePool(api, genre: _genre, maxMinutes: doubleFeatureLimit(_length, now), filmsOnly: true, want: _reelSize);
+      if (!mounted || run != _run) return;
+      if (firsts.isEmpty) {
+        setState(() => _problem = 'NOTHING FITS THESE FILTERS');
+        return;
+      }
+      Pairing? pair;
+      BaseItem? first;
+      for (final candidate in firsts.take(4)) {
+        final limit = doubleFeatureLimit(_length, now, first: candidate);
+        pair = await findPairing(api, candidate, keep: (f) => fitsLength(f, limit) && (inGenre?.call(f) ?? true));
+        if (!mounted || run != _run) return;
+        if (pair != null) {
+          first = candidate;
+          break;
+        }
+      }
+      if (first == null || pair == null) {
+        setState(() => _problem = 'NO DOUBLE FEATURE FITS THESE FILTERS');
+        return;
+      }
+      await _spinTo(firsts, first);
+      if (!mounted || run != _run || !_landed) return;
+      setState(() {
+        _first = first;
+        _seekingSecond = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 900)); // a beat on the first film
+      if (!mounted || run != _run) return;
+      await _spinTo([first, ...firsts.skip(1)], pair.film, duration: _shortSpin);
+      if (!mounted || run != _run || !_landed) return;
+      setState(() {
+        _second = pair;
+        _seekingSecond = false;
+      });
+    } catch (_) {
+      if (mounted && run == _run) setState(() => _problem = "COULDN'T REACH THE LIBRARY");
+    }
+  }
+
+  /// Keep the first film and spin for a different second one.
+  Future<void> _swapSecond() async {
+    final first = _first, current = _second;
+    if (first == null || current == null) return;
+    final run = ++_run;
+    final api = AppScope.of(context).api;
+    setState(() {
+      _second = null;
+      _seekingSecond = true;
+      _landed = false;
+    });
+    try {
+      final inGenre = _genre == null ? null : await genreMembership(api, _genre!);
+      final limit = doubleFeatureLimit(_length, DateTime.now(), first: first);
+      final pair = await findPairing(api, first, keep: (f) => f.id != current.film.id && fitsLength(f, limit) && (inGenre?.call(f) ?? true));
+      if (!mounted || run != _run) return;
+      if (pair == null) {
+        setState(() {
+          _second = current; // nothing else goes with it: keep the one we had
+          _seekingSecond = false;
+          _landed = true;
+        });
+        _toast('Nothing else pairs with ${first.name}');
+        return;
+      }
+      await _spinTo([current.film, first, ..._reel.where((r) => r.id != pair.film.id)], pair.film, duration: _shortSpin);
+      if (!mounted || run != _run || !_landed) return;
+      setState(() {
+        _second = pair;
+        _seekingSecond = false;
+      });
+    } catch (_) {
+      if (mounted && run == _run) setState(() => _problem = "COULDN'T REACH THE LIBRARY");
+    }
+  }
+
+  void _toast(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, width: 420));
 
   Future<void> _loadTrailer() async {
     final it = _result;
@@ -141,6 +312,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
 
   @override
   void dispose() {
+    _run++;
     _spin.dispose();
     _stopTrailer();
     super.dispose();
@@ -148,105 +320,237 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
 
   @override
   Widget build(BuildContext context) {
-    final api = AppScope.of(context).api;
-    final step = _posterW + _gap;
     return Scaffold(
       body: Column(
         children: [
           TopBar(active: TopBarItem.roulette, onSelect: widget.onTopBar),
-          const SizedBox(height: 18),
-          // The reel
-          SizedBox(
-            height: _posterH + 30,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final centre = box.maxWidth / 2 - _posterW / 2;
-                return ClipRect(
-                  child: Stack(
+          const SizedBox(height: 10),
+          _controls(context),
+          const SizedBox(height: 6),
+          Expanded(
+            child: _mode == RouletteMode.channels
+                ? _channels(context)
+                : Column(
                     children: [
-                      // The reel is laid out once and only slid sideways; while it is moving fast
-                      // it is smeared along its travel, the way the eye sees a spinning wheel.
-                      AnimatedBuilder(
-                        animation: _offset,
-                        child: RepaintBoundary(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final it in _reel)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: _gap),
-                                  child: SizedBox(
-                                    width: _posterW,
-                                    height: _posterH,
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(5),
-                                      child: Image(image: cachedImage(api.posterUrl(it, maxHeight: _posterPixels).toString()), fit: BoxFit.cover, gaplessPlayback: true),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        builder: (context, reel) {
-                          final travel = _winner * step;
-                          _speed = ((_offset.value - _lastValue) * travel).abs();
-                          _lastValue = _offset.value;
-                          final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (_speed * 0.18).clamp(0.0, 8.0);
-                          final moved = Transform.translate(offset: Offset(centre - _offset.value * travel, 15), child: reel);
-                          return OverflowBox(
-                            alignment: Alignment.topLeft,
-                            minWidth: 0,
-                            maxWidth: double.infinity,
-                            minHeight: 0,
-                            maxHeight: double.infinity,
-                            child: blur < 0.6 ? moved : ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: 0.01, tileMode: TileMode.decal), child: moved),
-                          );
-                        },
-                      ),
-                      // edges fade into the ground; the frame marks where it stops
-                      const Positioned.fill(
-                        child: IgnorePointer(
-                          child: BakedGradient(colors: [Ember.ground, Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.22, 0.78, 1]),
-                        ),
-                      ),
-                      Positioned(
-                        left: centre - 7,
-                        top: 8,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
-                          width: _posterW + 14,
-                          height: _posterH + 14,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: _landed ? Ember.white : Ember.accent, width: 3),
-                          ),
-                        ),
+                      _reelView(context),
+                      const SizedBox(height: 22),
+                      Expanded(
+                        child: _problem != null
+                            ? _message(context, _problem!, retry: true)
+                            : _mode == RouletteMode.doubleFeature
+                            ? _doublePanel(context)
+                            : _landed
+                            ? _resultPanel(context)
+                            : _message(context, 'SPINNING…'),
                       ),
                     ],
                   ),
-                );
-              },
-            ),
           ),
-          const SizedBox(height: 26),
-          Expanded(child: _landed ? _resultPanel(context) : _spinningPanel(context)),
         ],
       ),
     );
   }
 
-  Widget _spinningPanel(BuildContext context) => Center(
+  /// The mode switch on the left, the filters on the right.
+  Widget _controls(BuildContext context) {
+    final filters = _mode != RouletteMode.channels;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 48),
+      child: FocusTraversalGroup(
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final m in RouletteMode.values) ...[EmberButton(label: m.label, primary: m == _mode, onPressed: () => _setMode(m)), const SizedBox(width: 8)],
+                ],
+              ),
+              if (filters)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Builder(
+                      builder: (context) => EmberButton(icon: Icons.theater_comedy_outlined, label: _genre?.name ?? 'Any genre', primary: _genre != null, onPressed: () => _pickGenre(context)),
+                    ),
+                    const SizedBox(width: 8),
+                    Builder(
+                      builder: (context) => EmberButton(icon: Icons.schedule_rounded, label: _length.label, primary: _length != LengthFilter.any, onPressed: () => _pickLength(context)),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<T?> _menu<T>(BuildContext anchor, List<(T, String, bool)> choices) {
+    final box = anchor.findRenderObject()! as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final at = box.localToGlobal(Offset(0, box.size.height + 6), ancestor: overlay);
+    final t = Theme.of(context).textTheme.labelLarge!;
+    return showMenu<T>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, overlay.size.width - at.dx - box.size.width, 0),
+      color: Ember.raised,
+      elevation: 12,
+      constraints: const BoxConstraints(minWidth: 220, maxWidth: 300, maxHeight: 520),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Ember.line),
+      ),
+      items: [
+        for (final (value, label, chosen) in choices)
+          PopupMenuItem<T>(
+            value: value,
+            height: 40,
+            child: Row(
+              children: [
+                SizedBox(width: 26, child: chosen ? const Icon(Icons.check_rounded, size: 18, color: Ember.accent) : null),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.copyWith(color: Ember.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _pickGenre(BuildContext anchor) async {
+    final genres = _genres ?? const [];
+    const any = '';
+    final picked = await _menu<String>(anchor, [(any, 'Any genre', _genre == null), for (final g in genres) (g.id, g.name, g.id == _genre?.id)]);
+    if (picked == null || !mounted) return;
+    if (picked == any) {
+      if (_genre != null) _setFilters(clearGenre: true);
+    } else if (picked != _genre?.id) {
+      _setFilters(genre: genres.firstWhere((g) => g.id == picked));
+    }
+  }
+
+  Future<void> _pickLength(BuildContext anchor) async {
+    final late = minutesToBedtime(DateTime.now()) < 60;
+    final picked = await _menu<LengthFilter>(anchor, [
+      for (final l in LengthFilter.values)
+        if (l != LengthFilter.bedtime || !late || _length == l) (l, l.label, l == _length),
+    ]);
+    if (picked != null && picked != _length && mounted) _setFilters(length: picked);
+  }
+
+  Widget _reelView(BuildContext context) {
+    final api = AppScope.of(context).api;
+    final step = _posterW + _gap;
+    return SizedBox(
+      height: _posterH + 30,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final centre = box.maxWidth / 2 - _posterW / 2;
+          return ClipRect(
+            child: Stack(
+              children: [
+                // The reel is laid out once and only slid sideways; while it is moving fast
+                // it is smeared along its travel, the way the eye sees a spinning wheel.
+                AnimatedBuilder(
+                  animation: _offset,
+                  child: RepaintBoundary(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final it in _reel)
+                          Padding(
+                            padding: const EdgeInsets.only(right: _gap),
+                            child: SizedBox(
+                              width: _posterW,
+                              height: _posterH,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: Image(
+                                  image: cachedImage(api.posterUrl(it, maxHeight: _posterPixels).toString()),
+                                  fit: BoxFit.cover,
+                                  gaplessPlayback: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  builder: (context, reel) {
+                    final travel = _winner * step;
+                    _speed = ((_offset.value - _lastValue) * travel).abs();
+                    _lastValue = _offset.value;
+                    final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (_speed * 0.18).clamp(0.0, 8.0);
+                    final moved = Transform.translate(offset: Offset(centre - _offset.value * travel, 15), child: reel);
+                    return OverflowBox(
+                      alignment: Alignment.topLeft,
+                      minWidth: 0,
+                      maxWidth: double.infinity,
+                      minHeight: 0,
+                      maxHeight: double.infinity,
+                      child: blur < 0.6
+                          ? moved
+                          : ImageFiltered(
+                              imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: 0.01, tileMode: TileMode.decal),
+                              child: moved,
+                            ),
+                    );
+                  },
+                ),
+                // edges fade into the ground; the frame marks where it stops
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: BakedGradient(colors: [Ember.ground, Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.22, 0.78, 1]),
+                  ),
+                ),
+                Positioned(
+                  left: centre - 7,
+                  top: 8,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    width: _posterW + 14,
+                    height: _posterH + 14,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: _landed ? Ember.white : Ember.accent, width: 3),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _message(BuildContext context, String text, {bool retry = false}) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          _failed ? "COULDN'T REACH THE LIBRARY" : 'SPINNING…',
+          text,
+          textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.displayMedium?.copyWith(color: Ember.accent),
         ),
-        if (_failed) ...[const SizedBox(height: 14), EmberButton(label: 'Spin again', onPressed: _spinReel, autofocus: true)],
+        if (retry) ...[const SizedBox(height: 14), EmberButton(label: 'Spin again', onPressed: _start, autofocus: true)],
       ],
     ),
   );
+
+  Widget _channels(BuildContext context) => ChannelsView(onOpenItem: widget.onOpenItem);
 
   Widget _resultPanel(BuildContext context) {
     final it = _result!;
@@ -287,7 +591,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                     },
                   ),
                   const SizedBox(width: 10),
-                  EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinReel),
+                  EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinOnce),
                   const SizedBox(width: 10),
                   EmberButton(label: 'More Info', onPressed: () => widget.onOpenItem(it)),
                 ],
@@ -345,6 +649,229 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           ),
         );
       },
+    );
+  }
+
+  /// Double feature: the two films side by side as they are chosen, then why they go together,
+  /// the whole evening's length and Play / Spin again / Swap second.
+  Widget _doublePanel(BuildContext context) {
+    final first = _first, second = _second;
+    if (first == null) return _message(context, 'SPINNING…');
+    final total = (first.runTime?.inMinutes ?? 0) + intermissionMinutes + (second?.film.runTime?.inMinutes ?? 0);
+    String hm(int m) => m >= 60 ? '${m ~/ 60} h ${m % 60} min' : '$m min';
+    final done = second != null && !_seekingSecond;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 48),
+      child: Column(
+        children: [
+          // side by side, or one above the other in a narrow window
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 28,
+            runSpacing: 14,
+            children: [
+              _Feature(label: 'FEATURE PRESENTATION', film: first, onOpen: () => widget.onOpenItem(first)),
+              Text('+', style: Theme.of(context).textTheme.displayLarge?.copyWith(color: Ember.accent)),
+              second == null ? const _Feature(label: 'SECOND FEATURE') : _Feature(label: 'SECOND FEATURE', film: second.film, onOpen: () => widget.onOpenItem(second.film)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          AnimatedOpacity(
+            opacity: done ? 1 : 0,
+            duration: const Duration(milliseconds: 250),
+            child: Column(
+              children: [
+                Text(
+                  second?.reason ?? '',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 30, color: Ember.accent, letterSpacing: 1),
+                ),
+                const SizedBox(height: 2),
+                Text('${hm(total)} with a $intermissionMinutes-minute intermission', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+                const SizedBox(height: 14),
+                if (done)
+                  FocusTraversalGroup(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        EmberButton(label: 'Play double feature', icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onPressed: () => _playDouble(first, second.film)),
+                        const SizedBox(width: 10),
+                        EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinDouble),
+                        const SizedBox(width: 10),
+                        EmberButton(label: 'Swap second', icon: Icons.swap_horiz_rounded, onPressed: _swapSecond),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  /// Bumper, the first film, a ten-minute intermission, bumper, the second film.
+  Future<void> _playDouble(BaseItem first, BaseItem second) async {
+    await _stopTrailer();
+    if (!mounted) return;
+    await playProgramme(context, [
+      FilmStep(first),
+      PauseStep(
+        countdown: const Duration(minutes: intermissionMinutes),
+        builder: (context, controls) => Intermission(first: first, second: second, controls: controls),
+      ),
+      FilmStep(second),
+    ]);
+  }
+}
+
+/// One film of a double feature: its billing, poster, name, year, length and director. Without a
+/// film, an empty frame waiting for the reel. A click opens the film's page.
+class _Feature extends StatelessWidget {
+  const _Feature({required this.label, this.film, this.onOpen});
+
+  final String label;
+  final BaseItem? film;
+  final VoidCallback? onOpen;
+
+  static const _posterW = 120.0, _posterH = 180.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = film;
+    final api = AppScope.of(context).api;
+    final poster = f == null ? null : api.posterUrl(f, maxHeight: artPixels(context, _posterH));
+    return SizedBox(
+      width: 440,
+      height: _posterH,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: MouseRegion(
+          key: ValueKey(f?.id),
+          cursor: f == null ? MouseCursor.defer : SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onOpen,
+            child: Row(
+              children: [
+                Container(
+                  width: _posterW,
+                  height: _posterH,
+                  decoration: BoxDecoration(
+                    color: Ember.raised,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Ember.line),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: poster == null ? null : Image(image: cachedImage(poster.toString()), fit: BoxFit.cover, gaplessPlayback: true),
+                ),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 20, color: Ember.textMuted, letterSpacing: 3),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(f?.name.toUpperCase() ?? '…', maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 38)),
+                      if (f != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          [if (f.productionYear != null) '${f.productionYear}', if (f.runTime != null) '${f.runTime!.inMinutes} min'].join('   ·   '),
+                          style: const TextStyle(color: Ember.textMuted, fontSize: 15),
+                        ),
+                        if (f.directors.isNotEmpty)
+                          Text(
+                            'Directed by ${f.directors.first.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Ember.textMuted, fontSize: 15),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The interval between the two films: both posters, the second one's title, a countdown and
+/// Start now. Enter starts the second film at once; Esc ends the evening.
+class Intermission extends StatelessWidget {
+  const Intermission({super.key, required this.first, required this.second, required this.controls});
+
+  final BaseItem first, second;
+  final PauseControls controls;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = AppScope.of(context).api;
+    Widget poster(BaseItem f, {required bool next}) {
+      final url = api.posterUrl(f, maxHeight: artPixels(context, 330));
+      return Opacity(
+        opacity: next ? 1 : 0.45,
+        child: Container(
+          width: 220,
+          height: 330,
+          decoration: BoxDecoration(
+            color: Ember.raised,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: next ? Ember.white : Ember.line, width: next ? 3 : 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: url == null ? null : Image(image: cachedImage(url.toString()), fit: BoxFit.cover),
+        ),
+      );
+    }
+
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('INTERMISSION', style: Theme.of(context).textTheme.displayLarge?.copyWith(color: Ember.accent, fontSize: 84, letterSpacing: 6)),
+          const SizedBox(height: 26),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              poster(first, next: false),
+              const SizedBox(width: 40),
+              const Icon(Icons.arrow_forward_rounded, size: 44, color: Ember.textMuted),
+              const SizedBox(width: 40),
+              poster(second, next: true),
+            ],
+          ),
+          const SizedBox(height: 26),
+          Text('COMING UP: ${second.name.toUpperCase()}', textAlign: TextAlign.center, style: Theme.of(context).textTheme.displayMedium),
+          const SizedBox(height: 6),
+          ValueListenableBuilder<Duration>(
+            valueListenable: controls.remaining,
+            builder: (context, left, _) => Text(
+              'Starts in ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}',
+              style: const TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w700, fontSize: 22, color: Ember.text, fontFeatures: [ui.FontFeature.tabularFigures()]),
+            ),
+          ),
+          const SizedBox(height: 22),
+          FocusTraversalGroup(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                EmberButton(label: 'Start now', icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onPressed: controls.next),
+                const SizedBox(width: 10),
+                EmberButton(label: 'End the evening', onPressed: controls.exit),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
