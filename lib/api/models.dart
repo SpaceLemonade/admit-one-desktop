@@ -17,7 +17,7 @@ Map<String, String> _stringMap(Object? v) =>
 
 /// What the signed-in user has done with an item.
 class UserData {
-  const UserData({this.playedPercentage, this.playbackPositionTicks = 0, this.played = false, this.playCount = 0, this.isFavorite = false, this.unplayedItemCount});
+  const UserData({this.playedPercentage, this.playbackPositionTicks = 0, this.played = false, this.playCount = 0, this.isFavorite = false, this.unplayedItemCount, this.lastPlayedDate});
 
   final double? playedPercentage;
   final int playbackPositionTicks;
@@ -28,6 +28,9 @@ class UserData {
   /// For a series or season: episodes not watched yet.
   final int? unplayedItemCount;
 
+  /// When the user last finished or stopped watching it (the server keeps only the latest time).
+  final DateTime? lastPlayedDate;
+
   Duration get position => ticksToDuration(playbackPositionTicks);
 
   factory UserData.fromJson(Map<String, dynamic> j) => UserData(
@@ -37,6 +40,7 @@ class UserData {
         playCount: _int(j['PlayCount']) ?? 0,
         isFavorite: j['IsFavorite'] == true,
         unplayedItemCount: _int(j['UnplayedItemCount']),
+        lastPlayedDate: j['LastPlayedDate'] is String ? DateTime.tryParse(j['LastPlayedDate'] as String) : null,
       );
 }
 

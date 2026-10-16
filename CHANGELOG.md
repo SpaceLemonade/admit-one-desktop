@@ -24,6 +24,11 @@ The first version. Everything below is new.
 - The library's lists and artwork are kept on disk, so the app opens at once and refreshes in the
   background.
 
+- Stubs (in the user menu): every film you have watched, as the torn-off stub of an Admit One
+  ticket with the date you watched it, its running time and a serial number counted from your
+  first film. Above them, the year so far: films, hours, top genre and longest run of days in a
+  row with a film.
+
 ### Playback
 - Plays through mpv, straight from the original file by default.
 - On-screen controls: seek bar, audio and subtitle menus, audio delay in 10 ms steps, next

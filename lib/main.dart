@@ -28,6 +28,7 @@ import 'screens/library_screen.dart';
 import 'screens/roulette_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/sign_in_screen.dart';
+import 'screens/stubs_screen.dart';
 import 'screens/title_screen.dart';
 import 'theme/ember.dart';
 import 'screens/settings_screen.dart';
@@ -149,7 +150,7 @@ class _ShellState extends State<_Shell> {
         }
       } catch (_) {}
     });
-    // Development aid: ADMITONE_START=movies|shows|collections opens that screen at launch.
+    // Development aid: ADMITONE_START=movies|shows|collections|stubs opens that screen at launch.
     final start = Platform.environment['ADMITONE_START'];
     // Development aid: ADMITONE_CAST_DIALOG=1 opens the list of cast devices at start.
     if (Platform.environment['ADMITONE_CAST_DIALOG'] == '1') {
@@ -199,6 +200,10 @@ class _ShellState extends State<_Shell> {
     if (start != null) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) async {
+          if (start == 'stubs') {
+            _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => StubsScreen(active: TopBarItem.home, onTopBar: _goTo, onOpenItem: _openItem)));
+            return;
+          }
           // movies/shows: the first library of that kind
           if (start == 'movies' || start == 'shows') {
             final view = await _view(start == 'movies' ? 'movies' : 'tvshows');
@@ -431,6 +436,9 @@ class _ShellState extends State<_Shell> {
                               CastButton(onOpenRemote: _openCastRemote),
                               const SizedBox(width: 6),
                               UserMenu(
+                                onStubs: () => _nav.currentState!.push(
+                                  MaterialPageRoute<void>(builder: (_) => StubsScreen(active: _routes.activeTab, onTopBar: _goTo, onOpenItem: _openItem)),
+                                ),
                                 onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
                               ),
                             ],

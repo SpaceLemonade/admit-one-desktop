@@ -5,16 +5,19 @@ import '../app/app_scope.dart';
 import '../screens/approve_code.dart';
 import '../theme/ember.dart';
 
-enum _Choice { settings, approveCode, switchUser, signOut }
+enum _Choice { stubs, settings, approveCode, switchUser, signOut }
 
 /// The signed-in user at the end of the top bar: initial and name (the initial alone when the
 /// window is narrower than [compactBelow], where the bar is short of room). Enter or a click opens a menu:
-/// Settings, Sign in another device (approve its Quick Connect code), Switch user, Sign out.
+/// Stubs (every film watched), Settings, Sign in another device (approve its Quick Connect code), Switch user, Sign out.
 ///
 /// Switch user goes back to the sign-in screen and leaves this device signed in on the server.
 /// Sign out also ends the session on the server, when it is one this app signed in itself.
 class UserMenu extends StatefulWidget {
-  const UserMenu({super.key, required this.onSettings, this.compactBelow = 1100});
+  const UserMenu({super.key, this.onStubs, required this.onSettings, this.compactBelow = 1100});
+
+  /// Opens the Stubs page; without it the menu has no Stubs entry.
+  final VoidCallback? onStubs;
 
   /// Opens the Settings screen.
   final VoidCallback onSettings;
@@ -50,6 +53,7 @@ class _UserMenuState extends State<UserMenu> {
       constraints: const BoxConstraints(minWidth: _menuWidth, maxWidth: _menuWidth),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Ember.line)),
       items: [
+        if (widget.onStubs != null) item(_Choice.stubs, Icons.confirmation_number_outlined, 'Stubs'),
         item(_Choice.settings, Icons.settings_outlined, 'Settings'),
         item(_Choice.approveCode, Icons.phonelink_lock_outlined, 'Sign in another device'),
         item(_Choice.switchUser, Icons.switch_account_outlined, 'Switch user'),
@@ -58,6 +62,8 @@ class _UserMenuState extends State<UserMenu> {
     );
     if (!mounted || choice == null) return;
     switch (choice) {
+      case _Choice.stubs:
+        widget.onStubs?.call();
       case _Choice.settings:
         widget.onSettings();
       case _Choice.approveCode:
