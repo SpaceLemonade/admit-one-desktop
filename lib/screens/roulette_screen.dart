@@ -712,12 +712,13 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     );
   }
 
-  /// Bumper, the first film, a ten-minute intermission, bumper, the second film.
+  /// Bumper, the first film, "Let's All Go to the Lobby", a ten-minute intermission, bumper, the second film.
   Future<void> _playDouble(BaseItem first, BaseItem second) async {
     await _stopTrailer();
     if (!mounted) return;
     await playProgramme(context, [
       FilmStep(first),
+      lobbyClip,
       PauseStep(
         countdown: const Duration(minutes: intermissionMinutes),
         builder: (context, controls) => Intermission(first: first, second: second, controls: controls),

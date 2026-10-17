@@ -25,6 +25,8 @@ The first version. Everything below is new.
   genre. It says why they pair and how long the evening runs. Play runs the bumper, the first
   film, a ten-minute intermission (Start now, or End the evening), the bumper and the second
   film. Swap second keeps the first film and spins for another partner.
+- The intermission of a double feature opens with "Let's All Go to the Lobby" (1957), the classic
+  snack-bar cartoon, before the countdown. It comes with the app.
 - One fixed top bar; pages slide beneath it. Everything works from the keyboard (arrows, Enter,
   Esc) and with a mouse.
 - The library's lists and artwork are kept on disk, so the app opens at once and refreshes in the
