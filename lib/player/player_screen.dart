@@ -209,7 +209,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static (SleepTimer, DateTime)? _carriedSleep;
 
   late final Player _player = trackPlayer(Player(
-    configuration: const PlayerConfiguration(title: 'Admit One', bufferSize: 64 * 1024 * 1024, logLevel: MPVLogLevel.warn),
+    // (a phone keeps less in memory: home Wi-Fi refills it quickly)
+    configuration: PlayerConfiguration(title: 'Admit One', bufferSize: (isMobile ? 32 : 64) * 1024 * 1024, logLevel: MPVLogLevel.warn),
   ));
   late final VideoController _video = VideoController(_player, configuration: const VideoControllerConfiguration(enableHardwareAcceleration: true));
   final _focus = FocusNode();
@@ -382,7 +383,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _mpv.setProperty('hwdec', 'auto-safe');
     await _mpv.setProperty('video-sync', 'audio');
     await _mpv.setProperty('cache', 'yes');
-    await _mpv.setProperty('demuxer-max-bytes', '${256 * 1024 * 1024}');
+    await _mpv.setProperty('demuxer-max-bytes', '${(isMobile ? 96 : 256) * 1024 * 1024}');
     await _mpv.setProperty('demuxer-readahead-secs', '60');
     await _mpv.setProperty('sub-font', 'Hanken Grotesk');
     await _mpv.setProperty('sub-font-size', '46');
