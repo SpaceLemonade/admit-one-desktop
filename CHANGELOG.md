@@ -9,6 +9,18 @@ notice; internal work stays in the commit history. When a version is released, r
 
 The first version. Everything below is new.
 
+### On a phone (Android)
+- Admit One runs on Android phones. Tabs along the bottom (Home, Collections, each library,
+  Search, Roulette), a slim header with the cast button and your account, and pages laid out in
+  one column with phone-sized posters. The back gesture goes back a page, and from another tab
+  to Home.
+- The player turns the phone sideways and fills the screen, and keeps it awake. Tap to show or
+  hide the controls; double-tap the left or right side to go back or forward 10 seconds (more
+  taps add more). Audio, subtitles, quality, chapters, Play on… and the sleep timer are along the
+  bottom. Putting the phone away pauses the film.
+- Trailers that are only on YouTube open in the YouTube app.
+- The phone appears as "Admit One (Phone)" in other devices' Play on… lists.
+
 ### Browsing
 - Home with a featured banner, Continue Watching, Next Up, and a Recently Added row for each film
   and show library.
