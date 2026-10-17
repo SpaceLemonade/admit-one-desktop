@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api.dart';
+import '../player/player_screen.dart';
 import '../theme/ember.dart';
 import 'app_scope.dart';
 import 'form_factor.dart';
@@ -23,6 +24,19 @@ class FilmStep extends ProgrammeStep {
   final bool bumper;
   final bool resume;
 }
+
+/// A short clip that is not a library title ("Let's All Go to the Lobby" before an intermission):
+/// played in the player from [url] with nothing reported to the server. [url] may be a media_kit
+/// asset address, `asset:///assets/clips/…`, which works on every platform. Next skips it.
+class ClipStep extends ProgrammeStep {
+  const ClipStep(this.url, {required this.title});
+  final String url;
+  final String title;
+}
+
+/// "Let's All Go to the Lobby" (1957, public domain): the snack-bar cartoon played as an
+/// intermission begins. Bundled with the app.
+const lobbyClip = ClipStep('asset:///assets/clips/lobby.mp4', title: "Let's All Go to the Lobby");
 
 /// A full-screen card between titles (an intermission): [builder] draws it, given [PauseControls]
 /// to show the time left and to move on or leave. It moves on by itself after [countdown].
@@ -150,6 +164,11 @@ class _Programme {
           _last = item;
           onNowPlaying?.call(item);
           return route;
+        case ClipStep(:final url, :final title):
+          return MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'player'),
+            builder: (_) => PlayerScreen(url: url, title: title, onNext: _advance, nextLabel: 'Next', autoPlayNext: true),
+          );
         case PauseStep():
           return MaterialPageRoute<void>(settings: const RouteSettings(name: 'player'), builder: (_) => _PauseCard(step: step, next: _advance));
       }
