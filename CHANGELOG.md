@@ -96,6 +96,19 @@ The first version. Everything below is new.
   "Sign in another device" in the user menu takes the code a TV, phone or browser is showing.
 - User menu with Settings, Switch user and Sign out.
 
+### Security
+- Video streams from an `https://` server now refuse an invalid certificate, like the rest of the
+  app (mpv doesn't check unless told to). Android carries Mozilla's list of certificate
+  authorities for this.
+- Android: the sign-in is left out of cloud backups and transfers to a new phone.
+- Switch user now also ends the session on the server, as Sign out does.
+- A broken or hostile server can't make the app open other files or programs: converted streams
+  are only taken from the server's own address, only real YouTube links count as trailers, ids
+  in requests and in other devices' commands must be real Jellyfin ids, and replies, pictures
+  and Cast messages have size limits.
+- Server discovery prefers an answer giving its own address over one pointing elsewhere.
+- Picture-in-picture buttons can't be pressed by other apps on older Android versions.
+
 ### Installing
 - `tool/install.sh` installs for the current user with a launcher entry and icon.
 - `tool/install-phone.sh` builds and installs the Android version on a phone over USB.

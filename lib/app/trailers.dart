@@ -37,7 +37,7 @@ bool get canStreamOnline {
 /// The trailer to play for [item]: its best-named YouTube trailer, else the first trailer file on
 /// the server, else null. Online trailers need yt-dlp; without it only server files are used.
 Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item, {bool allowOnline = true}) async {
-  final online = [...item.remoteTrailers.where((t) => t.url.contains('youtube.com/') || t.url.contains('youtu.be/'))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
+  final online = [...item.remoteTrailers.where((t) => isYouTubeUrl(t.url))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
   if (online.isNotEmpty && allowOnline && canStreamOnline) return TrailerSource(url: online.first.url, online: true, name: online.first.name ?? 'Trailer');
   try {
     final local = await api.localTrailers(item.id);
@@ -55,8 +55,8 @@ Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item, {bool allo
 /// The YouTube link a phone hands to the YouTube app, when [item] has one (a phone can't stream
 /// YouTube in the app's own player: there is no yt-dlp).
 Uri? youTubeTrailer(BaseItem item) {
-  final online = [...item.remoteTrailers.where((t) => t.url.contains('youtube.com/') || t.url.contains('youtu.be/'))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
-  return online.isEmpty ? null : Uri.tryParse(online.first.url);
+  final online = [...item.remoteTrailers.where((t) => isYouTubeUrl(t.url))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
+  return online.isEmpty ? null : Uri.parse(online.first.url).replace(scheme: 'https');
 }
 
 /// Opens a YouTube trailer in the YouTube app (or the browser). False when it couldn't.

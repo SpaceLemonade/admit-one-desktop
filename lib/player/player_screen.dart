@@ -18,8 +18,13 @@ import 'live_players.dart';
 import 'picture_in_picture.dart';
 import 'sleep_timer.dart';
 
-/// True for links mpv should hand to yt-dlp rather than fetch itself.
-bool isYouTubeUrl(String url) => url.contains('youtube.com/') || url.contains('youtu.be/');
+/// True for links mpv should hand to yt-dlp rather than fetch itself: web links on YouTube's own
+/// hosts only (older metadata still has http ones). Trailer links come from the server's metadata;
+/// anything else is never given to yt-dlp or to another app.
+bool isYouTubeUrl(String url) {
+  final u = Uri.tryParse(url);
+  return u != null && (u.scheme == 'https' || u.scheme == 'http') && const {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'}.contains(u.host.toLowerCase());
+}
 
 /// Best H.264 video up to 1080p plus best audio, so playback stays on the hardware decoder.
 const youtubeFormat = 'bv*[height<=1080][vcodec^=avc1]+ba/b[height<=1080]/b';
@@ -379,6 +384,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
 
   Future<void> _start() async {
+    await secureMpv(_mpv);
     await _mpv.setProperty('audio-delay', (_audioDelayMs / 1000).toString());
     await _mpv.setProperty('hwdec', 'auto-safe');
     await _mpv.setProperty('video-sync', 'audio');

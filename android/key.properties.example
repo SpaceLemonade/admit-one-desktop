@@ -1,0 +1,9 @@
+# Copy to android/key.properties (never committed) to sign release builds with the project's key.
+# Make the key once, keep it and its passwords somewhere safe and backed up: losing it means
+# published apps can never be updated, and anyone holding it can publish "updates".
+#   keytool -genkeypair -v -keystore ~/keys/admit-one-release.jks -alias admit-one \
+#     -keyalg RSA -keysize 4096 -validity 10000
+storeFile=/home/you/keys/admit-one-release.jks
+storePassword=...
+keyAlias=admit-one
+keyPassword=...

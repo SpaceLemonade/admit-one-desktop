@@ -287,6 +287,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       if (!mounted || _result?.id != it.id) return;
       if (source != null) {
         final p = trackPlayer(Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error)));
+        await secureMpv(p.platform);
         final v = VideoController(p);
         if (source.online) {
           final mpv = p.platform as dynamic;

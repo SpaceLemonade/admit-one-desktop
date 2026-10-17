@@ -153,6 +153,11 @@ ImageProvider cachedImage(String url) {
 
 final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 15);
 
+/// The largest picture fetched (a 4K backdrop is 1–3 MB), and how long one may take: a server
+/// sending endless data must not fill the memory or the disk.
+const _maxPictureBytes = 24 << 20;
+const _pictureTimeout = Duration(seconds: 30);
+
 @immutable
 class _CachedImage extends ImageProvider<_CachedImage> {
   const _CachedImage(this.url);
@@ -174,12 +179,15 @@ class _CachedImage extends ImageProvider<_CachedImage> {
     } catch (_) {}
     if (bytes == null || bytes.isEmpty) {
       final request = await _http.getUrl(Uri.parse(url));
-      final response = await request.close();
-      if (response.statusCode != 200) {
-        await response.drain<void>();
+      final response = await request.close().timeout(_pictureTimeout);
+      if (response.statusCode != 200 || response.contentLength > _maxPictureBytes) {
+        await response.drain<void>().catchError((_) {});
         throw HttpException('picture request failed with ${response.statusCode}', uri: Uri.parse(url).replace(query: ''));
       }
-      bytes = await consolidateHttpClientResponseBytes(response);
+      // a picture without a stated size is still cut off once it is clearly not a picture
+      bytes = await consolidateHttpClientResponseBytes(response, onBytesReceived: (got, _) {
+        if (got > _maxPictureBytes) throw HttpException('picture larger than $_maxPictureBytes bytes', uri: Uri.parse(url).replace(query: ''));
+      }).timeout(_pictureTimeout);
       unawaited(_save(file, bytes));
     }
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);

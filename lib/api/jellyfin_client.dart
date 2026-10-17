@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -122,7 +123,18 @@ class JellyfinClient {
     return u;
   }
 
+  /// Whether [path] is one of the app's own addresses on the server. Ids from the server, or from
+  /// another device's command, are put into paths; one that isn't really an id ("../Users/...", or
+  /// carrying ?, # or an escape) would aim the request, with this user's key, somewhere else.
+  static bool isSafePath(String path) =>
+      path.startsWith('/') && !path.contains(RegExp(r'[?#%\\\s]')) && !path.split('/').any((s) => s == '.' || s == '..');
+
+  /// The most a reply may hold. A library's longest list is a few megabytes; anything near this is
+  /// a broken or hostile server, and reading it all would exhaust the phone's memory.
+  static const maxReplyBytes = 64 << 20;
+
   Uri _uri(String path, [Map<String, Object?> query = const {}]) {
+    if (!isSafePath(path)) throw ArgumentError.value(path, 'path', 'not an address of this app');
     final q = <String, String>{};
     query.forEach((k, v) {
       if (v == null) return;
@@ -174,21 +186,37 @@ class JellyfinClient {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
     }
-    final http.Response response;
+    final int status;
+    final List<int> bytes;
     try {
-      response = await http.Response.fromStream(await _http.send(request).timeout(timeout)).timeout(timeout);
+      final streamed = await _http.send(request).timeout(timeout);
+      status = streamed.statusCode;
+      bytes = await _readCapped(streamed.stream, maxReplyBytes).timeout(timeout);
     } on SocketException catch (e) {
       throw JellyfinException(0, method, path, 'cannot reach the server: ${e.message}');
+    } on _TooLarge {
+      throw JellyfinException(0, method, path, 'the reply was larger than $maxReplyBytes bytes');
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final text = response.body.length > 300 ? '${response.body.substring(0, 300)}...' : response.body;
-      throw JellyfinException(response.statusCode, method, path, text);
+    if (status < 200 || status >= 300) {
+      final body = utf8.decode(bytes, allowMalformed: true);
+      final text = body.length > 300 ? '${body.substring(0, 300)}...' : body;
+      throw JellyfinException(status, method, path, text);
     }
-    if (response.bodyBytes.isEmpty) return null;
-    final text = utf8.decode(response.bodyBytes);
+    if (bytes.isEmpty) return null;
+    final text = utf8.decode(bytes);
     final decoded = jsonDecode(text);
     if (cache != null) cache.write(cacheKey!, text);
     return decoded;
+  }
+
+  /// Reads [stream] whole, giving up once it passes [limit] bytes.
+  static Future<List<int>> _readCapped(Stream<List<int>> stream, int limit) async {
+    final out = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      out.add(chunk);
+      if (out.length > limit) throw const _TooLarge();
+    }
+    return out.takeBytes();
   }
 
   Future<Map<String, dynamic>> _getMap(String path, [Map<String, Object?> query = const {}]) async {
@@ -528,10 +556,15 @@ class JellyfinClient {
 
   /// The converted stream the server offered for [source], or null when it offered none.
   /// The server's own path and query are kept exactly: they already carry the access key.
+  /// Only an address on this same server is taken: anything else (another host, or a scheme
+  /// such as file:// that would have mpv open something on this device) is refused.
   Uri? transcodeUrl(MediaSource source) {
     final path = source.transcodingUrl;
     if (path == null || path.isEmpty) return null;
-    return Uri.parse(path.contains('://') ? path : '$serverUrl${path.startsWith('/') ? '' : '/'}$path');
+    final server = Uri.parse(serverUrl);
+    final url = path.contains('://') ? Uri.tryParse(path) : Uri.tryParse('$serverUrl${path.startsWith('/') ? '' : '/'}$path');
+    if (url == null || url.scheme != server.scheme || url.host != server.host || url.port != server.port) return null;
+    return url;
   }
 
   /// Tells the server to stop converting for [playSessionId] and delete its temporary files.
@@ -711,3 +744,8 @@ class _CacheUse {
 
 /// What [JellyfinClient.userDataChanges] reports: which kind of mark changed.
 enum UserDataChange { favorite, played }
+
+/// A reply over [JellyfinClient.maxReplyBytes].
+class _TooLarge implements Exception {
+  const _TooLarge();
+}

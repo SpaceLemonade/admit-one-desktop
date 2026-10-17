@@ -1,5 +1,5 @@
 name: admit_one
-description: "A new Flutter project."
+description: "Admit One: a Jellyfin client for Linux and Android phones, played through mpv."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -67,6 +67,7 @@ flutter:
   assets:
     - assets/brand/
     - assets/clips/
+    - assets/certs/cacert.pem
 
   fonts:
     - family: BebasNeue

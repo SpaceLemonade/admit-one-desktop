@@ -29,6 +29,7 @@ class ServerInfo {
 /// network (one small packet each). Returns an empty list when nothing answers; never throws.
 Future<List<ServerInfo>> discoverServers({Duration wait = const Duration(seconds: 2), int port = 7359, List<InternetAddress>? targets}) async {
   final found = <String, ServerInfo>{};
+  final trusted = <String>{}; // servers whose entry came from the server itself
   RawDatagramSocket? socket;
   try {
     socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
@@ -40,7 +41,14 @@ Future<List<ServerInfo>> discoverServers({Duration wait = const Duration(seconds
         final packet = socket!.receive();
         if (packet == null) return;
         final server = parseDiscoveryReply(packet.data);
-        if (server != null) found.putIfAbsent(server.id ?? server.address, () => server);
+        if (server == null) return;
+        // Anything on the network can answer, and claim to be any server. An answer giving its
+        // own address is believed over one pointing somewhere else, so another device can't
+        // replace the real server's entry with an address of its choosing.
+        final key = server.id ?? server.address;
+        final own = Uri.tryParse(server.address)?.host == packet.address.address;
+        if (!found.containsKey(key) || (own && !trusted.contains(key))) found[key] = server;
+        if (own) trusted.add(key);
       },
       onError: (Object _) {},
       onDone: () => done.isCompleted ? null : done.complete(),
@@ -93,7 +101,9 @@ ServerInfo? parseDiscoveryReply(List<int> data) {
     final j = jsonDecode(utf8.decode(data));
     if (j is! Map) return null;
     final address = j['Address'];
-    if (address is! String || !address.contains('://')) return null;
+    if (address is! String) return null;
+    final scheme = Uri.tryParse(address)?.scheme;
+    if (scheme != 'http' && scheme != 'https') return null;
     final name = j['Name'];
     return ServerInfo(address: address.replaceAll(RegExp(r'/+$'), ''), name: name is String && name.isNotEmpty ? name : address, id: j['Id'] is String ? j['Id'] as String : null);
   } on Object {

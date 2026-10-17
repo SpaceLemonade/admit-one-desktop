@@ -328,7 +328,7 @@ void main() {
       expect(scope.client.value, isNotNull, reason: 'this computer stays signed in');
     });
 
-    testWidgets('Switch user signs out here only', (tester) async {
+    testWidgets('Switch user signs out here and ends the saved session on the server', (tester) async {
       final scope = await show(tester, bar());
       await tester.runAsync(() => scope.store.save(scope.client.value!.session!));
       await tester.tap(find.text('Sam Carter'));
@@ -339,7 +339,8 @@ void main() {
         await tester.pump();
       }
       expect(scope.client.value, isNull);
-      expect(calls, isEmpty, reason: 'the server session is left alone');
+      // the key it held is useless afterwards, whoever may have copied it
+      expect(calls, ['POST /Sessions/Logout']);
       expect(await tester.runAsync(() => scope.store.load()), isNull);
     });
 

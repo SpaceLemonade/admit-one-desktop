@@ -316,6 +316,12 @@ class CastSession {
     var at = 0;
     while (bytes.length - at >= 4) {
       final length = ByteData.sublistView(bytes, at, at + 4).getUint32(0);
+      // Cast messages are small (the protocol caps them at 64 KB); a device claiming more is
+      // broken or hostile, and waiting for it would pile its bytes up in memory
+      if (length > 64 * 1024) {
+        _end();
+        return;
+      }
       if (bytes.length - at - 4 < length) break;
       _onMessage(decodeCastMessage(Uint8List.sublistView(bytes, at + 4, at + 4 + length)));
       at += 4 + length;

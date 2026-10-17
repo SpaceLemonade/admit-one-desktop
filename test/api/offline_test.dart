@@ -338,12 +338,13 @@ void main() {
       expect(c.transcodeUrl(source).toString(), 'http://pi:8096$path', reason: 'the server\'s path and query are kept exactly');
     });
 
-    test('playback info: conversion can be forced; an absolute transcoding address is used as it is', () async {
-      final c = client((_) => {'MediaSources': [{'Id': 's', 'SupportsDirectPlay': false, 'TranscodingUrl': 'https://cdn.example/v/master.m3u8?x=1'}]});
+    test('playback info: conversion can be forced; an absolute transcoding address on the server is used as it is (one on another host is refused)', () async {
+      final c = client((_) => {'MediaSources': [{'Id': 's', 'SupportsDirectPlay': false, 'TranscodingUrl': 'http://pi:8096/v/master.m3u8?x=1'}]});
       final info = await c.playbackInfo('i1', enableDirectPlay: false, enableDirectStream: false, maxStreamingBitrate: 1000000);
       final body = jsonDecode(seen.single.body) as Map<String, dynamic>;
       expect([body['EnableDirectPlay'], body['EnableDirectStream'], body['EnableTranscoding']], [false, false, true]);
-      expect(c.transcodeUrl(info.mediaSources.single).toString(), 'https://cdn.example/v/master.m3u8?x=1');
+      expect(c.transcodeUrl(info.mediaSources.single).toString(), 'http://pi:8096/v/master.m3u8?x=1');
+      expect(c.transcodeUrl(const MediaSource(id: 's', transcodingUrl: 'https://cdn.example/v/master.m3u8?x=1')), isNull);
     });
 
     test('stop encoding, and the play method on reports', () async {

@@ -21,6 +21,29 @@ Future<void> findMobileFolders() async {
   if (!isMobile) return;
   mobileConfigBase = (await getApplicationSupportDirectory()).path;
   mobileCacheBase = (await getApplicationCacheDirectory()).path;
+  await _placeCertificates();
+}
+
+/// On a phone: the certificate authorities mpv checks https servers against, as a file (mpv there
+/// can't see the system's own). Null on the laptop, where mpv uses the system's.
+String? mpvCaFile;
+
+Future<void> _placeCertificates() async {
+  try {
+    final bundle = await rootBundle.load('assets/certs/cacert.pem');
+    final file = File('$mobileConfigBase/cacert.pem');
+    final bytes = bundle.buffer.asUint8List(bundle.offsetInBytes, bundle.lengthInBytes);
+    // written again whenever an update brings a different list
+    if (!file.existsSync() || file.lengthSync() != bytes.length) await file.writeAsBytes(bytes, flush: true);
+    mpvCaFile = file.path;
+  } catch (_) {}
+}
+
+/// Settings every mpv player gets: https servers must show a valid certificate (mpv's own default
+/// is not to check, which would hand the access key in a stream's address to anyone in between).
+Future<void> secureMpv(dynamic mpv) async {
+  await mpv.setProperty('tls-verify', 'yes');
+  if (mpvCaFile != null) await mpv.setProperty('tls-ca-file', mpvCaFile);
 }
 
 const _screen = MethodChannel('admitone/screen');

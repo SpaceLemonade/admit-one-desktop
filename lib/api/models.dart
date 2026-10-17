@@ -9,8 +9,9 @@ Duration ticksToDuration(int ticks) => Duration(microseconds: ticks ~/ 10);
 int durationToTicks(Duration d) => d.inMicroseconds * 10;
 
 T? _as<T>(Object? v) => v is T ? v : null;
-int? _int(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
-double? _double(Object? v) => v is num ? v.toDouble() : null;
+// (a number too large for JSON's doubles arrives as infinity, which can't become an int: missing)
+int? _int(Object? v) => v is int ? v : (v is num && v.isFinite ? v.toInt() : null);
+double? _double(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
 List<String> _strings(Object? v) => v is List ? v.whereType<String>().toList() : const [];
 Map<String, String> _stringMap(Object? v) =>
     v is Map ? {for (final e in v.entries) if (e.value is String) e.key.toString(): e.value as String} : const {};

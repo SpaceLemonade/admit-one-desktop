@@ -1,6 +1,6 @@
 // Live: Roulette's picks and double-feature pairings against a real server, timed (a Raspberry Pi
 // is slow to answer heavy lists). Nothing is played and nothing in the library changes.
-//   ADMITONE_TEST_SERVER=http://192.0.2.10:8096 ADMITONE_TEST_TOKEN=... ADMITONE_TEST_USER=<user id> flutter test test/roulette_live_test.dart
+//   ADMITONE_TEST_SERVER=http://jellyfin.local:8096 ADMITONE_TEST_TOKEN=... ADMITONE_TEST_USER=<user id> flutter test test/roulette_live_test.dart
 import 'dart:io';
 
 import 'package:admit_one/api/api.dart';

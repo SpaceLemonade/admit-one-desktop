@@ -11,8 +11,8 @@ enum _Choice { stubs, settings, approveCode, switchUser, signOut }
 /// window is narrower than [compactBelow], where the bar is short of room). Enter or a click opens a menu:
 /// Stubs (every film watched), Settings, Sign in another device (approve its Quick Connect code), Switch user, Sign out.
 ///
-/// Switch user goes back to the sign-in screen and leaves this device signed in on the server.
-/// Sign out also ends the session on the server, when it is one this app signed in itself.
+/// Both go back to the sign-in screen (which remembers the server) and end the session on the
+/// server, when it is one this app signed in itself.
 class UserMenu extends StatefulWidget {
   const UserMenu({super.key, this.onStubs, required this.onSettings, this.compactBelow = 1100});
 
@@ -72,18 +72,7 @@ class _UserMenuState extends State<UserMenu> {
       case _Choice.switchUser:
         await scope.signOut();
       case _Choice.signOut:
-        // Only a session this app signed in (and so saved) is ended on the server. A token that
-        // came from elsewhere is left alone: ending it could break whatever else relies on it.
-        final api = scope.client.value;
-        final saved = await scope.store.load();
-        if (api != null && saved != null && saved.accessToken == api.accessToken) {
-          try {
-            await api.signOut();
-          } on Object {
-            // the server is unreachable: signing out locally is still right
-          }
-        }
-        await scope.signOut();
+        await scope.signOut(); // (ends the session on the server too, when this app made it)
     }
   }
 

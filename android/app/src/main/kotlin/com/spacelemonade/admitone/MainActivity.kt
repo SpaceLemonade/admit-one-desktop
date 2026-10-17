@@ -30,8 +30,14 @@ class MainActivity : FlutterActivity() {
     private var stopped = false
     private var leftPipAt = 0L
 
+    // The small window's buttons come back as broadcasts. Before Android 13 a receiver registered
+    // here can't be closed to other apps, so each button also carries this run's secret, which
+    // only the system (holding our PendingIntents) has: anything else sending the action is ignored.
+    private val secret = java.util.UUID.randomUUID().toString()
+
     private val actions = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getStringExtra(EXTRA_SECRET) != secret) return
             pip?.invokeMethod("action", intent.getStringExtra(EXTRA_ACTION))
         }
     }
@@ -91,7 +97,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun action(name: String, icon: Int, title: String, code: Int): RemoteAction {
-        val intent = Intent(ACTION_PIP).setPackage(packageName).putExtra(EXTRA_ACTION, name)
+        val intent = Intent(ACTION_PIP).setPackage(packageName).putExtra(EXTRA_ACTION, name).putExtra(EXTRA_SECRET, secret)
         val pending = PendingIntent.getBroadcast(this, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return RemoteAction(Icon.createWithResource(this, icon), title, title, pending)
     }
@@ -162,5 +168,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val ACTION_PIP = "com.spacelemonade.admitone.PIP_ACTION"
         private const val EXTRA_ACTION = "action"
+        private const val EXTRA_SECRET = "secret"
     }
 }

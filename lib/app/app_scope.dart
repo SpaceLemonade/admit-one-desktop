@@ -41,8 +41,20 @@ class AppScope extends InheritedWidget {
     await store.save(c.session!);
   }
 
+  /// Sign out here (Switch user and Sign out both come here). The session is ended on the server
+  /// too, when it is one this app signed in and saved: its key is then useless to anyone who
+  /// copied it. A key that came from elsewhere is left alone, as something else may rely on it.
   Future<void> signOut() async {
     await cast.disconnect(); // what is playing on the TV was started with this account
+    final api = client.value;
+    final saved = await store.load();
+    if (api != null && saved != null && api.accessToken != null && saved.accessToken == api.accessToken) {
+      try {
+        await api.signOut().timeout(const Duration(seconds: 5));
+      } on Object {
+        // the server is unreachable: signing out here is still right
+      }
+    }
     await store.clear();
     DiskCache.clearReplies(); // the saved lists belong to the account that just left
     client.value = null;

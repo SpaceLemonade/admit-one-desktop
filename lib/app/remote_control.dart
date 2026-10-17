@@ -33,7 +33,10 @@ class RemoteShow extends RemoteCommand {
   final String itemId;
 }
 
-Duration _ticks(Object? v) => v is num ? Duration(microseconds: v ~/ 10) : Duration.zero;
+Duration _ticks(Object? v) => v is num && v.isFinite && v >= 0 ? Duration(microseconds: v ~/ 10) : Duration.zero;
+
+/// Jellyfin's ids: 32 hex digits, or a GUID with dashes. Anything else in a command is not taken.
+final _id = RegExp(r'^[0-9a-fA-F]{32}$|^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 
 /// The command in one message from the server's live connection, or null for anything else
 /// (keep-alives, news about other sessions, commands this app does not take).
@@ -45,6 +48,7 @@ RemoteCommand? parseRemoteCommand(Map<String, dynamic> message) {
       final ids = data['ItemIds'];
       final command = data['PlayCommand'];
       if (ids is! List || ids.isEmpty || (command != null && command != 'PlayNow')) return null; // queueing is not offered
+      if (!ids.every((id) => id is String && _id.hasMatch(id))) return null;
       return RemotePlay([for (final id in ids) '$id'], start: _ticks(data['StartPositionTicks']));
     case 'Playstate':
       final command = data['Command'];
@@ -52,7 +56,8 @@ RemoteCommand? parseRemoteCommand(Map<String, dynamic> message) {
       return RemotePlaystate(command, seekTo: data['SeekPositionTicks'] == null ? null : _ticks(data['SeekPositionTicks']));
     case 'GeneralCommand':
       final args = data['Arguments'];
-      if (data['Name'] == 'DisplayContent' && args is Map && args['ItemId'] is String) return RemoteShow(args['ItemId'] as String);
+      final id = args is Map ? args['ItemId'] : null;
+      if (data['Name'] == 'DisplayContent' && id is String && _id.hasMatch(id)) return RemoteShow(id);
       return null;
   }
   return null;

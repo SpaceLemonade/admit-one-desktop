@@ -34,18 +34,30 @@ void main() {
     RemoteCommand? parse(String type, Object data) => parseRemoteCommand({'MessageType': type, 'Data': data});
 
     test('Play now, from a position', () {
-      final c = parse('Play', {'ItemIds': ['m1', 'm2'], 'PlayCommand': 'PlayNow', 'StartPositionTicks': 1200000000}) as RemotePlay;
-      expect(c.itemIds, ['m1', 'm2']);
+      final c = parse('Play', {'ItemIds': ['0123456789abcdef0123456789abcdef', 'fedcba9876543210fedcba9876543210'], 'PlayCommand': 'PlayNow', 'StartPositionTicks': 1200000000}) as RemotePlay;
+      expect(c.itemIds, ['0123456789abcdef0123456789abcdef', 'fedcba9876543210fedcba9876543210']);
       expect(c.start, const Duration(minutes: 2));
-      expect((parse('Play', {'ItemIds': ['m1']}) as RemotePlay).start, Duration.zero);
+      expect((parse('Play', {'ItemIds': ['0123456789abcdef0123456789abcdef']}) as RemotePlay).start, Duration.zero);
     });
 
     test('queueing, an empty list and unknown messages are not commands', () {
-      expect(parse('Play', {'ItemIds': ['m1'], 'PlayCommand': 'PlayNext'}), isNull);
+      expect(parse('Play', {'ItemIds': ['0123456789abcdef0123456789abcdef'], 'PlayCommand': 'PlayNext'}), isNull);
       expect(parse('Play', {'ItemIds': <String>[]}), isNull);
       expect(parse('Sessions', {'x': 1}), isNull);
       expect(parse('GeneralCommand', {'Name': 'GoHome', 'Arguments': <String, String>{}}), isNull);
       expect(parseRemoteCommand({'MessageType': 'ForceKeepAlive', 'Data': 60}), isNull);
+    });
+
+    test('ids that are not Jellyfin ids, and impossible numbers, are not taken', () {
+      // an "id" that would point a request elsewhere on the server, with this user's key
+      expect(parse('Play', {'ItemIds': ['../../Users/u1/Items'], 'PlayCommand': 'PlayNow'}), isNull);
+      expect(parse('Play', {'ItemIds': ['0123456789abcdef0123456789abcdef', 'x?y']}), isNull);
+      expect(parse('GeneralCommand', {'Name': 'DisplayContent', 'Arguments': {'ItemId': '../Library'}}), isNull);
+      // a GUID with dashes is an id too
+      expect(parse('Play', {'ItemIds': ['01234567-89ab-cdef-0123-456789abcdef']}), isA<RemotePlay>());
+      // a number too big for JSON arrives as infinity: no position rather than a crash
+      expect((parse('Play', {'ItemIds': ['0123456789abcdef0123456789abcdef'], 'StartPositionTicks': double.infinity}) as RemotePlay).start, Duration.zero);
+      expect((parse('Playstate', {'Command': 'Seek', 'SeekPositionTicks': -5}) as RemotePlaystate).seekTo, Duration.zero);
     });
 
     test('pause, stop, seek; and showing a title', () {
@@ -53,7 +65,7 @@ void main() {
       final seek = parse('Playstate', {'Command': 'Seek', 'SeekPositionTicks': 300000000}) as RemotePlaystate;
       expect(seek.seekTo, const Duration(seconds: 30));
       expect((parse('Playstate', {'Command': 'Stop'}) as RemotePlaystate).seekTo, isNull);
-      expect((parse('GeneralCommand', {'Name': 'DisplayContent', 'Arguments': {'ItemId': 'm1', 'ItemType': 'Movie'}}) as RemoteShow).itemId, 'm1');
+      expect((parse('GeneralCommand', {'Name': 'DisplayContent', 'Arguments': {'ItemId': '0123456789abcdef0123456789abcdef', 'ItemType': 'Movie'}}) as RemoteShow).itemId, '0123456789abcdef0123456789abcdef');
     });
   });
 
@@ -105,7 +117,7 @@ void main() {
       expect(opened.single.toString(), 'ws://pi:8096/socket?deviceId=dev1', reason: 'no key in the address');
       expect(signed.single['Authorization'], allOf(contains('DeviceId="dev1"'), contains('Token="tok"')));
       expect(calls, ['POST /Sessions/Capabilities/Full']);
-      sockets.single.say('Play', {'ItemIds': ['m1'], 'PlayCommand': 'PlayNow', 'StartPositionTicks': 0});
+      sockets.single.say('Play', {'ItemIds': ['0123456789abcdef0123456789abcdef'], 'PlayCommand': 'PlayNow', 'StartPositionTicks': 0});
       sockets.single.say('UserDataChanged', {'UserId': 'u1'});
       sockets.single.incoming.add('not json');
       await settle();
