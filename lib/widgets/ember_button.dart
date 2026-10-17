@@ -28,6 +28,7 @@ class EmberButton extends StatefulWidget {
 class _EmberButtonState extends State<EmberButton> {
   bool _focused = false;
   bool _hovered = false;
+  bool _down = false; // a finger is on it: it dips a little, so a touch is felt
 
   void _press() {
     if (!widget.busy) widget.onPressed?.call();
@@ -41,7 +42,7 @@ class _EmberButtonState extends State<EmberButton> {
     final foreground = lit || widget.primary ? Ember.groundDeep : Ember.white;
     final round = widget.label == null;
     Widget child = AnimatedScale(
-      scale: _focused ? 1.05 : 1,
+      scale: _down ? 0.95 : (_focused ? 1.05 : 1),
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOut,
       child: AnimatedContainer(
@@ -108,7 +109,14 @@ class _EmberButtonState extends State<EmberButton> {
         actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _press())},
         onShowFocusHighlight: (v) => setState(() => _focused = v),
         onShowHoverHighlight: (v) => setState(() => _hovered = v),
-        child: GestureDetector(onTap: _press, behavior: HitTestBehavior.opaque, child: child),
+        child: GestureDetector(
+          onTap: _press,
+          onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+          onTapUp: (_) => setState(() => _down = false),
+          onTapCancel: () => setState(() => _down = false),
+          behavior: HitTestBehavior.opaque,
+          child: child,
+        ),
       ),
     );
   }

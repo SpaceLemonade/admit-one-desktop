@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../app/disk_cache.dart';
+import '../app/form_factor.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/genres.dart';
@@ -226,6 +227,7 @@ class _Hero extends StatelessWidget {
             if (it.officialRating != null) it.officialRating!,
             if (it.runTime != null) '${it.runTime!.inMinutes} min',
           ].join('   ');
+    if (phoneLayout) return _phone(context, it, backdrop, facts);
     final narrow = MediaQuery.sizeOf(context).width < 1000;
     return SizedBox(
       height: narrow ? 360 : 440,
@@ -277,6 +279,50 @@ class _Hero extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  /// On a phone: the artwork across the top, fading into the ground, and the words under it.
+  Widget _phone(BuildContext context, BaseItem? it, Uri? backdrop, String facts) {
+    final t = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AspectRatio(
+          aspectRatio: 16 / 10,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (backdrop != null) Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+              const BakedGradient(vertical: true, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.55, 1]),
+            ],
+          ),
+        ),
+        if (it != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(gutter(0), 0, gutter(0), 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('NEW TO YOUR LIBRARY', style: TextStyle(fontFamily: Ember.textFont, fontSize: 12, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
+                const SizedBox(height: 2),
+                Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.displayLarge?.copyWith(fontSize: 42)),
+                const SizedBox(height: 4),
+                Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 14)),
+                const SizedBox(height: 8),
+                Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: t.bodyMedium),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(child: EmberButton(label: 'Play', icon: Icons.play_arrow_rounded, primary: true, onPressed: () => onPlay(it))),
+                    const SizedBox(width: 10),
+                    Expanded(child: EmberButton(label: 'More Info', icon: Icons.info_outline_rounded, onPressed: () => onMore(it))),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

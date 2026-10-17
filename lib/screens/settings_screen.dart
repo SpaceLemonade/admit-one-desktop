@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app/app_scope.dart';
 import '../app/settings.dart';
 import '../app/trailers.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import '../widgets/top_bar.dart';
 import 'approve_code.dart';
@@ -70,7 +71,7 @@ class SettingsScreen extends StatelessWidget {
           listenable: s,
           builder: (context, _) => FocusTraversalGroup(
             child: ListView(
-              padding: EdgeInsets.fromLTRB(54, TopBarHost.isHosting(context) ? 10 : 40, 54, 48),
+              padding: EdgeInsets.fromLTRB(phoneLayout ? 0 : 54, phoneLayout ? 4 : (TopBarHost.isHosting(context) ? 10 : 40), phoneLayout ? 0 : 54, 48),
               children: [
                 Align(
                   alignment: Alignment.topLeft,
@@ -79,7 +80,7 @@ class SettingsScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(padding: const EdgeInsets.only(left: 16), child: Text('SETTINGS', style: t.displayMedium)),
+                        Padding(padding: const EdgeInsets.only(left: 16), child: Text('SETTINGS', style: t.displayMedium!.copyWith(fontSize: phoneLayout ? 34 : null))),
                         section('Sound'),
                         _Row(
                           title: 'Audio delay',
@@ -106,7 +107,7 @@ class SettingsScreen extends StatelessWidget {
                           onStep: (step) => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, step),
                           onActivate: () => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, 1),
                         ),
-                        section('Playback and window'),
+                        section(phoneLayout ? 'Playback' : 'Playback and window'),
                         _Row(
                           title: 'Streaming quality',
                           note: 'Original plays every file as it is: best at home. The smaller picture sizes have the server convert the video to fit a slower connection, which needs a server strong enough to do it.',
@@ -119,8 +120,9 @@ class SettingsScreen extends StatelessWidget {
                         _skipRow('Intros', 'When an episode reaches its opening titles: do nothing, show a Skip button, or skip them without asking. Needs a server that marks them.', s.skipIntros, (v) => s.skipIntros = v),
                         _skipRow('End credits', 'The same for the credits at the end.', s.skipCredits, (v) => s.skipCredits = v),
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
-                        toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
-                        toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
+                        // (a phone opens trailers in the YouTube app, and has no window)
+                        if (!phoneLayout) toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
+                        if (!phoneLayout) toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
                         section('Home'),
                         toggle('Hide watched in home rows', 'Leave watched films and finished shows out of My List and the genre rows. Continue watching and Next up are not affected.', s.hideWatchedInRows, (v) => s.hideWatchedInRows = v),
                         section('Account'),
@@ -251,19 +253,31 @@ class _RowState extends State<_Row> {
             margin: const EdgeInsets.symmetric(vertical: 2),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(color: _focused ? Ember.white : (_hovered ? Ember.raised : Colors.transparent), borderRadius: BorderRadius.circular(12)),
-            child: Row(
+            // a phone has no room beside the words for a value with arrows: it goes under them
+            child: phoneLayout && !widget.isSwitch
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.title, style: t.titleLarge!.copyWith(fontSize: 17, color: strong)),
+                      const SizedBox(height: 2),
+                      Text(widget.note, style: t.bodyMedium!.copyWith(color: soft)),
+                      const SizedBox(height: 10),
+                      value,
+                    ],
+                  )
+                : Row(
               children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.title, style: t.titleLarge!.copyWith(fontSize: 18, color: strong)),
+                      Text(widget.title, style: t.titleLarge!.copyWith(fontSize: phoneLayout ? 17 : 18, color: strong)),
                       const SizedBox(height: 2),
                       Text(widget.note, style: t.bodyMedium!.copyWith(color: soft)),
                     ],
                   ),
                 ),
-                const SizedBox(width: 24),
+                SizedBox(width: phoneLayout ? 14 : 24),
                 value,
               ],
             ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import '../widgets/media_row.dart';
 import '../widgets/top_bar.dart';
@@ -131,15 +132,15 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             TopBar(active: TopBarItem.search, onSelect: widget.onTopBar),
             Padding(
-              padding: const EdgeInsets.fromLTRB(54, 6, 54, 18),
+              padding: EdgeInsets.fromLTRB(gutter(54), phoneLayout ? 10 : 6, gutter(54), phoneLayout ? 12 : 18),
               child: Row(
                 children: [
-                  Text('SEARCH', style: t.displayMedium),
-                  const SizedBox(width: 28),
+                  // (a phone has the tab bar's label, and needs the room for the field)
+                  if (!phoneLayout) ...[Text('SEARCH', style: t.displayMedium), const SizedBox(width: 28)],
                   Flexible(
                     child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: _fieldBox(t)),
                   ),
-                  const SizedBox(width: 18),
+                  if (_searching) SizedBox(width: phoneLayout ? 12 : 18),
                   if (_searching) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Ember.accent)),
                 ],
               ),
@@ -147,13 +148,14 @@ class _SearchScreenState extends State<SearchScreen> {
             Expanded(
               child: note != null
                   ? Padding(
-                      padding: const EdgeInsets.fromLTRB(54, 8, 54, 0),
+                      padding: EdgeInsets.fromLTRB(gutter(54), 8, gutter(54), 0),
                       child: Text(note, style: t.bodyLarge!.copyWith(color: Ember.textMuted)),
                     )
                   : Focus(
                       focusNode: _results,
                       child: ListView(
                         padding: const EdgeInsets.only(bottom: 40),
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
                           for (final g in _groups)
                             MediaRow(

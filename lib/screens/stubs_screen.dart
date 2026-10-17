@@ -7,6 +7,7 @@ import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/stubs.dart';
 import '../app/transitions.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import '../widgets/top_bar.dart';
 
@@ -78,9 +79,9 @@ class _StubsScreenState extends State<StubsScreen> {
         slivers: [
           SliverToBoxAdapter(child: _Header(recap: recap, total: stubs.length)),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(46, 8, 46, 48),
+            padding: EdgeInsets.fromLTRB(gutter(46), 8, gutter(46), 48),
             sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 420, mainAxisSpacing: 24, crossAxisSpacing: 24, childAspectRatio: _StubCard.aspect),
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 420, mainAxisSpacing: phoneLayout ? 16 : 24, crossAxisSpacing: 24, childAspectRatio: _StubCard.aspect),
               itemCount: stubs.length,
               itemBuilder: (context, i) => _StubCard(stub: stubs[i], autofocus: i == 0, onOpen: () => widget.onOpenItem(stubs[i].film)),
             ),
@@ -100,14 +101,14 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget figure(String value, String label) => Padding(
-      padding: const EdgeInsets.only(right: 38),
+      padding: EdgeInsets.only(right: phoneLayout ? 26 : 38),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(value.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 40, height: 1, color: Ember.accent, letterSpacing: 1)),
+            child: Text(value.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: Ember.titleFont, fontSize: phoneLayout ? 34 : 40, height: 1, color: Ember.accent, letterSpacing: 1)),
           ),
           const SizedBox(height: 2),
           Text(label, style: const TextStyle(color: Ember.textMuted, fontSize: 14)),
@@ -115,14 +116,14 @@ class _Header extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(54, 6, 54, 14),
+      padding: EdgeInsets.fromLTRB(gutter(54), phoneLayout ? 10 : 6, gutter(54), 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(child: Text('STUBS', style: Theme.of(context).textTheme.displayMedium)),
+              Expanded(child: Text('STUBS', style: Theme.of(context).textTheme.displayMedium!.copyWith(fontSize: phoneLayout ? 34 : null))),
               Text(total == 1 ? '1 film watched' : '$total films watched', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
             ],
           ),

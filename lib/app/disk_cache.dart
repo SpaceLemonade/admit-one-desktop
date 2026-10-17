@@ -8,6 +8,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart';
 
 import '../api/api.dart';
+import 'form_factor.dart';
 
 /// Development aid: with ADMITONE_FRAMES=1, prints [what] with the same clock as the slow-frame
 /// lines, so a stall can be matched to what happened just before it.
@@ -28,6 +29,7 @@ abstract final class DiskCache {
   static final Directory root = _root();
 
   static Directory _root() {
+    if (mobileCacheBase != null) return Directory('$mobileCacheBase${Platform.pathSeparator}admit-one');
     final env = Platform.environment;
     final base = env['XDG_CACHE_HOME'] ?? (Platform.isWindows ? (env['LOCALAPPDATA'] ?? '.') : '${env['HOME'] ?? '.'}/.cache');
     return Directory('$base${Platform.pathSeparator}admit-one');
@@ -42,7 +44,7 @@ abstract final class DiskCache {
     _private = true;
     try {
       root.createSync(recursive: true);
-      if (!Platform.isWindows) Process.runSync('chmod', ['700', root.path]);
+      if (!Platform.isWindows && !isMobile) Process.runSync('chmod', ['700', root.path]);
     } catch (_) {}
   }
 

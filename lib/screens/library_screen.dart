@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/disk_cache.dart';
+import '../app/form_factor.dart';
 import '../app/genres.dart';
 import '../app/transitions.dart';
 import '../theme/ember.dart';
@@ -141,7 +142,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         children: [
           TopBar(active: widget.active, onSelect: widget.onTopBar),
           Padding(
-            padding: const EdgeInsets.fromLTRB(54, 6, 54, 6),
+            padding: EdgeInsets.fromLTRB(gutter(54), phoneLayout ? 10 : 6, gutter(54), 6),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -150,20 +151,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     (_focused?.name ?? _title).toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.displayMedium,
+                    style: Theme.of(context).textTheme.displayMedium!.copyWith(fontSize: phoneLayout ? 34 : null),
                   ),
                 ),
-                const SizedBox(width: 24),
-                Text(_total == null ? '' : '$_total items', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+                SizedBox(width: phoneLayout ? 12 : 24),
+                Text(_total == null ? '' : '$_total items', style: TextStyle(color: Ember.textMuted, fontSize: phoneLayout ? 13 : 15)),
               ],
             ),
           ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final columns = (box.maxWidth / 190).floor().clamp(3, 8);
-                final cardWidth = (box.maxWidth - 2 * 42) / columns - 12;
+                // (a phone: three across, the posters' own titles instead of captions)
+                final side = phoneLayout ? gutter(0) - 6 : 42.0;
+                final columns = (box.maxWidth / (phoneLayout ? 130 : 190)).floor().clamp(3, 8);
+                final cardWidth = (box.maxWidth - 2 * side) / columns - 12;
                 final cardHeight = cardWidth * 3 / 2;
+                final captionRoom = phoneLayout ? 0 : 44;
                 return FocusTraversalGroup(
                   policy: ReadingOrderTraversalPolicy(),
                   child: NotificationListener<ScrollNotification>(
@@ -172,10 +176,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       return false;
                     },
                     child: GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(42, 4, 42, 40),
+                      padding: EdgeInsets.fromLTRB(side, 4, side, 40),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
-                        childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + 44),
+                        childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + captionRoom),
                       ),
                       itemCount: _items.length,
                       itemBuilder: (context, i) {
@@ -183,7 +187,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         return PosterCard(
                           item: it,
                           height: cardHeight,
-                          autofocus: i == 0,
+                          captionMode: phoneLayout ? CaptionMode.never : CaptionMode.focused,
+                          autofocus: i == 0 && !phoneLayout,
                           imageUrl: widget.artFor == null
                               ? api.posterUrl(it, maxHeight: artPixels(context, cardHeight))
                               : widget.artFor!(api, it, artPixels(context, cardHeight)),

@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api/api.dart';
 import '../player/player_screen.dart';
 import 'app_scope.dart';
+import 'form_factor.dart';
 
 /// Where a title's trailer comes from: a YouTube link streamed online (the default), or a trailer
 /// file on the server as a fallback.
@@ -50,10 +52,32 @@ Future<TrailerSource?> findTrailer(JellyfinClient api, BaseItem item, {bool allo
   return null;
 }
 
-/// Play [item]'s trailer full-window. Does nothing when there is none.
+/// The YouTube link a phone hands to the YouTube app, when [item] has one (a phone can't stream
+/// YouTube in the app's own player: there is no yt-dlp).
+Uri? youTubeTrailer(BaseItem item) {
+  final online = [...item.remoteTrailers.where((t) => t.url.contains('youtube.com/') || t.url.contains('youtu.be/'))]..sort((a, b) => _rank(a).compareTo(_rank(b)));
+  return online.isEmpty ? null : Uri.tryParse(online.first.url);
+}
+
+/// Opens a YouTube trailer in the YouTube app (or the browser). False when it couldn't.
+Future<bool> openYouTubeTrailer(Uri url) async {
+  try {
+    return await launchUrl(url, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Play [item]'s trailer full-window. Does nothing when there is none. On a phone, a trailer that
+/// is only on YouTube opens in the YouTube app.
 Future<void> playTrailer(BuildContext context, BaseItem item) async {
   final scope = AppScope.of(context);
   final source = await findTrailer(scope.api, item, allowOnline: scope.settings.streamTrailersOnline);
+  if (source == null && isMobile) {
+    final youTube = youTubeTrailer(item);
+    if (youTube != null) await openYouTubeTrailer(youTube);
+    return;
+  }
   if (source == null || !context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'player'), builder: (_) => PlayerScreen(url: source.url, title: '${item.name}: trailer')));
 }

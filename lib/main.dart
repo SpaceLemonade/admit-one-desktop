@@ -17,6 +17,7 @@ import 'cast/cast_controller.dart';
 import 'cast/cast_discovery.dart';
 import 'app/collections.dart';
 import 'app/disk_cache.dart';
+import 'app/form_factor.dart';
 import 'app/genres.dart';
 import 'app/playback.dart';
 import 'app/remote_actions.dart';
@@ -42,7 +43,9 @@ Future<void> main() async {
   sinceStart.elapsed; // start the clock used by the timing aid
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  await windowManager.ensureInitialized();
+  await findMobileFolders();
+  await browseUpright();
+  if (!isMobile) await windowManager.ensureInitialized();
   final store = SessionStore();
   final deviceId = await store.deviceId();
   var session = await store.load();
@@ -57,17 +60,22 @@ Future<void> main() async {
   DiskCache.keepPrivate();
   unawaited(DiskCache.prune());
   final settings = Settings.load();
-  if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
-  // Closing the window or ending the app must stop a film cleanly, or the server keeps converting.
-  await windowManager.setPreventClose(true);
-  windowManager.addListener(_CloseHandler());
-  for (final signal in [ProcessSignal.sigterm, ProcessSignal.sigint]) {
-    signal.watch().listen((_) async {
-      await stopPlaybackForExit();
-      await stopCastForExit();
-      await disposePlayersForExit();
-      exit(0);
-    });
+  if (isMobile) {
+    // A phone has no window to close: the system ends the app. Tell the server first when it can.
+    AppLifecycleListener(onDetach: () => unawaited(stopPlaybackForExit()));
+  } else {
+    if (settings.startFullscreen) unawaited(windowManager.setFullScreen(true));
+    // Closing the window or ending the app must stop a film cleanly, or the server keeps converting.
+    await windowManager.setPreventClose(true);
+    windowManager.addListener(_CloseHandler());
+    for (final signal in [ProcessSignal.sigterm, ProcessSignal.sigint]) {
+      signal.watch().listen((_) async {
+        await stopPlaybackForExit();
+        await stopCastForExit();
+        await disposePlayersForExit();
+        exit(0);
+      });
+    }
   }
   // Development aid: ADMITONE_FRAMES=1 prints every frame that took longer than one refresh at 60 Hz.
   if (Platform.environment['ADMITONE_FRAMES'] == '1') {
@@ -132,7 +140,9 @@ class _ShellState extends State<_Shell> {
   /// Lets the user's other devices play things here ("Play on…" from the TV or a phone).
   RemoteControl? _remote;
 
-  Future<void> _toggleFullscreen() async => windowManager.setFullScreen(!await windowManager.isFullScreen());
+  Future<void> _toggleFullscreen() async {
+    if (!isMobile) await windowManager.setFullScreen(!await windowManager.isFullScreen());
+  }
 
   void _back() {
     final nav = _nav.currentState!;
@@ -401,8 +411,92 @@ class _ShellState extends State<_Shell> {
     }
   }
 
+  /// The right end of the bar: the cast button and the user menu.
+  Widget _trailing() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CastButton(onOpenRemote: _openCastRemote),
+          const SizedBox(width: 6),
+          UserMenu(
+            onStubs: () => _nav.currentState!.push(
+              MaterialPageRoute<void>(builder: (_) => StubsScreen(active: _routes.activeTab, onTopBar: _goTo, onOpenItem: _openItem)),
+            ),
+            onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+          ),
+        ],
+      );
+
+  /// The pages, under the bar (or, on a phone, between the header and the tab bar).
+  Widget _pages() => TopBarHost(
+        child: Navigator(
+          key: _nav,
+          observers: [_routes],
+          onGenerateRoute: (_) => MaterialPageRoute(
+            builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+          ),
+        ),
+      );
+
+  /// The phone's tabs, left to right: the same destinations as the laptop's bar.
+  List<PhoneTab> get _phoneTabs {
+    final tab = _routes.activeTab;
+    return [
+      PhoneTab(label: 'Home', icon: Icons.home_rounded, selected: tab == TopBarItem.home, onTap: () => _goTo(TopBarItem.home)),
+      if (_showCollections)
+        PhoneTab(label: 'Collections', icon: Icons.collections_bookmark_outlined, selected: tab == TopBarItem.collections, onTap: () => _goTo(TopBarItem.collections)),
+      for (final lib in _barLibraries)
+        PhoneTab(
+          label: lib.name,
+          icon: PhoneTabBar.iconFor(lib.kind),
+          selected: tab == TopBarItem.library && _routes.activeLibraryId == lib.id,
+          onTap: () => _goToLibrary(lib),
+        ),
+      PhoneTab(label: 'Search', icon: Icons.search_rounded, selected: tab == TopBarItem.search, onTap: () => _goTo(TopBarItem.search)),
+      PhoneTab(label: 'Roulette', icon: Icons.shuffle_rounded, selected: tab == TopBarItem.roulette, onTap: () => _goTo(TopBarItem.roulette)),
+    ];
+  }
+
+  /// The phone's back gesture: back a page; from another tab's own page, to Home; from Home, out
+  /// of the app.
+  void _phoneBack() {
+    final nav = _nav.currentState;
+    if (nav == null) return;
+    if (!_routes.onTabRoot) {
+      nav.maybePop();
+    } else if (_routes.depth > 1) {
+      _goTo(TopBarItem.home);
+    } else {
+      SystemNavigator.pop();
+    }
+  }
+
+  /// The phone layout: header, pages, tab bar. The player has the whole screen.
+  Widget _phoneShell(BuildContext context) {
+    final chrome = !_routes.inPlayer;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _phoneBack();
+      },
+      child: Material(
+        color: Ember.ground,
+        child: Column(
+          children: [
+            if (chrome) PhoneHeader(onBack: _routes.onTabRoot ? null : _back, trailing: _trailing()),
+            Expanded(
+              // the header and tab bar take the status and navigation bars' room
+              child: MediaQuery.removePadding(context: context, removeTop: chrome, removeBottom: chrome, child: _pages()),
+            ),
+            if (chrome) PhoneTabBar(tabs: _phoneTabs),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (phoneLayout) return _phoneShell(context);
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.f11): _FullscreenIntent(),
@@ -436,19 +530,7 @@ class _ShellState extends State<_Shell> {
                           onSelect: _goTo,
                           onBack: _routes.depth > 1 ? _back : null,
                           activeFocusNode: _barFocus,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CastButton(onOpenRemote: _openCastRemote),
-                              const SizedBox(width: 6),
-                              UserMenu(
-                                onStubs: () => _nav.currentState!.push(
-                                  MaterialPageRoute<void>(builder: (_) => StubsScreen(active: _routes.activeTab, onTopBar: _goTo, onOpenItem: _openItem)),
-                                ),
-                                onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-                              ),
-                            ],
-                          ),
+                          trailing: _trailing(),
                         ),
                 ),
                 Expanded(
@@ -466,15 +548,7 @@ class _ShellState extends State<_Shell> {
                             onBack: () => _routes.onTabRoot ? _stepTab(-1) : _back(),
                             canGoForward: (overRow) => !overRow && !_routes.inPlayer && _routes.onTabRoot && _tabIndex < _tabs.length - 1,
                             onForward: () => _stepTab(1),
-                            child: TopBarHost(
-                              child: Navigator(
-                                key: _nav,
-                                observers: [_routes],
-                                onGenerateRoute: (_) => MaterialPageRoute(
-                                  builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
-                                ),
-                              ),
-                            ),
+                            child: _pages(),
                           ),
                         ),
                       ),

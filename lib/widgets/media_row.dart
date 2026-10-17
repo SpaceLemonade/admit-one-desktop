@@ -7,6 +7,7 @@ import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/disk_cache.dart';
 import '../app/transitions.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import 'poster_card.dart';
 import 'swipe_back.dart';
@@ -122,6 +123,11 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
   Widget build(BuildContext context) {
     super.build(context);
     final api = AppScope.of(context).api;
+    // A phone shows smaller cards, posters without captions and wide cards always with theirs.
+    final phone = phoneLayout;
+    final height = phone ? (widget.height * 0.76).roundToDouble() : widget.height;
+    final captions = !phone ? CaptionMode.focused : (widget.wide ? CaptionMode.always : CaptionMode.never);
+    final inset = phone ? gutter(0) - 6 : widget.horizontalPadding; // (each card has 6 px of its own)
     if (!_started) {
       _started = true;
       _start();
@@ -138,18 +144,18 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(widget.horizontalPadding + 12, 0, 48, 2),
-                  child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+                  padding: EdgeInsets.fromLTRB(phone ? gutter(0) : widget.horizontalPadding + 12, 0, phone ? gutter(0) : 48, 2),
+                  child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontSize: phone ? 18 : null)),
                 ),
                 SizedBox(
-                  height: widget.height + 12 + 44,
+                  height: height + 12 + (captions == CaptionMode.never ? 0 : 44),
                   child: items == null
                       ? const SizedBox.shrink()
                       : FocusTraversalGroup(
                           policy: ReadingOrderTraversalPolicy(),
                           child: ListView.builder(
                             scrollDirection: Axis.horizontal,
-                            padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
+                            padding: EdgeInsets.symmetric(horizontal: inset),
                             itemCount: items.length + (widget.seeAll != null && items.isNotEmpty ? 1 : 0),
                             itemBuilder: (context, i) {
                               if (i == items.length) {
@@ -157,8 +163,9 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                                 return PosterCard(
                                   item: all,
                                   wide: widget.wide,
-                                  height: widget.height,
-                                  imageUrl: api.posterUrl(all, maxHeight: artPixels(context, widget.height)),
+                                  height: height,
+                                  captionMode: captions,
+                                  imageUrl: api.posterUrl(all, maxHeight: artPixels(context, height)),
                                   overlayLabel: 'See all',
                                   caption: 'See all',
                                   subcaption: all.name,
@@ -174,12 +181,13 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                               return PosterCard(
                                 item: it,
                                 wide: widget.wide,
-                                height: widget.height,
+                                height: height,
+                                  captionMode: captions,
                                 autofocus: widget.autofocusFirst && i == 0,
                                 imageUrl: widget.wide
-                                    ? (api.backdropUrl(it, maxWidth: artPixels(context, widget.height * 16 / 9)) ??
-                                          api.posterUrl(it, maxHeight: artPixels(context, widget.height)))
-                                    : api.posterUrl(it, maxHeight: artPixels(context, widget.height)),
+                                    ? (api.backdropUrl(it, maxWidth: artPixels(context, height * 16 / 9)) ??
+                                          api.posterUrl(it, maxHeight: artPixels(context, height)))
+                                    : api.posterUrl(it, maxHeight: artPixels(context, height)),
                                 progress: pct == null ? null : pct / 100,
                                 caption: caption,
                                 subcaption: sub,

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app/disk_cache.dart';
 import '../api/api.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 
 /// One card in a row: artwork with rounded corners, a white outline and a slight lift when it has
@@ -21,6 +22,7 @@ class PosterCard extends StatefulWidget {
     this.onFocus,
     this.autofocus = false,
     this.overlayLabel,
+    this.captionMode = CaptionMode.focused,
   });
 
   final BaseItem item;
@@ -36,6 +38,9 @@ class PosterCard extends StatefulWidget {
 
   /// A name drawn over the bottom of the artwork (for tiles whose picture doesn't say what they are).
   final String? overlayLabel;
+
+  /// When the caption under the artwork shows.
+  final CaptionMode captionMode;
 
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -85,7 +90,7 @@ class _PosterCardState extends State<PosterCard> {
           builder: (context) {
             return GestureDetector(
               onTap: () {
-                Focus.of(context).requestFocus();
+                if (!phoneLayout) Focus.of(context).requestFocus(); // (a touch leaves no highlight behind)
                 widget.onOpen();
               },
               child: SizedBox(
@@ -179,8 +184,9 @@ class _PosterCardState extends State<PosterCard> {
                         ),
                       ),
                     ),
+                    if (widget.captionMode != CaptionMode.never)
                     AnimatedOpacity(
-                      opacity: _focused ? 1 : 0,
+                      opacity: _focused || widget.captionMode == CaptionMode.always ? 1 : 0,
                       duration: const Duration(milliseconds: 160),
                       child: Padding(
                         padding: const EdgeInsets.only(left: 6, top: 2),
@@ -217,4 +223,16 @@ class _PosterCardState extends State<PosterCard> {
       ),
     );
   }
+}
+
+/// When a card's caption (title and a detail) shows under its artwork.
+enum CaptionMode {
+  /// Under the selected card only (the laptop: arrows or the pointer select).
+  focused,
+
+  /// Always (on a phone, under the wide cards whose picture doesn't name the episode).
+  always,
+
+  /// Never, and no room is kept for it (posters on a phone, which carry their title).
+  never,
 }

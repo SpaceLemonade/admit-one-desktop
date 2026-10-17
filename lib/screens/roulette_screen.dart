@@ -16,6 +16,7 @@ import '../app/roulette.dart';
 import '../app/trailers.dart';
 import '../player/live_players.dart';
 import '../player/player_screen.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
@@ -50,7 +51,9 @@ class RouletteScreen extends StatefulWidget {
 class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProviderStateMixin {
   static const _reelSize = 30;
   static const _winner = 25;
-  static const _posterW = 150.0, _posterH = 225.0, _gap = 14.0;
+  static const _gap = 14.0;
+  static double get _posterW => phoneLayout ? 120 : 150;
+  static double get _posterH => phoneLayout ? 180 : 225;
 
   // remembered between visits while the app runs
   static RouletteMode _mode = RouletteMode.spin;
@@ -354,6 +357,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   /// The mode switch on the left, the filters on the right.
   Widget _controls(BuildContext context) {
     final filters = _mode != RouletteMode.channels;
+    if (phoneLayout) return _phoneControls(context, filters);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 48),
       child: FocusTraversalGroup(
@@ -387,6 +391,58 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// On a phone: the three modes as one segmented strip across the screen, the filters as two
+  /// equal buttons under it.
+  Widget _phoneControls(BuildContext context, bool filters) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: gutter(0)),
+      child: Column(
+        children: [
+          Container(
+            height: 42,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(color: Ember.groundDeep, borderRadius: BorderRadius.circular(21)),
+            child: Row(
+              children: [
+                for (final m in RouletteMode.values)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => _setMode(m),
+                      behavior: HitTestBehavior.opaque,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: m == _mode ? Ember.accent : Colors.transparent, borderRadius: BorderRadius.circular(18)),
+                        child: Text(m.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 14, color: m == _mode ? Ember.groundDeep : Ember.text)),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (filters) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Builder(
+                    builder: (context) => EmberButton(icon: Icons.theater_comedy_outlined, label: _genre?.name ?? 'Any genre', primary: _genre != null, onPressed: () => _pickGenre(context)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Builder(
+                    builder: (context) => EmberButton(icon: Icons.schedule_rounded, label: _length.label, primary: _length != LengthFilter.any, onPressed: () => _pickLength(context)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -562,7 +618,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     return LayoutBuilder(
       builder: (context, box) {
         final narrow = box.maxWidth < 1000;
-        final trailerWidth = narrow ? (box.maxWidth - 60).clamp(240.0, 480.0) : 480.0;
+        final trailerWidth = phoneLayout ? box.maxWidth - 2 * gutter(0) : (narrow ? (box.maxWidth - 60).clamp(240.0, 480.0) : 480.0);
         final details = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -571,13 +627,40 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
               it.name.toUpperCase(),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: narrow ? 40 : 52),
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: phoneLayout ? 36 : (narrow ? 40 : 52)),
             ),
             const SizedBox(height: 4),
             Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
             const SizedBox(height: 10),
             Text(it.overview ?? '', maxLines: 4, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 18),
+            if (phoneLayout)
+              // a phone: Play across the width, the other two side by side under it
+              Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: EmberButton(
+                      label: 'Play',
+                      icon: Icons.play_arrow_rounded,
+                      primary: true,
+                      onPressed: () async {
+                        await _stopTrailer();
+                        if (context.mounted) await playItem(context, it);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinOnce)),
+                      const SizedBox(width: 10),
+                      Expanded(child: EmberButton(label: 'More Info', icon: Icons.info_outline_rounded, onPressed: () => widget.onOpenItem(it))),
+                    ],
+                  ),
+                ],
+              )
+            else
             FocusTraversalGroup(
               child: Row(
                 children: [
@@ -611,16 +694,19 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           child: _trailerView != null
               ? Video(controller: _trailerView!, controls: NoVideoControls, fill: Colors.black)
               : Center(
-                  child: Text(
-                    _trailerLooked ? 'NO TRAILER FOR THIS ONE' : '',
-                    style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.textMuted),
-                  ),
+                  child: _trailerLooked && isMobile && youTubeTrailer(it) != null
+                      // a phone: the trailer is on YouTube only, and opens in the YouTube app
+                      ? EmberButton(label: 'Watch the trailer', icon: Icons.smart_display_outlined, onPressed: () => openYouTubeTrailer(youTubeTrailer(it)!))
+                      : Text(
+                          _trailerLooked ? 'NO TRAILER FOR THIS ONE' : '',
+                          style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.textMuted),
+                        ),
                 ),
         );
         if (narrow) {
           // A half-screen tile: details on top, the trailer underneath, scrolling if need be.
           return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 30),
+            padding: EdgeInsets.symmetric(horizontal: gutter(30)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -661,7 +747,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     String hm(int m) => m >= 60 ? '${m ~/ 60} h ${m % 60} min' : '$m min';
     final done = second != null && !_seekingSecond;
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 48),
+      padding: EdgeInsets.symmetric(horizontal: gutter(48)),
       child: Column(
         children: [
           // side by side, or one above the other in a narrow window
@@ -669,10 +755,10 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 28,
-            runSpacing: 14,
+            runSpacing: phoneLayout ? 4 : 14,
             children: [
               _Feature(label: 'FEATURE PRESENTATION', film: first, onOpen: () => widget.onOpenItem(first)),
-              Text('+', style: Theme.of(context).textTheme.displayLarge?.copyWith(color: Ember.accent)),
+              Text('+', style: Theme.of(context).textTheme.displayLarge?.copyWith(color: Ember.accent, fontSize: phoneLayout ? 36 : null)),
               second == null ? const _Feature(label: 'SECOND FEATURE') : _Feature(label: 'SECOND FEATURE', film: second.film, onOpen: () => widget.onOpenItem(second.film)),
             ],
           ),
@@ -685,12 +771,26 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                 Text(
                   second?.reason ?? '',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 30, color: Ember.accent, letterSpacing: 1),
+                  style: TextStyle(fontFamily: Ember.titleFont, fontSize: phoneLayout ? 26 : 30, color: Ember.accent, letterSpacing: 1),
                 ),
                 const SizedBox(height: 2),
                 Text('${hm(total)} with a $intermissionMinutes-minute intermission', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
                 const SizedBox(height: 14),
-                if (done)
+                if (done && phoneLayout)
+                  Column(
+                    children: [
+                      SizedBox(width: double.infinity, child: EmberButton(label: 'Play double feature', icon: Icons.play_arrow_rounded, primary: true, onPressed: () => _playDouble(first, second.film))),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(child: EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinDouble)),
+                          const SizedBox(width: 10),
+                          Expanded(child: EmberButton(label: 'Swap second', icon: Icons.swap_horiz_rounded, onPressed: _swapSecond)),
+                        ],
+                      ),
+                    ],
+                  )
+                else if (done)
                   FocusTraversalGroup(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -736,7 +836,8 @@ class _Feature extends StatelessWidget {
   final BaseItem? film;
   final VoidCallback? onOpen;
 
-  static const _posterW = 120.0, _posterH = 180.0;
+  static double get _posterW => phoneLayout ? 84 : 120;
+  static double get _posterH => phoneLayout ? 126 : 180;
 
   @override
   Widget build(BuildContext context) {
@@ -744,7 +845,7 @@ class _Feature extends StatelessWidget {
     final api = AppScope.of(context).api;
     final poster = f == null ? null : api.posterUrl(f, maxHeight: artPixels(context, _posterH));
     return SizedBox(
-      width: 440,
+      width: phoneLayout ? MediaQuery.sizeOf(context).width - 2 * gutter(0) : 440,
       height: _posterH,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
@@ -766,7 +867,7 @@ class _Feature extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: poster == null ? null : Image(image: cachedImage(poster.toString()), fit: BoxFit.cover, gaplessPlayback: true),
                 ),
-                const SizedBox(width: 18),
+                SizedBox(width: phoneLayout ? 14 : 18),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -777,7 +878,7 @@ class _Feature extends StatelessWidget {
                         style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 20, color: Ember.textMuted, letterSpacing: 3),
                       ),
                       const SizedBox(height: 4),
-                      Text(f?.name.toUpperCase() ?? '…', maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 38)),
+                      Text(f?.name.toUpperCase() ?? '…', maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: phoneLayout ? 28 : 38)),
                       if (f != null) ...[
                         const SizedBox(height: 4),
                         Text(
@@ -833,7 +934,11 @@ class Intermission extends StatelessWidget {
       );
     }
 
-    return Center(
+    // (scaled down to fit a phone held sideways; the laptop has room)
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: FittedBox(
+      fit: BoxFit.scaleDown,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -871,6 +976,7 @@ class Intermission extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

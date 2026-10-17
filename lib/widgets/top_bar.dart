@@ -309,3 +309,111 @@ class _BackArrowState extends State<_BackArrow> {
     );
   }
 }
+
+/// The phone's header: back arrow (when there is somewhere to go back to), the ticket, and at the
+/// right the cast button and the user menu. Sits under the status bar.
+class PhoneHeader extends StatelessWidget {
+  const PhoneHeader({super.key, this.onBack, required this.trailing});
+
+  final VoidCallback? onBack;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(onBack == null ? 12 : 4, MediaQuery.paddingOf(context).top + 2, 10, 2),
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            if (onBack != null)
+              IconButton(
+                onPressed: onBack,
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back_rounded, color: Ember.white),
+              ),
+            Image.asset('assets/brand/ticket.png', height: 40, filterQuality: FilterQuality.medium, semanticLabel: 'Admit One'),
+            const Spacer(),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One destination in the phone's tab bar.
+class PhoneTab {
+  const PhoneTab({required this.label, required this.icon, required this.selected, required this.onTap});
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+}
+
+/// The phone's tab bar along the bottom: Home, Collections, each library, Search, Roulette. The
+/// lit tab has an orange pill behind its icon.
+class PhoneTabBar extends StatelessWidget {
+  const PhoneTabBar({super.key, required this.tabs});
+
+  final List<PhoneTab> tabs;
+
+  /// The icon for a library pill, from its kind.
+  static IconData iconFor(String? kind) => switch (kind) {
+        'movies' => Icons.movie_outlined,
+        'tvshows' => Icons.tv_rounded,
+        'boxsets' => Icons.collections_bookmark_outlined,
+        'homevideos' => Icons.videocam_outlined,
+        'musicvideos' => Icons.music_video_outlined,
+        _ => Icons.folder_outlined,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(color: Ember.groundDeep, border: Border(top: BorderSide(color: Color(0x33FFFFFF), width: 0.5))),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            children: [
+              for (final t in tabs)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: t.selected,
+                    label: t.label,
+                    child: InkResponse(
+                      onTap: t.onTap,
+                      radius: 36,
+                      highlightColor: Colors.transparent,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            width: 52,
+                            height: 30,
+                            decoration: BoxDecoration(color: t.selected ? Ember.accent : Colors.transparent, borderRadius: BorderRadius.circular(15)),
+                            child: Icon(t.icon, size: 22, color: t.selected ? Ember.groundDeep : Ember.text),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            t.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontFamily: Ember.textFont, fontSize: 11.5, fontWeight: t.selected ? FontWeight.w800 : FontWeight.w600, color: t.selected ? Ember.white : Ember.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

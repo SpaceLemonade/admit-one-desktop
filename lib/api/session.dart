@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../app/form_factor.dart';
+
 /// A signed-in connection to one server.
 class Session {
   const Session({required this.serverUrl, required this.userId, required this.accessToken, this.userName});
@@ -31,8 +33,9 @@ class SessionStore {
 
   final Directory directory;
 
-  /// `$XDG_CONFIG_HOME/admit-one`, or `~/.config/admit-one`.
+  /// `$XDG_CONFIG_HOME/admit-one`, or `~/.config/admit-one`; on a phone, the app's own folder.
   static Directory defaultDirectory() {
+    if (mobileConfigBase != null) return Directory(mobileConfigBase!);
     final env = Platform.environment;
     final base = (env['XDG_CONFIG_HOME']?.isNotEmpty ?? false) ? env['XDG_CONFIG_HOME']! : '${env['HOME'] ?? '.'}/.config';
     return Directory('$base/admit-one');
@@ -56,10 +59,10 @@ class SessionStore {
   Future<void> save(Session session) async {
     await directory.create(recursive: true);
     // the folder too is for this user only
-    if (!Platform.isWindows) Process.runSync('chmod', ['700', directory.path]);
+    if (!Platform.isWindows && !isMobile) Process.runSync('chmod', ['700', directory.path]); // (a phone's app folder is private already)
     final tmp = File('${_sessionFile.path}.tmp');
     await tmp.writeAsString('${const JsonEncoder.withIndent('  ').convert(session.toJson())}\n', flush: true);
-    if (!Platform.isWindows) Process.runSync('chmod', ['600', tmp.path]);
+    if (!Platform.isWindows && !isMobile) Process.runSync('chmod', ['600', tmp.path]);
     await tmp.rename(_sessionFile.path);
     rememberServer(session.serverUrl);
   }

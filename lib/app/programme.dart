@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../api/api.dart';
 import '../theme/ember.dart';
 import 'app_scope.dart';
+import 'form_factor.dart';
 import 'playback.dart';
 
 /// One part of a programme: a title to play, or a pause between titles.
@@ -176,6 +177,7 @@ class _PauseCardState extends State<_PauseCard> {
   @override
   void initState() {
     super.initState();
+    unawaited(enterPlayerMode()); // a phone stays sideways from one film, through this, to the next
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       final left = _remaining.value - const Duration(seconds: 1);
       _remaining.value = left.isNegative ? Duration.zero : left;
@@ -201,6 +203,7 @@ class _PauseCardState extends State<_PauseCard> {
   void dispose() {
     _tick?.cancel();
     _remaining.dispose();
+    unawaited(leavePlayerMode());
     super.dispose();
   }
 
