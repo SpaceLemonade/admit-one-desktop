@@ -8,6 +8,7 @@ import '../app/channels.dart';
 import '../app/disk_cache.dart';
 import '../app/genres.dart';
 import '../app/programme.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/poster_card.dart';
@@ -90,18 +91,21 @@ class _ChannelsViewState extends State<ChannelsView> {
         final channel = _channel, lastOn = _lastOn;
         return LayoutBuilder(
           builder: (context, box) {
-            final columns = (box.maxWidth / 190).floor().clamp(3, 8);
-            final cardWidth = (box.maxWidth - 2 * 42) / columns - 12;
+            // (a phone: three across, the channel's name on its art instead of a caption)
+            final side = phoneLayout ? gutter(0) - 6 : 42.0;
+            final columns = (box.maxWidth / (phoneLayout ? 130 : 190)).floor().clamp(3, 8);
+            final cardWidth = (box.maxWidth - 2 * side) / columns - 12;
             final cardHeight = cardWidth * 3 / 2;
+            final captionRoom = phoneLayout ? 0 : 44;
             return CustomScrollView(
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(54, 8, 54, 14),
+                  padding: EdgeInsets.fromLTRB(gutter(54), phoneLayout ? 14 : 8, gutter(54), 14),
                   sliver: SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Pick a channel: its films and shows play one after another, unwatched first. Esc leaves.', style: t.bodyLarge?.copyWith(color: Ember.textMuted)),
+                        Text(phoneLayout ? 'Pick a channel: its films and shows play one after another, unwatched first.' : 'Pick a channel: its films and shows play one after another, unwatched first. Esc leaves.', style: t.bodyLarge?.copyWith(color: Ember.textMuted)),
                         if (channel != null && lastOn != null) ...[
                           const SizedBox(height: 14),
                           Wrap(
@@ -121,9 +125,9 @@ class _ChannelsViewState extends State<ChannelsView> {
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(42, 0, 42, 40),
+                  padding: EdgeInsets.fromLTRB(side, 0, side, 40),
                   sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + 44)),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, childAspectRatio: (cardWidth + 12) / (cardHeight + 12 + captionRoom)),
                     delegate: SliverChildBuilderDelegate(
                       childCount: genres.length,
                       (context, i) {
@@ -132,10 +136,11 @@ class _ChannelsViewState extends State<ChannelsView> {
                         return PosterCard(
                           item: g,
                           height: cardHeight,
+                          captionMode: phoneLayout ? CaptionMode.never : CaptionMode.focused,
                           autofocus: i == 0 && lastOn == null,
                           imageUrl: _api.posterUrl(g, maxHeight: artPixels(context, cardHeight)),
                           caption: g.name,
-                          overlayLabel: tuning ? 'Tuning in…' : (g.type == 'Genre' ? g.name : null),
+                          overlayLabel: tuning ? 'Tuning in…' : (g.type == 'Genre' || phoneLayout ? g.name : null),
                           subcaption: tuning ? 'Tuning in…' : 'Channel',
                           onOpen: () => _watch(g),
                         );

@@ -67,9 +67,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool get _isGenreList => widget.parent?.collectionType == 'boxsets';
   String get _title => widget.title ?? widget.parent!.name;
 
+  bool _started = false;
+
+  // (not initState: the first load looks up the app's scope and the page's route, which a widget
+  // may only do once it is in the tree)
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
     _loadMore();
   }
 

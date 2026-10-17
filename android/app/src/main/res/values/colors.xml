@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ember's olive ground, behind the app while it starts -->
+    <color name="ground">#2F3128</color>
+</resources>

@@ -69,7 +69,7 @@ class _PosterCardState extends State<PosterCard> {
       },
       child: Focus(
         focusNode: _node,
-        autofocus: widget.autofocus,
+        autofocus: widget.autofocus && !phoneLayout, // (a phone has no selection to start from)
         onFocusChange: (f) {
           setState(() => _focused = f);
           if (f) {

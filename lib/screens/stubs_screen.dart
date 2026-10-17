@@ -83,7 +83,7 @@ class _StubsScreenState extends State<StubsScreen> {
             sliver: SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 420, mainAxisSpacing: phoneLayout ? 16 : 24, crossAxisSpacing: 24, childAspectRatio: _StubCard.aspect),
               itemCount: stubs.length,
-              itemBuilder: (context, i) => _StubCard(stub: stubs[i], autofocus: i == 0, onOpen: () => widget.onOpenItem(stubs[i].film)),
+              itemBuilder: (context, i) => _StubCard(stub: stubs[i], autofocus: i == 0 && !phoneLayout, onOpen: () => widget.onOpenItem(stubs[i].film)),
             ),
           ),
         ],

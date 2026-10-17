@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/app_scope.dart';
+import '../app/form_factor.dart';
 import '../theme/ember.dart';
 import 'cast_channel.dart';
 import 'cast_controller.dart';
@@ -127,7 +128,7 @@ class _DevicesDialog extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                       child: Text(
-                        cast.searching ? 'Looking for Chromecast devices on your network…' : 'No Chromecast devices found. The TV has to be on and on the same network as this computer.',
+                        cast.searching ? 'Looking for Chromecast devices on your network…' : 'No Chromecast devices found. The TV has to be on and on the same network as this ${isMobile ? 'phone' : 'computer'}.',
                         style: t.bodyLarge?.copyWith(color: Ember.textMuted),
                       ),
                     ),

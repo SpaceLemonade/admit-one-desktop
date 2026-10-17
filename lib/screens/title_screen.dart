@@ -117,7 +117,9 @@ class _TitleScreenState extends State<TitleScreen> {
     // with many seasons the chosen one can be off to the side: bring it into view
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final chip = _seasonChip.currentContext;
-      if (chip != null) Scrollable.ensureVisible(chip, alignment: 0.5, duration: const Duration(milliseconds: 200), alignmentPolicy: ScrollPositionAlignmentPolicy.explicit);
+      final box = chip?.findRenderObject();
+      // only the row of seasons moves: the page itself stays where the viewer has it
+      if (chip != null && box != null) Scrollable.of(chip).position.ensureVisible(box, alignment: 0.5, duration: const Duration(milliseconds: 200), alignmentPolicy: ScrollPositionAlignmentPolicy.explicit);
     });
     final episodes = await _or(api.episodes(_item.id, seasonId: seasonId, fields: const ['Overview']), const <BaseItem>[]);
     if (!mounted || _seasonId != seasonId) return;
