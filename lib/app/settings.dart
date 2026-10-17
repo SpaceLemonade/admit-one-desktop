@@ -84,6 +84,7 @@ class Settings extends ChangeNotifier {
   String _preferredSubtitleLanguage = 'eng';
   bool _startFullscreen = false;
   bool _playBumper = true;
+  bool _pictureInPicture = true;
   bool _hideWatchedInRows = false;
   bool _streamTrailersOnline = true;
   int? _maxStreamingBitrate;
@@ -121,6 +122,11 @@ class Settings extends ChangeNotifier {
   /// Whether a theatre bumper from the Intros library plays before a film started from the beginning.
   bool get playBumper => _playBumper;
   set playBumper(bool v) => _set(() => _playBumper, (x) => _playBumper = x, v);
+
+  /// On a phone: whether leaving the app while a film plays keeps it going in a small window
+  /// (picture in picture) rather than pausing it.
+  bool get pictureInPicture => _pictureInPicture;
+  set pictureInPicture(bool v) => _set(() => _pictureInPicture, (x) => _pictureInPicture = x, v);
 
   /// Whether the home page's genre rows and My List leave out what has been watched (Continue
   /// watching and Next up are about unfinished things anyway, and are never filtered).
@@ -235,6 +241,7 @@ class Settings extends ChangeNotifier {
     'preferredSubtitleLanguage': _preferredSubtitleLanguage,
     'startFullscreen': _startFullscreen,
     'playBumper': _playBumper,
+    'pictureInPicture': _pictureInPicture,
     'hideWatchedInRows': _hideWatchedInRows,
     'streamTrailersOnline': _streamTrailersOnline,
     'maxStreamingBitrate': _maxStreamingBitrate,
@@ -253,6 +260,7 @@ class Settings extends ChangeNotifier {
     _preferredSubtitleLanguage = pick<String>('preferredSubtitleLanguage', 'eng');
     _startFullscreen = pick<bool>('startFullscreen', false);
     _playBumper = pick<bool>('playBumper', true);
+    _pictureInPicture = pick<bool>('pictureInPicture', true);
     _hideWatchedInRows = pick<bool>('hideWatchedInRows', false);
     _streamTrailersOnline = pick<bool>('streamTrailersOnline', true);
     final rate = j['maxStreamingBitrate'];

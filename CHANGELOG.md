@@ -18,6 +18,9 @@ The first version. Everything below is new.
   hide the controls; double-tap the left or right side to go back or forward 10 seconds (more
   taps add more). Audio, subtitles, quality, chapters, Play on… and the sleep timer are along the
   bottom. Putting the phone away pauses the film.
+- Picture in picture: going home while a film plays shrinks it into a small window over other
+  apps, with play/pause and 10-second buttons; tap it to come back, or drag it away to stop the
+  film. The player has a button for it too, and it can be switched off in Settings.
 - Trailers that are only on YouTube open in the YouTube app.
 - The phone appears as "Admit One (Phone)" in other devices' Play on… lists.
 

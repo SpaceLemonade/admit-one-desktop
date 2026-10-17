@@ -122,6 +122,7 @@ class SettingsScreen extends StatelessWidget {
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
                         // (a phone opens trailers in the YouTube app, and has no window)
                         if (!phoneLayout) toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
+                        if (isMobile) toggle('Picture in picture', 'Leaving the app while a film plays keeps it going in a small window you can move around. When off, the film pauses.', s.pictureInPicture, (v) => s.pictureInPicture = v),
                         if (!phoneLayout) toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
                         section('Home'),
                         toggle('Hide watched in home rows', 'Leave watched films and finished shows out of My List and the genre rows. Continue watching and Next up are not affected.', s.hideWatchedInRows, (v) => s.hideWatchedInRows = v),

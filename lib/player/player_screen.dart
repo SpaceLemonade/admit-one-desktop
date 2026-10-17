@@ -15,6 +15,7 @@ import '../app/form_factor.dart';
 import '../app/settings.dart';
 import '../theme/ember.dart';
 import 'live_players.dart';
+import 'picture_in_picture.dart';
 import 'sleep_timer.dart';
 
 /// True for links mpv should hand to yt-dlp rather than fetch itself.
@@ -267,12 +268,69 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _start();
     if (isMobile) {
       unawaited(enterPlayerMode());
-      // a phone put away (or another app on top) pauses the film; it waits where it was
+      // a phone put away (or another app on top) pauses the film; it waits where it was. With
+      // picture in picture on, going home shrinks it into a small window instead (the app is then
+      // not hidden, so this doesn't fire); closing that window ends the film.
       _lifecycle = AppLifecycleListener(onHide: () => unawaited(_player.pause()));
+      PictureInPicture.active.addListener(_onPipChanged);
+      PictureInPicture.onAction = _onPipAction;
+      PictureInPicture.onClosed = _onPipClosed;
     }
   }
 
   AppLifecycleListener? _lifecycle;
+
+  // ---- picture in picture (a phone) -----------------------------------------------------------
+
+  bool _inPip = false;
+
+  /// Tell Android whether going home may shrink the film, the picture's shape, and whether it is
+  /// playing. Called whenever one of those changes.
+  void _updatePip() {
+    if (!isMobile || !mounted) return;
+    final v = _player.state.videoParams;
+    final allowed = AppScope.of(context).settings.pictureInPicture && _problem == null && !_leaving;
+    unawaited(PictureInPicture.update(allowed: allowed, width: v.dw ?? v.w, height: v.dh ?? v.h, playing: _player.state.playing));
+  }
+
+  void _onPipChanged() {
+    if (!mounted) return;
+    setState(() {
+      _inPip = PictureInPicture.active.value;
+      if (_inPip) _panel = _Panel.none; // a menu left open would be in the way when it comes back
+    });
+    if (!_inPip) _poke();
+  }
+
+  void _onPipAction(String action) {
+    if (kDebugMode) debugPrint('picture in picture: $action');
+    if (!mounted) return;
+    switch (action) {
+      case 'play':
+        unawaited(_player.play());
+      case 'pause':
+        unawaited(_player.pause());
+      case 'back':
+        _seekBy(const Duration(seconds: -10));
+      case 'forward':
+        _seekBy(const Duration(seconds: 10));
+    }
+  }
+
+  /// The small window was closed: stop as if Back had been pressed (the server is told where).
+  void _onPipClosed() {
+    if (!mounted) return;
+    unawaited(_player.pause());
+    _leave();
+  }
+
+  /// The player's own button for it.
+  Future<void> _enterPip() async {
+    setState(() => _panel = _Panel.none);
+    if (!await PictureInPicture.enter() && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text("This phone can't show a film in a small window.")));
+    }
+  }
 
   // ---- sleep timer ---------------------------------------------------------------------------
 
@@ -341,10 +399,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }));
     _subs.add(_player.stream.tracks.listen((_) => _chooseTracks()));
     _subs.add(_player.stream.position.listen(_onPosition));
-    _subs.add(_player.stream.playing.listen((_) => mounted ? setState(() {}) : null));
+    _subs.add(_player.stream.playing.listen((_) {
+      if (!mounted) return;
+      setState(() {});
+      _updatePip(); // the small window's play/pause button
+    }));
     _subs.add(_player.stream.buffering.listen((b) => mounted ? setState(() => _buffering = b) : null));
     _subs.add(_player.stream.videoParams.listen((v) {
       if (mounted && (v.w ?? 0) > 0) setState(() => _problem = null);
+      _updatePip(); // the small window takes the picture's shape
     }));
     _subs.add(_player.stream.error.listen((e) {
       // mpv reports many harmless warnings here; only a stream that never opened is a real problem.
@@ -839,6 +902,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     unawaited(disposePlayer(_player));
     _focus.dispose();
     _lifecycle?.dispose();
+    if (isMobile) {
+      PictureInPicture.active.removeListener(_onPipChanged);
+      // (the next player may already have taken these over)
+      if (PictureInPicture.onAction == _onPipAction) {
+        PictureInPicture.onAction = null;
+        PictureInPicture.onClosed = null;
+        unawaited(PictureInPicture.update(allowed: false));
+      }
+    }
     unawaited(leavePlayerMode());
     super.dispose();
   }
@@ -891,6 +963,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 onDoubleTap: phoneLayout ? _doubleTapSeek : _toggleFullscreen,
                 child: Video(controller: _video, controls: NoVideoControls, fill: Colors.black, subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false)),
               ),
+              // in the small picture-in-picture window there is only the film
+              if (!_inPip) ...[
               if (_showStats)
                 Positioned(
                   left: 24,
@@ -949,6 +1023,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                   ),
                 if (_switching) const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3))),
+              ],
               ],
             ],
           ),
@@ -1045,7 +1120,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       const Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
                       const SizedBox(width: 6),
                       Text(_sleepLabel, style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
+                      const SizedBox(width: 8),
                     ],
+                    if (AppScope.of(context).settings.pictureInPicture)
+                      IconButton(onPressed: _enterPip, tooltip: 'Small window', icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 24, color: Ember.white)),
                   ],
                 ),
               ),
