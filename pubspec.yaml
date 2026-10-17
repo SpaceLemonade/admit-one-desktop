@@ -68,6 +68,7 @@ flutter:
     - assets/brand/
     - assets/clips/
     - assets/certs/cacert.pem
+    - assets/fonts/OFL.txt
 
   fonts:
     - family: BebasNeue
