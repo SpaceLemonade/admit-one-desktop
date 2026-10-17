@@ -31,6 +31,18 @@ files they can take as they are.
 `tool/install.sh` needs no root. It copies the app to `~/.local/share/admit-one`, links
 `~/.local/bin/admit-one`, and adds an entry to the application launcher.
 
+### On an Android phone
+
+The same code builds for Android phones (64-bit ARM, Android 7 or later), with a phone layout:
+tabs along the bottom and a touch player that turns sideways. Building needs the Android SDK
+(`ANDROID_HOME`, default `~/Android/Sdk`) and Java 21 (see `mise.toml`).
+
+    tool/install-phone.sh --build   # build the release APK and install it on the phone plugged in over USB
+    tool/install-phone.sh           # install the APK already built
+
+USB debugging has to be on. The sign-in survives reinstalling. On the laptop, `ADMITONE_PHONE=1`
+shows the phone layout in a window, for development.
+
 ## First start
 
 The app looks for Jellyfin servers on your network and lists them; pick one, or type its address

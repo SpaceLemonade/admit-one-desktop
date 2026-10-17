@@ -95,3 +95,4 @@ The first version. Everything below is new.
 
 ### Installing
 - `tool/install.sh` installs for the current user with a launcher entry and icon.
+- `tool/install-phone.sh` builds and installs the Android version on a phone over USB.
