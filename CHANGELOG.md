@@ -83,6 +83,8 @@ The first version. Everything below is new.
   the channel up where you left it.
 
 ### Signing in and settings
+- Names written on tiles (channels, genres) shrink to fit instead of breaking inside a word on a
+  narrow phone screen.
 - Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed
   address (a host name or IP is enough).
 - Settings for audio delay, audio and subtitle language, subtitles on by default, streaming

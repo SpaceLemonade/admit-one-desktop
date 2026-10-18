@@ -148,19 +148,7 @@ class _PosterCardState extends State<PosterCard> {
                                         colors: [Colors.transparent, Color(0xF0000000)],
                                       ),
                                     ),
-                                    child: Text(
-                                      widget.overlayLabel!.toUpperCase(),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: Ember.titleFont,
-                                        fontSize: 30,
-                                        height: 1,
-                                        color: Ember.white,
-                                        letterSpacing: 1,
-                                      ),
-                                    ),
+                                    child: FittedLabel(widget.overlayLabel!.toUpperCase()),
                                   ),
                                 ),
                               if (widget.progress != null)
@@ -235,4 +223,39 @@ enum CaptionMode {
 
   /// Never, and no room is kept for it (posters on a phone, which carry their title).
   never,
+}
+
+/// A name over a tile's artwork, as large as fits: up to 30 px, made smaller until every word sits
+/// whole on its line and the name takes two lines at most (so "DOCUMENTARY" or "SCIENCE FICTION"
+/// stay readable on a narrow phone tile instead of breaking inside a word).
+class FittedLabel extends StatelessWidget {
+  const FittedLabel(this.text, {super.key, this.maxSize = 30, this.minSize = 11});
+
+  final String text;
+  final double maxSize;
+  final double minSize;
+
+  static TextStyle styleAt(double size) => TextStyle(fontFamily: Ember.titleFont, fontSize: size, height: 1, color: Ember.white, letterSpacing: size / 30);
+
+  /// The largest size from [maxSize] down at which [text] fits [width] as described above.
+  static double fitSize(String text, double width, {double maxSize = 30, double minSize = 11, TextScaler textScaler = TextScaler.noScaling}) {
+    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    for (var size = maxSize; size > minSize; size -= 1) {
+      final style = styleAt(size);
+      double widthOf(String t) => (TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, textScaler: textScaler)..layout()).width;
+      if (words.any((w) => widthOf(w) > width)) continue;
+      final lines = (TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: textScaler)..layout(maxWidth: width)).computeLineMetrics().length;
+      if (lines <= 2) return size;
+    }
+    return minSize;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final size = fitSize(text, box.maxWidth, maxSize: maxSize, minSize: minSize, textScaler: scaler);
+      return Text(text, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: styleAt(size));
+    },
+  );
 }
