@@ -100,8 +100,8 @@ with the same look and the same features. All of them can hand a film to one ano
 ### Other devices
 - **Play on…** hands what is playing to another of your devices running Admit One or a Jellyfin
   app, at the same point, and stops it here. It works the other way too: while signed in, the app
-  is listed to your other devices as "Admit One (Laptop)" or "Admit One (Phone)" and plays what
-  they send it.
+  is listed to your other devices as "Admit One (<the computer's name>)" or "Admit One (Phone)"
+  and plays what they send it.
 - **Cast** to a Chromecast or a TV with Chromecast built in, with a remote-control screen, text
   subtitles and automatic next episode. (Not yet while casting: choosing the audio track, and
   picture-based subtitles such as PGS. Some off-brand TVs only play files they can take as they

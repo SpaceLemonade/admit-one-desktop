@@ -81,6 +81,8 @@ The first version. Everything below is new.
   stopping, unwatched first, with the theatre bumper before each film; a show plays one to three
   episodes in order from where you are in it. Esc leaves; coming back, "Carry on watching" picks
   the channel up where you left it.
+- A computer is listed to your other devices under its own name ("Admit One (den-pc)") rather
+  than as "Admit One (Laptop)", so two computers are told apart.
 
 ### Signing in and settings
 - Names written on tiles (channels, genres) shrink to fit instead of breaking inside a word on a

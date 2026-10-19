@@ -52,7 +52,9 @@ class JellyfinClient {
 
   /// How this app is listed to the user's other devices (in "Play on…" lists, and on the server's
   /// dashboard). The TV app calls itself "Admit One (TV)".
-  static final defaultDeviceName = Platform.isAndroid || Platform.isIOS ? 'Admit One (Phone)' : 'Admit One (Laptop)';
+  /// A computer goes by its own name ("Admit One (den-pc)"), so two of them are told apart; a
+  /// phone, which has no such name to read, is "Admit One (Phone)".
+  static final defaultDeviceName = Platform.isAndroid || Platform.isIOS ? 'Admit One (Phone)' : 'Admit One (${localDeviceName()})';
 
   /// This machine's host name, made safe for a header (plain ASCII, no quotes); "Computer" when
   /// it cannot be read.

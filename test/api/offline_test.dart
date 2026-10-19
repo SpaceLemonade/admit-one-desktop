@@ -240,8 +240,8 @@ void main() {
       expect(seen.last.url.queryParameters['recursive'], 'true');
     });
 
-    test('the device is listed as "Admit One (Laptop)" unless told otherwise', () async {
-      expect(JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd').deviceName, 'Admit One (Laptop)');
+    test('the device is listed as "Admit One (<this computer\'s name>)" unless told otherwise', () async {
+      expect(JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd').deviceName, 'Admit One (${JellyfinClient.localDeviceName()})');
       expect(JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd', deviceName: 'den-pc').deviceName, 'den-pc');
       final host = JellyfinClient.localDeviceName();
       expect(host, isNotEmpty);
