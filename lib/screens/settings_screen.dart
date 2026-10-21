@@ -6,6 +6,7 @@ import '../app/settings.dart';
 import '../app/trailers.dart';
 import '../app/form_factor.dart';
 import '../theme/ember.dart';
+import '../widgets/theme_picker.dart';
 import '../widgets/top_bar.dart';
 import 'approve_code.dart';
 import 'change_password.dart';
@@ -124,6 +125,8 @@ class SettingsScreen extends StatelessWidget {
                         if (!phoneLayout) toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
                         if (isMobile) toggle('Picture in picture', 'Leaving the app while a film plays keeps it going in a small window you can move around. When off, the film pauses.', s.pictureInPicture, (v) => s.pictureInPicture = v),
                         if (!phoneLayout) toggle('Start fullscreen', 'Open Admit One filling the whole screen. F11 switches at any time.', s.startFullscreen, (v) => s.startFullscreen = v),
+                        section('Theme'),
+                        ThemePicker(settings: s),
                         section('Home'),
                         toggle('Hide watched in home rows', 'Leave watched films and finished shows out of My List and the genre rows. Continue watching and Next up are not affected.', s.hideWatchedInRows, (v) => s.hideWatchedInRows = v),
                         section('Account'),

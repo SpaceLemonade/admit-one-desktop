@@ -39,7 +39,7 @@ class _EmberButtonState extends State<EmberButton> {
     final enabled = widget.onPressed != null;
     final lit = enabled && (_focused || _hovered);
     final background = lit ? Ember.white : (widget.primary ? Ember.accent : Ember.raised);
-    final foreground = lit || widget.primary ? Ember.groundDeep : Ember.white;
+    final foreground = lit ? Ember.groundDeep : (widget.primary ? Ember.onAccent : Ember.white);
     final round = widget.label == null;
     Widget child = AnimatedScale(
       scale: _down ? 0.95 : (_focused ? 1.05 : 1),

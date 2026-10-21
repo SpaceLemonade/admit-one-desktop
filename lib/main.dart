@@ -60,6 +60,7 @@ Future<void> main() async {
   DiskCache.keepPrivate();
   unawaited(DiskCache.prune());
   final settings = Settings.load();
+  Ember.palette = settings.palette;
   if (isMobile) {
     // A phone has no window to close: the system ends the app. Tell the server first when it can.
     AppLifecycleListener(onDetach: () => unawaited(stopPlaybackForExit()));
@@ -100,8 +101,52 @@ class _CloseHandler with WindowListener {
   }
 }
 
-class AdmitOneApp extends StatelessWidget {
+class AdmitOneApp extends StatefulWidget {
   const AdmitOneApp({super.key});
+
+  @override
+  State<AdmitOneApp> createState() => _AdmitOneAppState();
+}
+
+/// Follows the theme setting: when it changes (here, or from another device through the
+/// server), the new colours are put in place and every widget is drawn again, keeping the page
+/// you are on and everything on it.
+class _AdmitOneAppState extends State<AdmitOneApp> {
+  Settings? _settings;
+  String _theme = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settings = AppScope.of(context).settings;
+    if (identical(settings, _settings)) return;
+    _settings?.removeListener(_settingsChanged);
+    _settings = settings..addListener(_settingsChanged);
+    _theme = settings.themePrefs.values.join(' ');
+    Ember.palette = settings.palette;
+  }
+
+  @override
+  void dispose() {
+    _settings?.removeListener(_settingsChanged);
+    super.dispose();
+  }
+
+  void _settingsChanged() {
+    final settings = _settings!;
+    final theme = settings.themePrefs.values.join(' ');
+    if (theme == _theme || !mounted) return;
+    _theme = theme;
+    Ember.palette = settings.palette;
+    setState(() {});
+    // widgets read the colours as they build, but many would not build again by themselves
+    void redraw(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(redraw);
+    }
+
+    (context as Element).visitChildren(redraw);
+  }
 
   @override
   Widget build(BuildContext context) {

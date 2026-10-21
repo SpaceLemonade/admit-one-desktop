@@ -418,7 +418,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                         duration: const Duration(milliseconds: 160),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: m == _mode ? Ember.accent : Colors.transparent, borderRadius: BorderRadius.circular(18)),
-                        child: Text(m.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 14, color: m == _mode ? Ember.groundDeep : Ember.text)),
+                        child: Text(m.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 14, color: m == _mode ? Ember.onAccent : Ember.text)),
                       ),
                     ),
                   ),
@@ -461,7 +461,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       constraints: const BoxConstraints(minWidth: 220, maxWidth: 300, maxHeight: 520),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Ember.line),
+        side: BorderSide(color: Ember.line),
       ),
       items: [
         for (final (value, label, chosen) in choices)
@@ -470,7 +470,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
             height: 40,
             child: Row(
               children: [
-                SizedBox(width: 26, child: chosen ? const Icon(Icons.check_rounded, size: 18, color: Ember.accent) : null),
+                SizedBox(width: 26, child: chosen ? Icon(Icons.check_rounded, size: 18, color: Ember.accent) : null),
                 Flexible(
                   child: Text(
                     label,
@@ -567,9 +567,9 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                   },
                 ),
                 // edges fade into the ground; the frame marks where it stops
-                const Positioned.fill(
+                Positioned.fill(
                   child: IgnorePointer(
-                    child: BakedGradient(colors: [Ember.ground, Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.22, 0.78, 1]),
+                    child: BakedGradient(colors: [Ember.ground, Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.22, 0.78, 1]),
                   ),
                 ),
                 Positioned(
@@ -631,7 +631,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
               style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: phoneLayout ? 36 : (narrow ? 40 : 52)),
             ),
             const SizedBox(height: 4),
-            Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+            Text(facts, style: TextStyle(color: Ember.textMuted, fontSize: 15)),
             const SizedBox(height: 10),
             Text(it.overview ?? '', maxLines: 4, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 18),
@@ -689,7 +689,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           decoration: BoxDecoration(
             color: Colors.black,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0x40E4E6D6)),
+            border: Border.all(color: Ember.text.withValues(alpha: 0.25)),
           ),
           clipBehavior: Clip.antiAlias,
           child: _trailerView != null
@@ -700,7 +700,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                       ? EmberButton(label: 'Watch the trailer', icon: Icons.smart_display_outlined, onPressed: () => openYouTubeTrailer(youTubeTrailer(it)!))
                       : Text(
                           _trailerLooked ? 'NO TRAILER FOR THIS ONE' : '',
-                          style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.textMuted),
+                          style: TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.textMuted),
                         ),
                 ),
         );
@@ -775,7 +775,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                   style: TextStyle(fontFamily: Ember.titleFont, fontSize: phoneLayout ? 26 : 30, color: Ember.accent, letterSpacing: 1),
                 ),
                 const SizedBox(height: 2),
-                Text('${hm(total)} with a $intermissionMinutes-minute intermission', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+                Text('${hm(total)} with a $intermissionMinutes-minute intermission', style: TextStyle(color: Ember.textMuted, fontSize: 15)),
                 const SizedBox(height: 14),
                 if (done && phoneLayout)
                   Column(
@@ -877,7 +877,7 @@ class _Feature extends StatelessWidget {
                     children: [
                       Text(
                         label,
-                        style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 20, color: Ember.textMuted, letterSpacing: 3),
+                        style: TextStyle(fontFamily: Ember.titleFont, fontSize: 20, color: Ember.textMuted, letterSpacing: 3),
                       ),
                       const SizedBox(height: 4),
                       Text(f?.name.toUpperCase() ?? '…', maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: phoneLayout ? 28 : 38)),
@@ -885,14 +885,14 @@ class _Feature extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           [if (f.productionYear != null) '${f.productionYear}', if (f.runTime != null) '${f.runTime!.inMinutes} min'].join('   ·   '),
-                          style: const TextStyle(color: Ember.textMuted, fontSize: 15),
+                          style: TextStyle(color: Ember.textMuted, fontSize: 15),
                         ),
                         if (f.directors.isNotEmpty)
                           Text(
                             'Directed by ${f.directors.first.name}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Ember.textMuted, fontSize: 15),
+                            style: TextStyle(color: Ember.textMuted, fontSize: 15),
                           ),
                       ],
                     ],
@@ -951,7 +951,7 @@ class Intermission extends StatelessWidget {
             children: [
               poster(first, next: false),
               const SizedBox(width: 40),
-              const Icon(Icons.arrow_forward_rounded, size: 44, color: Ember.textMuted),
+              Icon(Icons.arrow_forward_rounded, size: 44, color: Ember.textMuted),
               const SizedBox(width: 40),
               poster(second, next: true),
             ],
@@ -963,7 +963,7 @@ class Intermission extends StatelessWidget {
             valueListenable: controls.remaining,
             builder: (context, left, _) => Text(
               'Starts in ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}',
-              style: const TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w700, fontSize: 22, color: Ember.text, fontFeatures: [ui.FontFeature.tabularFigures()]),
+              style: TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w700, fontSize: 22, color: Ember.text, fontFeatures: [ui.FontFeature.tabularFigures()]),
             ),
           ),
           const SizedBox(height: 22),

@@ -122,7 +122,7 @@ class _PosterCardState extends State<PosterCard> {
                                   fit: BoxFit.cover,
                                   gaplessPlayback: true,
                                   errorBuilder: (_, _, _) =>
-                                      const Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
+                                      Center(child: Icon(Icons.movie_outlined, color: Ember.textMuted, size: 36)),
                                 )
                               else
                                 Center(
@@ -131,7 +131,7 @@ class _PosterCardState extends State<PosterCard> {
                                     child: Text(
                                       widget.item.name,
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(color: Ember.textMuted),
+                                      style: TextStyle(color: Ember.textMuted),
                                     ),
                                   ),
                                 ),
@@ -196,7 +196,7 @@ class _PosterCardState extends State<PosterCard> {
                               widget.subcaption ?? widget.item.officialRating ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted),
+                              style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted),
                             ),
                           ],
                         ),

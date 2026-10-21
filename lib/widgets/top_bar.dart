@@ -302,7 +302,7 @@ class _BackArrowState extends State<_BackArrow> {
           duration: const Duration(milliseconds: 120),
           width: 38,
           height: 38,
-          decoration: BoxDecoration(color: _hover ? Ember.white : const Color(0x991C1D17), shape: BoxShape.circle),
+          decoration: BoxDecoration(color: _hover ? Ember.white : Ember.groundDeep.withValues(alpha: 0.6), shape: BoxShape.circle),
           child: Icon(Icons.arrow_back_rounded, size: 22, color: _hover ? Ember.groundDeep : Ember.white),
         ),
       ),
@@ -371,7 +371,7 @@ class PhoneTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(color: Ember.groundDeep, border: Border(top: BorderSide(color: Color(0x33FFFFFF), width: 0.5))),
+      decoration: BoxDecoration(color: Ember.groundDeep, border: Border(top: BorderSide(color: Color(0x33FFFFFF), width: 0.5))),
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         child: SizedBox(
@@ -396,7 +396,7 @@ class PhoneTabBar extends StatelessWidget {
                             width: 52,
                             height: 30,
                             decoration: BoxDecoration(color: t.selected ? Ember.accent : Colors.transparent, borderRadius: BorderRadius.circular(15)),
-                            child: Icon(t.icon, size: 22, color: t.selected ? Ember.groundDeep : Ember.text),
+                            child: Icon(t.icon, size: 22, color: t.selected ? Ember.onAccent : Ember.text),
                           ),
                           const SizedBox(height: 4),
                           Text(

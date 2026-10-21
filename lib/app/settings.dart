@@ -2,18 +2,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 
 import '../api/api.dart';
+import '../theme/palette.dart';
 
 /// The user's preferences, kept in `~/.config/admit-one/settings.json`. Listen to it to follow
 /// changes; setting a value saves the file at once (it is a few hundred bytes). A missing or
 /// damaged file, or a value of the wrong type, just means the default.
 ///
-/// Four of them belong to the account rather than to this computer, and are also kept on the
+/// Some of them belong to the account rather than to this computer, and are also kept on the
 /// server so the TV and Jellyfin's own apps follow the same choice: audio language, subtitles on
-/// or off, subtitle language and playing the next episode by itself ([serverKeys]). `SettingsSync`
-/// carries them to and from the server; the copy in the file is what applies when the server
-/// cannot be reached. Everything else stays on this computer.
+/// or off, subtitle language and playing the next episode by itself (in Jellyfin's user settings),
+/// and the theme (in a display-preferences record of Admit One's own, [themeRecord]) ([serverKeys]).
+/// `SettingsSync` carries them to and from the server; the copy in the file is what applies when
+/// the server cannot be reached. Everything else stays on this computer.
 class Settings extends ChangeNotifier {
   /// Settings that live only in memory (tests, or when no file can be used).
   Settings() : _file = null;
@@ -70,7 +73,19 @@ class Settings extends ChangeNotifier {
   }
 
   /// The settings that are also kept on the server, by their names in the settings file.
-  static const Set<String> serverKeys = {'preferredAudioLanguage', 'subtitlesOn', 'preferredSubtitleLanguage', 'autoPlayNextEpisode'};
+  static const Set<String> serverKeys = {'preferredAudioLanguage', 'subtitlesOn', 'preferredSubtitleLanguage', 'autoPlayNextEpisode', 'theme'};
+
+  /// The server-kept settings that live in Jellyfin's user settings ([applyServer]); the rest of
+  /// [serverKeys] ('theme') lives in the display-preferences record [themeRecord] ([applyServerTheme]).
+  static const Set<String> userConfigKeys = {'preferredAudioLanguage', 'subtitlesOn', 'preferredSubtitleLanguage', 'autoPlayNextEpisode'};
+
+  /// The Jellyfin display-preferences record (id and client) that holds the theme, shared with
+  /// the TV app: CustomPrefs "theme" (a preset's id, or "custom"), "themeMain" and "themeAccent"
+  /// ("#RRGGBB").
+  static const String themeRecord = 'admitone';
+
+  /// The id of the custom theme (main and accent chosen one by one).
+  static const String customTheme = 'custom';
 
   static const int audioDelayStepMs = 10;
   static const int audioDelayMinMs = -1000;
@@ -91,6 +106,9 @@ class Settings extends ChangeNotifier {
   SegmentSkip _skipIntros = SegmentSkip.ask;
   SegmentSkip _skipCredits = SegmentSkip.ask;
   bool _autoPlayNextEpisode = true;
+  String _themeId = themePresets.first.id;
+  Color _themeMain = themePresets.first.main;
+  Color _themeAccent = themePresets.first.accent;
 
   /// Server-kept settings changed here that the server has not been told yet.
   final Set<String> _unsent = {};
@@ -155,6 +173,35 @@ class Settings extends ChangeNotifier {
   bool get autoPlayNextEpisode => _autoPlayNextEpisode;
   set autoPlayNextEpisode(bool v) => _set(() => _autoPlayNextEpisode, (x) => _autoPlayNextEpisode = x, v, server: 'autoPlayNextEpisode');
 
+  /// The theme chosen: a preset's id ([themePresets]) or [customTheme].
+  String get themeId => _themeId;
+
+  /// The two colours the theme is made from (a preset's own, or those chosen for the custom theme).
+  Color get themeMain => _themeMain;
+  Color get themeAccent => _themeAccent;
+
+  /// Every colour of the theme in force.
+  Palette get palette {
+    final preset = themePresets.where((p) => p.id == _themeId).firstOrNull;
+    return preset?.palette ?? Palette.from(_themeMain, _themeAccent);
+  }
+
+  /// Chooses a built-in theme.
+  void choosePreset(ThemePreset preset) => _setTheme(preset.id, preset.main, preset.accent);
+
+  /// Chooses a custom theme; either colour left out stays as it is now.
+  void chooseCustom({Color? main, Color? accent}) => _setTheme(customTheme, main ?? _themeMain, accent ?? _themeAccent);
+
+  void _setTheme(String id, Color main, Color accent) {
+    if (id == _themeId && main == _themeMain && accent == _themeAccent) return;
+    _themeId = id;
+    _themeMain = main;
+    _themeAccent = accent;
+    _unsent.add('theme');
+    _save();
+    notifyListeners();
+  }
+
   /// Puts every setting back to its default (the server-kept ones on the server too).
   void reset() {
     final before = _serverValues();
@@ -175,7 +222,36 @@ class Settings extends ChangeNotifier {
     'subtitlesOn': _subtitlesOn,
     'preferredSubtitleLanguage': _preferredSubtitleLanguage,
     'autoPlayNextEpisode': _autoPlayNextEpisode,
+    'theme': themePrefs.values.join(' '),
   };
+
+  /// The theme as the server keeps it ([themeRecord]'s CustomPrefs).
+  Map<String, String> get themePrefs => {'theme': _themeId, 'themeMain': colorToHex(_themeMain), 'themeAccent': colorToHex(_themeAccent)};
+
+  /// Takes the theme from the server's record ([prefs] is its CustomPrefs) unless a theme chosen
+  /// here is still waiting to be sent. A record without a theme, or with one this version does not
+  /// know, changes nothing.
+  void applyServerTheme(Object? prefs) {
+    if (_unsent.contains('theme') || prefs is! Map) return;
+    final id = prefs['theme'];
+    final main = colorFromHex(prefs['themeMain']), accent = colorFromHex(prefs['themeAccent']);
+    final preset = themePresets.where((p) => p.id == id).firstOrNull;
+    if (preset != null) {
+      if (preset.id == _themeId) return;
+      _themeId = preset.id;
+      _themeMain = preset.main;
+      _themeAccent = preset.accent;
+    } else if (id == customTheme && main != null && accent != null) {
+      if (_themeId == customTheme && main == _themeMain && accent == _themeAccent) return;
+      _themeId = customTheme;
+      _themeMain = main;
+      _themeAccent = accent;
+    } else {
+      return;
+    }
+    _save();
+    notifyListeners();
+  }
 
   /// The server-kept settings changed here and not yet sent, with their values now.
   Map<String, Object> get unsent => {
@@ -249,6 +325,7 @@ class Settings extends ChangeNotifier {
     'skipCredits': _skipCredits.name,
     'autoPlayNextEpisode': _autoPlayNextEpisode,
     'subtitleModeWhenOff': _subtitleModeWhenOff,
+    ...themePrefs,
     if (_unsent.isNotEmpty) 'unsent': _unsent.toList()..sort(),
   };
 
@@ -270,6 +347,18 @@ class Settings extends ChangeNotifier {
     _skipCredits = SegmentSkip.values.where((v) => v.name == j['skipCredits']).firstOrNull ?? SegmentSkip.ask;
     _autoPlayNextEpisode = pick<bool>('autoPlayNextEpisode', true);
     _subtitleModeWhenOff = const {'Default', 'OnlyForced', 'None', 'Smart'}.contains(j['subtitleModeWhenOff']) ? j['subtitleModeWhenOff'] as String : 'Default';
+    final preset = themePresets.where((p) => p.id == j['theme']).firstOrNull;
+    final main = colorFromHex(j['themeMain']), accent = colorFromHex(j['themeAccent']);
+    if (j['theme'] == customTheme && main != null && accent != null) {
+      _themeId = customTheme;
+      _themeMain = main;
+      _themeAccent = accent;
+    } else {
+      final p = preset ?? themePresets.first;
+      _themeId = p.id;
+      _themeMain = p.main;
+      _themeAccent = p.accent;
+    }
     final unsent = j['unsent'];
     _unsent
       ..clear()

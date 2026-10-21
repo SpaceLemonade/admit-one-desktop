@@ -111,7 +111,7 @@ class _Header extends StatelessWidget {
             child: Text(value.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: Ember.titleFont, fontSize: phoneLayout ? 34 : 40, height: 1, color: Ember.accent, letterSpacing: 1)),
           ),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(color: Ember.textMuted, fontSize: 14)),
+          Text(label, style: TextStyle(color: Ember.textMuted, fontSize: 14)),
         ],
       ),
     );
@@ -124,14 +124,14 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(child: Text('STUBS', style: Theme.of(context).textTheme.displayMedium!.copyWith(fontSize: phoneLayout ? 34 : null))),
-              Text(total == 1 ? '1 film watched' : '$total films watched', style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+              Text(total == 1 ? '1 film watched' : '$total films watched', style: TextStyle(color: Ember.textMuted, fontSize: 15)),
             ],
           ),
           const SizedBox(height: 16),
-          Text('${recap.year} SO FAR', style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 22, color: Ember.text, letterSpacing: 2)),
+          Text('${recap.year} SO FAR', style: TextStyle(fontFamily: Ember.titleFont, fontSize: 22, color: Ember.text, letterSpacing: 2)),
           const SizedBox(height: 8),
           if (recap.films == 0)
-            const Text('Nothing watched yet this year.', style: TextStyle(color: Ember.textMuted, fontSize: 15))
+            Text('Nothing watched yet this year.', style: TextStyle(color: Ember.textMuted, fontSize: 15))
           else
             Wrap(
               runSpacing: 12,
@@ -158,7 +158,7 @@ class _Empty extends StatelessWidget {
       children: [
         Text('NO STUBS YET', style: Theme.of(context).textTheme.displayMedium?.copyWith(color: Ember.accent)),
         const SizedBox(height: 8),
-        const Text('Finish a film and its ticket stub lands here.', style: TextStyle(color: Ember.textMuted, fontSize: 16)),
+        Text('Finish a film and its ticket stub lands here.', style: TextStyle(color: Ember.textMuted, fontSize: 16)),
       ],
     ),
   );

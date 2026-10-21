@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:admit_one/api/api.dart';
 import 'package:admit_one/app/app_scope.dart';
 import 'package:admit_one/app/settings.dart';
+import 'package:admit_one/theme/palette.dart';
 import 'package:admit_one/screens/settings_screen.dart';
 import 'package:admit_one/theme/ember.dart';
 import 'package:admit_one/widgets/user_menu.dart';
@@ -19,8 +20,10 @@ void main() {
   final calls = <String>[];
 
   // The account's settings as the server holds them, what was sent to change them, and the
-  // password the server expects. Kept apart from [calls], which lists everything else.
+  // password the server expects, and the theme's record. Kept apart from [calls], which lists
+  // everything else.
   late Map<String, dynamic> serverConfig;
+  late Map<String, dynamic> themeRecord; // the theme's display-preferences record
   final configSent = <Map<String, dynamic>>[];
   final passwordSent = <Map<String, dynamic>>[];
   final codesSent = <String>[];
@@ -30,6 +33,7 @@ void main() {
     configSent.clear();
     passwordSent.clear();
     codesSent.clear();
+    themeRecord = {'Id': 'admitone', 'CustomPrefs': {}};
     serverConfig = {'AudioLanguagePreference': 'eng', 'SubtitleLanguagePreference': 'eng', 'SubtitleMode': 'Default', 'PlayDefaultAudioTrack': true, 'EnableNextEpisodeAutoPlay': true, 'OrderedViews': ['a', 'b']};
   });
   tearDown(() => dir.deleteSync(recursive: true));
@@ -47,6 +51,10 @@ void main() {
         serverConfig = jsonDecode(r.body) as Map<String, dynamic>;
         configSent.add(serverConfig);
         return http.Response('', 204);
+      }
+      if (r.url.path == '/DisplayPreferences/admitone') {
+        if (r.method == 'POST') themeRecord = jsonDecode(r.body) as Map<String, dynamic>;
+        return r.method == 'POST' ? http.Response('', 204) : http.Response(jsonEncode(themeRecord), 200, headers: json);
       }
       if (r.url.path == '/QuickConnect/Authorize') {
         codesSent.add(r.url.queryParameters['code']!);
@@ -80,6 +88,36 @@ void main() {
   }
 
   group('settings screen', () {
+    testWidgets('Theme: a preset is chosen with a click and sent to the account; Custom shows its swatches', (tester) async {
+      final s = Settings();
+      await show(tester, const SettingsScreen(), settings: s);
+      expect(find.text('Main colour'), findsNothing);
+      await tester.ensureVisible(find.text('Drive-In'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Drive-In'));
+      await tester.pumpAndSettle();
+      expect(s.themeId, 'drive-in');
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      }
+      expect((themeRecord['CustomPrefs'] as Map)['theme'], 'drive-in');
+      await tester.ensureVisible(find.text('Custom'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      expect(s.themeId, 'custom');
+      expect(find.text('Main colour'), findsOneWidget);
+      expect(find.text('Accent colour'), findsOneWidget);
+      // starts from the colours in force, then swatches change one at a time
+      expect([s.themeMain, s.themeAccent], [themePresets[2].main, themePresets[2].accent]);
+      final accent = find.bySemanticsLabel(RegExp(r'^Accent colour 1\b'));
+      await tester.ensureVisible(accent);
+      await tester.pumpAndSettle();
+      await tester.tap(accent);
+      await tester.pumpAndSettle();
+      expect([s.themeMain, s.themeAccent], [themePresets[2].main, customAccentColors.first]);
+    });
+
     testWidgets('shows the current values', (tester) async {
       final s = Settings()
         ..audioDelayMs = -150

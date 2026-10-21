@@ -18,7 +18,7 @@ class EmberDialog extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     return Dialog(
       backgroundColor: Ember.ground,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Ember.line)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Ember.line)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: SingleChildScrollView(
@@ -94,7 +94,7 @@ class EmberField extends StatelessWidget {
             labelText: label,
             prefixIcon: icon == null ? null : Icon(icon, size: 22),
             prefixIconColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.focused) ? Ember.white : Ember.textMuted),
-            labelStyle: const TextStyle(color: Ember.textMuted, letterSpacing: 0, fontSize: 16, fontWeight: FontWeight.w400),
+            labelStyle: TextStyle(color: Ember.textMuted, letterSpacing: 0, fontSize: 16, fontWeight: FontWeight.w400),
             floatingLabelStyle: const TextStyle(color: Ember.white, letterSpacing: 0, fontSize: 16, fontWeight: FontWeight.w400),
             filled: true,
             fillColor: Ember.groundDeep.withValues(alpha: 0.6),

@@ -85,6 +85,8 @@ The first version. Everything below is new.
   than as "Admit One (Laptop)", so two computers are told apart.
 
 ### Signing in and settings
+- Themes (Settings → Theme): eight built-in colour themes, or a custom one made from a main colour
+  and an accent. The choice is kept on the server, so the phone, laptop and TV apps all follow it.
 - Names written on tiles (channels, genres) shrink to fit instead of breaking inside a word on a
   narrow phone screen.
 - Finds Jellyfin servers on the local network, remembers the last one used, and accepts a typed

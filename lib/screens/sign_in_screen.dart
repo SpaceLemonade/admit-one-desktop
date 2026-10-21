@@ -360,7 +360,7 @@ class _SignInScreenState extends State<SignInScreen> {
       Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2.2, color: Ember.textMuted)),
+          SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2.2, color: Ember.textMuted)),
           const SizedBox(width: 12),
           Text(
             'Waiting for approval',
@@ -396,7 +396,7 @@ class _SignInScreenState extends State<SignInScreen> {
     );
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(center: Alignment(0, -0.5), radius: 1.2, colors: [Ember.raised, Ember.ground, Ember.groundDeep], stops: [0, 0.55, 1]),
         ),
         child: Center(
@@ -470,7 +470,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(Icons.lock_open_rounded, size: 22, color: Ember.accent),
+                              Icon(Icons.lock_open_rounded, size: 22, color: Ember.accent),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text('This connection is not encrypted. Your password and everything you watch would cross the internet in plain view. If your server has an https:// address, use that instead.', style: t.bodyMedium!.copyWith(color: Ember.white)),
@@ -569,7 +569,7 @@ class _SignInScreenState extends State<SignInScreen> {
           labelText: label,
           prefixIcon: Icon(icon, size: 22),
           prefixIconColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.focused) ? Ember.white : Ember.textMuted),
-          labelStyle: const TextStyle(color: Ember.textMuted),
+          labelStyle: TextStyle(color: Ember.textMuted),
           floatingLabelStyle: const TextStyle(color: Ember.white),
           filled: true,
           fillColor: Ember.groundDeep.withValues(alpha: 0.6),
@@ -674,7 +674,7 @@ class _UserTileState extends State<_UserTile> {
   Widget build(BuildContext context) {
     final lit = _focused || _hovered;
     final name = widget.user.name;
-    final initial = Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: Theme.of(context).textTheme.displayMedium!.copyWith(color: widget.selected ? Ember.groundDeep : Ember.white));
+    final initial = Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(), style: Theme.of(context).textTheme.displayMedium!.copyWith(color: widget.selected ? Ember.onAccent : Ember.white));
     return FocusableActionDetector(
       enabled: widget.onPressed != null,
       mouseCursor: SystemMouseCursors.click,

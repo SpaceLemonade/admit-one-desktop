@@ -170,7 +170,7 @@ class _SwipeBackState extends State<SwipeBack> {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: Color.lerp(const Color(0xE61C1D17), Ember.white, t > 0.92 ? 1 : 0),
+                      color: Color.lerp(Ember.groundDeep.withValues(alpha: 0.9), Ember.white, t > 0.92 ? 1 : 0),
                       shape: BoxShape.circle,
                       boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12)],
                     ),

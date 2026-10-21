@@ -307,6 +307,15 @@ class JellyfinClient {
   /// send what [userConfiguration] returned with only the wanted values changed.
   Future<void> updateUserConfiguration(Map<String, dynamic> configuration) => _postForUser('Configuration', configuration);
 
+  /// One of the signed-in user's display-preferences records ([id] for [client]), exactly as
+  /// sent. The server answers with an empty record when there is none yet.
+  Future<Map<String, dynamic>> displayPreferences(String id, String client) => _getMap('/DisplayPreferences/$id', {'userId': _user, 'client': client});
+
+  /// Replaces that record. Send what [displayPreferences] returned with only the wanted values changed.
+  Future<void> updateDisplayPreferences(String id, String client, Map<String, dynamic> record) async {
+    await _send('POST', '/DisplayPreferences/$id', query: {'userId': _user, 'client': client}, body: record);
+  }
+
   /// Changes the signed-in user's password. A wrong [current] password is refused by the server
   /// ([JellyfinException.isUnauthorized]). The server signs the account's other devices out.
   Future<void> changePassword({required String current, required String next}) => _postForUser('Password', {'CurrentPw': current, 'NewPw': next});

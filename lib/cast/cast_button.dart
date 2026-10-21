@@ -117,7 +117,7 @@ class _DevicesDialog extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(child: Text('Cast to', style: t.titleLarge)),
-                        if (cast.searching) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Ember.accent)),
+                        if (cast.searching) SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Ember.accent)),
                       ],
                     ),
                   ),

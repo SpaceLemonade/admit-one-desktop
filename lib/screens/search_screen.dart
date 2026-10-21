@@ -141,7 +141,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: _fieldBox(t)),
                   ),
                   if (_searching) SizedBox(width: phoneLayout ? 12 : 18),
-                  if (_searching) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Ember.accent)),
+                  if (_searching) SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Ember.accent)),
                 ],
               ),
             ),
@@ -207,7 +207,7 @@ class _SearchScreenState extends State<SearchScreen> {
         },
         decoration: InputDecoration(
           hintText: 'Search',
-          hintStyle: const TextStyle(color: Ember.textMuted),
+          hintStyle: TextStyle(color: Ember.textMuted),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 13),
           prefixIcon: const Icon(Icons.search_rounded, size: 22),

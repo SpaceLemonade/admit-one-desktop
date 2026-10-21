@@ -227,7 +227,7 @@ class _TitleScreenState extends State<TitleScreen> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.star_rounded, size: 18, color: Ember.accent),
+                Icon(Icons.star_rounded, size: 18, color: Ember.accent),
                 const SizedBox(width: 3),
                 Text(_item.communityRating!.toStringAsFixed(1), style: t.bodyLarge!.copyWith(color: Ember.white, fontWeight: FontWeight.w700)),
               ],
@@ -333,7 +333,7 @@ class _TitleScreenState extends State<TitleScreen> {
                       fit: StackFit.expand,
                       children: [
                         if (backdrop != null) Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-                        const BakedGradient(vertical: true, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.5, 1]),
+                        BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.5, 1]),
                       ],
                     ),
                   ),
@@ -355,8 +355,8 @@ class _TitleScreenState extends State<TitleScreen> {
                 ),
               ),
             // (BakedGradient, not LinearGradient: see its note; these two cost ~60 ms a frame as gradients)
-            const BakedGradient(colors: [Ember.ground, Ember.ground, Color(0x992F3128), Color(0x002F3128)], stops: [0, 0.22, 0.48, 0.8]),
-            const BakedGradient(vertical: true, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.5, 0.86]),
+            BakedGradient(colors: [Ember.ground, Ember.ground, Ember.ground.withValues(alpha: 0.6), Ember.ground.withValues(alpha: 0)], stops: [0, 0.22, 0.48, 0.8]),
+            BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.5, 0.86]),
             FocusTraversalGroup(
               child: ListView(
                 // under the app's fixed top bar the page needs far less room above the title
@@ -434,7 +434,7 @@ class _SeasonChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: lit ? Ember.white : (selected ? Ember.accent : Ember.raised), borderRadius: BorderRadius.circular(23)),
-            child: Text(label, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: lit || selected ? Ember.groundDeep : Ember.white)),
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: lit ? Ember.groundDeep : (selected ? Ember.onAccent : Ember.white))),
           );
         },
       );
@@ -473,9 +473,9 @@ class _EpisodeTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      const ColoredBox(color: Ember.groundDeep),
+                      ColoredBox(color: Ember.groundDeep),
                       if (thumb != null) Image(image: cachedImage(thumb!), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-                      if (data?.played ?? false) const Align(alignment: Alignment.topRight, child: Padding(padding: EdgeInsets.all(6), child: Icon(Icons.check_circle_rounded, size: 20, color: Ember.accent))),
+                      if (data?.played ?? false) Align(alignment: Alignment.topRight, child: Padding(padding: EdgeInsets.all(6), child: Icon(Icons.check_circle_rounded, size: 20, color: Ember.accent))),
                       if (progress > 0 && !(data?.played ?? false)) Align(alignment: Alignment.bottomCenter, child: _Progress(progress)),
                     ],
                   ),

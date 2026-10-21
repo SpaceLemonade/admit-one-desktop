@@ -85,7 +85,7 @@ class _ChannelsViewState extends State<ChannelsView> {
       builder: (context, snap) {
         final genres = snap.data;
         if (genres == null) {
-          return Center(child: snap.hasError ? Text("Couldn't load the channels.", style: t.bodyLarge) : const CircularProgressIndicator(color: Ember.accent));
+          return Center(child: snap.hasError ? Text("Couldn't load the channels.", style: t.bodyLarge) : CircularProgressIndicator(color: Ember.accent));
         }
         if (genres.isEmpty) return Center(child: Text('No genres on this server, so no channels.', style: t.bodyLarge));
         final channel = _channel, lastOn = _lastOn;

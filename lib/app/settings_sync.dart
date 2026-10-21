@@ -66,6 +66,13 @@ class SettingsSync {
       debugPrint('Settings not read from the server: ${redactSecrets('$e')}');
       return false;
     }
+    try {
+      final record = await api.displayPreferences(Settings.themeRecord, Settings.themeRecord);
+      if (!identical(client.value, api)) return false;
+      settings.applyServerTheme(record['CustomPrefs']);
+    } on Object catch (e) {
+      debugPrint('Theme not read from the server: ${redactSecrets('$e')}'); // the theme saved here goes on applying
+    }
     if (settings.unsent.isNotEmpty) return _push();
     return true;
   });
@@ -85,8 +92,19 @@ class SettingsSync {
         final api = client.value;
         final changed = settings.unsent;
         if (api == null || changed.isEmpty) return true;
-        final config = await api.userConfiguration();
-        await api.updateUserConfiguration(Settings.mergeIntoServer(config, changed, subtitleModeWhenOff: settings.subtitleModeWhenOff));
+        if (changed.keys.any(Settings.userConfigKeys.contains)) {
+          final config = await api.userConfiguration();
+          await api.updateUserConfiguration(Settings.mergeIntoServer(config, changed, subtitleModeWhenOff: settings.subtitleModeWhenOff));
+        }
+        if (changed.containsKey('theme')) {
+          // the record is read first and only the theme's values replaced, so anything else in it stays
+          final record = Map<String, dynamic>.of(await api.displayPreferences(Settings.themeRecord, Settings.themeRecord));
+          final prefs = record['CustomPrefs'];
+          record['CustomPrefs'] = {if (prefs is Map) ...prefs, ...settings.themePrefs};
+          record['Id'] ??= Settings.themeRecord;
+          record['Client'] ??= Settings.themeRecord;
+          await api.updateDisplayPreferences(Settings.themeRecord, Settings.themeRecord, record);
+        }
         if (identical(client.value, api)) settings.markSent(changed);
       } while (_again || settings.unsent.isNotEmpty);
       return true;

@@ -51,7 +51,7 @@ class _UserMenuState extends State<UserMenu> {
       color: Ember.raised,
       elevation: 12,
       constraints: const BoxConstraints(minWidth: _menuWidth, maxWidth: _menuWidth),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Ember.line)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Ember.line)),
       items: [
         if (widget.onStubs != null) item(_Choice.stubs, Icons.confirmation_number_outlined, 'Stubs'),
         item(_Choice.settings, Icons.settings_outlined, 'Settings'),
@@ -106,10 +106,10 @@ class _UserMenuState extends State<UserMenu> {
                   width: 30,
                   height: 30,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(color: Ember.accent, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: Ember.accent, shape: BoxShape.circle),
                   child: name.isEmpty
-                      ? const Icon(Icons.person_rounded, size: 20, color: Ember.groundDeep)
-                      : Text(name.characters.first.toUpperCase(), style: const TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w800, fontSize: 15, color: Ember.groundDeep, height: 1)),
+                      ? Icon(Icons.person_rounded, size: 20, color: Ember.onAccent)
+                      : Text(name.characters.first.toUpperCase(), style: TextStyle(fontFamily: Ember.textFont, fontWeight: FontWeight.w800, fontSize: 15, color: Ember.onAccent, height: 1)),
                 ),
                 if (showName) ...[
                   const SizedBox(width: 9),

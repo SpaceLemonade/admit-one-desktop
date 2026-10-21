@@ -222,5 +222,5 @@ class Muted extends StatelessWidget {
   const Muted(this.text, {super.key});
   final String text;
   @override
-  Widget build(BuildContext context) => Text(text, style: const TextStyle(color: Ember.textMuted));
+  Widget build(BuildContext context) => Text(text, style: TextStyle(color: Ember.textMuted));
 }

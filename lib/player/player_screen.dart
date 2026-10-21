@@ -980,7 +980,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(6)),
-                      child: Text(_stats, style: const TextStyle(fontFamily: 'monospace', fontSize: 13, color: Ember.text)),
+                      child: Text(_stats, style: TextStyle(fontFamily: 'monospace', fontSize: 13, color: Ember.text)),
                     ),
                   ),
                 ),
@@ -1010,7 +1010,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-                      decoration: BoxDecoration(color: const Color(0xE61C1D17), borderRadius: BorderRadius.circular(10), border: Border.all(color: Ember.line)),
+                      decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(10), border: Border.all(color: Ember.line)),
                       child: Text(_problem!, textAlign: TextAlign.center, style: const TextStyle(fontFamily: Ember.textFont, fontSize: 17, height: 1.4, color: Ember.white)),
                     ),
                   )
@@ -1020,16 +1020,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3)),
+                          SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3)),
                           if (_stream.transcoding) ...[
                             const SizedBox(height: 14),
-                            Text('The server is converting this to $_qualityLabel…', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
+                            Text('The server is converting this to $_qualityLabel…', style: TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
                           ],
                         ],
                       ),
                     ),
                   ),
-                if (_switching) const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3))),
+                if (_switching) Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Ember.accent, strokeWidth: 3))),
               ],
               ],
             ],
@@ -1075,7 +1075,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Container(
           width: 96,
           height: 96,
-          decoration: const BoxDecoration(color: Color(0x991C1D17), shape: BoxShape.circle),
+          decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.6), shape: BoxShape.circle),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1094,11 +1094,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final pad = MediaQuery.paddingOf(context);
     final side = 20.0 + (pad.left > pad.right ? pad.left : pad.right); // clear of a camera cut-out
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xB31C1D17), Color(0x331C1D17), Color(0x331C1D17), Color(0xE61C1D17)],
+          colors: [Ember.groundDeep.withValues(alpha: 0.7), Ember.groundDeep.withValues(alpha: 0.2), Ember.groundDeep.withValues(alpha: 0.2), Ember.groundDeep.withValues(alpha: 0.9)],
           stops: [0, 0.25, 0.6, 1],
         ),
       ),
@@ -1124,9 +1124,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       child: Text(widget.title.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 28)),
                     ),
                     if (_sleep != null) ...[
-                      const Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
+                      Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
                       const SizedBox(width: 6),
-                      Text(_sleepLabel, style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
+                      Text(_sleepLabel, style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
                       const SizedBox(width: 8),
                     ],
                     if (AppScope.of(context).settings.pictureInPicture)
@@ -1161,7 +1161,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(_clock(shown), style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.text)),
+                        Text(_clock(shown), style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.text)),
                         Expanded(
                           child: SliderTheme(
                             data: SliderThemeData(
@@ -1187,7 +1187,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ),
                           ),
                         ),
-                        Text(_clock(dur), style: const TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.text)),
+                        Text(_clock(dur), style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.text)),
                       ],
                     ),
                     Row(
@@ -1217,8 +1217,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       alignment: Alignment.bottomCenter,
       child: Container(
         padding: const EdgeInsets.fromLTRB(40, 70, 40, 22),
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xE61C1D17)]),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Ember.groundDeep.withValues(alpha: 0.9)]),
         ),
         child: StreamBuilder<Duration>(
           stream: _player.stream.position,
@@ -1271,7 +1271,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       _Ctl(icon: Icons.replay_10_rounded, tip: 'Back 10 s', onTap: () => _seekBy(const Duration(seconds: -10))),
                       _Ctl(icon: Icons.forward_10_rounded, tip: 'Forward 10 s', onTap: () => _seekBy(const Duration(seconds: 10))),
                       const SizedBox(width: 10),
-                      Text('${_clock(shown)}  /  ${_clock(dur)}', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
+                      Text('${_clock(shown)}  /  ${_clock(dur)}', style: TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
                       const Spacer(),
                       if (widget.chapters.isNotEmpty)
                         _Ctl(icon: Icons.bookmarks_rounded, label: narrow ? null : 'Chapters', tip: 'Chapters (C)', active: _panel == _Panel.chapters, onTap: () => _openPanel(_Panel.chapters)),
@@ -1286,7 +1286,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onTap: () => _openPanel(_Panel.subtitles)),
                       if (!narrow) ...[
                         _Ctl(icon: Icons.remove_rounded, tip: 'Audio earlier ([)', onTap: () => _nudgeDelay(-10)),
-                        Text('${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms', style: const TextStyle(fontFamily: Ember.textFont, fontSize: 14, color: Ember.textMuted)),
+                        Text('${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms', style: TextStyle(fontFamily: Ember.textFont, fontSize: 14, color: Ember.textMuted)),
                         _Ctl(icon: Icons.add_rounded, tip: 'Audio later (])', onTap: () => _nudgeDelay(10)),
                       ],
                       if (_stream.report != null)
@@ -1320,14 +1320,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
         width: phoneLayout ? 340 : 380,
         // a phone held sideways is short: the list may reach up to just under the top
         constraints: BoxConstraints(maxHeight: phoneLayout ? MediaQuery.sizeOf(context).height - 112 : 420),
-        decoration: BoxDecoration(color: const Color(0xF21C1D17), borderRadius: BorderRadius.circular(10), border: Border.all(color: Ember.line)),
+        decoration: BoxDecoration(color: Ember.groundDeep.withValues(alpha: 0.95), borderRadius: BorderRadius.circular(10), border: Border.all(color: Ember.line)),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-              child: Text(heading, style: const TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.accent, letterSpacing: 1)),
+              child: Text(heading, style: TextStyle(fontFamily: Ember.titleFont, fontSize: 24, color: Ember.accent, letterSpacing: 1)),
             ),
             Flexible(
               child: ListView.builder(
@@ -1402,9 +1402,9 @@ class _SkipButtonState extends State<_SkipButton> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(widget.label, style: const TextStyle(fontFamily: Ember.textFont, fontSize: 15, fontWeight: FontWeight.w700, color: Ember.groundDeep)),
+              Text(widget.label, style: TextStyle(fontFamily: Ember.textFont, fontSize: 15, fontWeight: FontWeight.w700, color: Ember.groundDeep)),
               const SizedBox(width: 6),
-              const Icon(Icons.skip_next_rounded, size: 20, color: Ember.groundDeep),
+              Icon(Icons.skip_next_rounded, size: 20, color: Ember.groundDeep),
             ],
           ),
         ),
@@ -1442,8 +1442,8 @@ class _RoundCtlState extends State<_RoundCtl> {
         child: Container(
           width: box,
           height: box,
-          decoration: BoxDecoration(color: widget.filled ? Ember.accent : const Color(0x661C1D17), shape: BoxShape.circle),
-          child: Icon(widget.icon, size: widget.size, color: widget.filled ? Ember.groundDeep : Ember.white),
+          decoration: BoxDecoration(color: widget.filled ? Ember.accent : Ember.groundDeep.withValues(alpha: 0.4), shape: BoxShape.circle),
+          child: Icon(widget.icon, size: widget.size, color: widget.filled ? Ember.onAccent : Ember.white),
         ),
       ),
     );

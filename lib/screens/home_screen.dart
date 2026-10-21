@@ -243,8 +243,8 @@ class _Hero extends StatelessWidget {
                 child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
               ),
             ),
-          const BakedGradient(colors: [Ember.ground, Ember.ground, Color(0x002F3128)], stops: [0, 0.36, 0.72]),
-          const BakedGradient(vertical: true, colors: [Color(0x992F3128), Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.25, 0.6, 1]),
+          BakedGradient(colors: [Ember.ground, Ember.ground, Ember.ground.withValues(alpha: 0)], stops: [0, 0.36, 0.72]),
+          BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0.6), Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.25, 0.6, 1]),
           if (it != null)
             Padding(
               padding: EdgeInsets.fromLTRB(narrow ? 30 : 54, narrow ? 20 : 40, 0, 0),
@@ -255,12 +255,12 @@ class _Hero extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('NEW TO YOUR LIBRARY',
+                    Text('NEW TO YOUR LIBRARY',
                         style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
                     const SizedBox(height: 4),
                     Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: narrow ? 44 : 64)),
                     const SizedBox(height: 6),
-                    Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 15)),
+                    Text(facts, style: TextStyle(color: Ember.textMuted, fontSize: 15)),
                     const SizedBox(height: 10),
                     Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
                     const SizedBox(height: 18),
@@ -294,7 +294,7 @@ class _Hero extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               if (backdrop != null) Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
-              const BakedGradient(vertical: true, colors: [Color(0x002F3128), Color(0x002F3128), Ember.ground], stops: [0, 0.55, 1]),
+              BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.55, 1]),
             ],
           ),
         ),
@@ -304,11 +304,11 @@ class _Hero extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('NEW TO YOUR LIBRARY', style: TextStyle(fontFamily: Ember.textFont, fontSize: 12, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
+                Text('NEW TO YOUR LIBRARY', style: TextStyle(fontFamily: Ember.textFont, fontSize: 12, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
                 const SizedBox(height: 2),
                 Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.displayLarge?.copyWith(fontSize: 42)),
                 const SizedBox(height: 4),
-                Text(facts, style: const TextStyle(color: Ember.textMuted, fontSize: 14)),
+                Text(facts, style: TextStyle(color: Ember.textMuted, fontSize: 14)),
                 const SizedBox(height: 8),
                 Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: t.bodyMedium),
                 const SizedBox(height: 14),

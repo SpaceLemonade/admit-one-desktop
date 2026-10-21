@@ -146,7 +146,7 @@ class _CastScreenState extends State<CastScreen> {
               children: [
                 if (backdrop != null)
                   Opacity(opacity: 0.28, child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())),
-                const BakedGradient(vertical: true, colors: [Color(0x662F3128), Ember.ground], stops: [0, 0.92]),
+                BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0.4), Ember.ground], stops: [0, 0.92]),
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 860),
@@ -158,7 +158,7 @@ class _CastScreenState extends State<CastScreen> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.cast_connected_rounded, size: 18, color: Ember.accent),
+                              Icon(Icons.cast_connected_rounded, size: 18, color: Ember.accent),
                               const SizedBox(width: 8),
                               Text(
                                 (cast.connected ? 'Casting to ${cast.device?.name ?? 'your TV'}' : 'Not connected').toUpperCase(),
@@ -192,7 +192,7 @@ class _CastScreenState extends State<CastScreen> {
                               activeTrackColor: Ember.accent,
                               inactiveTrackColor: Ember.line,
                               thumbColor: Ember.white,
-                              overlayColor: const Color(0x33F56E0F),
+                              overlayColor: Ember.accent.withValues(alpha: 0.2),
                               trackHeight: 5,
                             ),
                             child: Slider(
@@ -260,14 +260,14 @@ class _CastScreenState extends State<CastScreen> {
                             constraints: const BoxConstraints(maxWidth: 380),
                             child: Row(
                               children: [
-                                const Icon(Icons.volume_down_rounded, color: Ember.textMuted),
+                                Icon(Icons.volume_down_rounded, color: Ember.textMuted),
                                 Expanded(
                                   child: SliderTheme(
                                     data: SliderTheme.of(context).copyWith(activeTrackColor: Ember.text, inactiveTrackColor: Ember.line, thumbColor: Ember.white, trackHeight: 3),
                                     child: Slider(value: cast.volume.clamp(0, 1), onChanged: cast.connected ? cast.setVolume : null),
                                   ),
                                 ),
-                                const Icon(Icons.volume_up_rounded, color: Ember.textMuted),
+                                Icon(Icons.volume_up_rounded, color: Ember.textMuted),
                               ],
                             ),
                           ),

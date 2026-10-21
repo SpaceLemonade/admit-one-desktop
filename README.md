@@ -38,6 +38,13 @@ with the same look and the same features. All of them can hand a film to one ano
 
 ## Features
 
+### Themes
+- **Eight built-in themes**, each a dark main colour and an accent: Ember (olive and orange, the
+  original), Velvet, Drive-In, Matinee, Noir, Arcade, Forest and Rental Night. Or **Custom**: pick
+  a main colour and an accent from swatches. Every other shade is worked out from those two, and
+  the main colour stays dark, so text and posters always read well.
+- The theme belongs to your account: choose it on the laptop and the phone and TV apps follow.
+
 ### Browsing
 - **Home**: a featured banner, then Continue watching, Next up, My List (your favourites), a
   Recently added row for each film and show library, and a row for each genre.
@@ -253,6 +260,7 @@ User menu → Settings.
 | Picture in picture *(phone)* | Keep playing in a small window when you leave the app | This device |
 | Stream trailers online *(desktop)* | Use YouTube trailers through `yt-dlp` | This device |
 | Start fullscreen *(desktop)* | Open the window filling the screen | This device |
+| Theme | The colours of every page: a built-in theme, or Custom (a main colour and an accent) | Your account |
 | Hide watched in home rows | Leave watched titles out of My List and the genre rows | This device |
 | Password | Change your account's password (the current one is needed) | Your account |
 | Reset settings | Put everything back as it started | — |
@@ -354,7 +362,7 @@ and skipped unless asked for (`dart test --run-skipped -t writes`).
 | `lib/widgets` | Shared pieces: top bar and phone tab bar, poster rows and cards, buttons, menus |
 | `lib/player` | The mpv player, sleep timer and picture in picture |
 | `lib/cast` | Chromecast discovery, the Cast protocol and the remote screen |
-| `lib/theme` | The "Ember" look: colours, fonts, page transitions |
+| `lib/theme` | The "Ember" look: the themes' colours (`palette.dart`), fonts, page transitions |
 | `android/` | The Android app: manifest, `MainActivity.kt` (keep screen on, picture in picture), icons |
 | `linux/` | The Linux runner |
 | `assets/` | Logo, fonts and their licence, the Lobby clip, the certificate authorities used on Android |
