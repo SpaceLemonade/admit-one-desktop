@@ -25,6 +25,9 @@ The first version. Everything below is new.
 - The phone appears as "Admit One (Phone)" in other devices' Play on… lists.
 
 ### Browsing
+- The app opens on a cinema marquee whose bulbs light up and run before it fades into Home
+  (skipped when the system asks for less motion). The same marquee is the logo in the top bar,
+  and the app icon is a film-strip ticket.
 - Home with a featured banner, Continue Watching, Next Up, and a Recently Added row for each film
   and show library.
 - Movies, Shows and Genres as poster grids. Genres come from a curated "Genres" collections

@@ -35,6 +35,7 @@ import 'screens/stubs_screen.dart';
 import 'screens/title_screen.dart';
 import 'theme/ember.dart';
 import 'screens/settings_screen.dart';
+import 'widgets/marquee_logo.dart';
 import 'widgets/swipe_back.dart';
 import 'widgets/top_bar.dart';
 import 'widgets/user_menu.dart';
@@ -155,6 +156,7 @@ class _AdmitOneAppState extends State<AdmitOneApp> {
       title: 'Admit One',
       debugShowCheckedModeBanner: false,
       theme: Ember.theme(),
+      builder: (context, child) => SplashCurtain(child: child!),
       home: ValueListenableBuilder<JellyfinClient?>(
         valueListenable: scope.client,
         builder: (context, client, _) => client == null ? const SignInScreen() : const _Shell(),
