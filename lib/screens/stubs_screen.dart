@@ -324,6 +324,9 @@ class _StubPainter extends CustomPainter {
 
   final bool outlined;
 
+  /// The theme it was drawn in (the tear line is the accent): a new theme draws it again.
+  final palette = Ember.palette;
+
   Path _shape(Size s) {
     final corner = s.height * 0.08;
     final notch = s.height * 0.11;
@@ -361,5 +364,5 @@ class _StubPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StubPainter old) => old.outlined != outlined;
+  bool shouldRepaint(_StubPainter old) => old.outlined != outlined || !identical(old.palette, palette);
 }

@@ -47,6 +47,9 @@ class _MarqueePainter extends CustomPainter {
   final double? chase;
   final double words;
 
+  /// The theme it was drawn in: a new theme draws it again.
+  final palette = Ember.palette;
+
   static const _lit = Color(0xFFFFC27A);
   static const _dark = Color(0xFF5C4B32);
 
@@ -119,7 +122,7 @@ class _MarqueePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MarqueePainter old) => old.reveal != reveal || old.chase != chase || old.words != words;
+  bool shouldRepaint(_MarqueePainter old) => old.reveal != reveal || old.chase != chase || old.words != words || !identical(old.palette, palette);
 }
 
 /// The splash: the marquee on the olive ground as the app opens. Its bulbs switch on round the
