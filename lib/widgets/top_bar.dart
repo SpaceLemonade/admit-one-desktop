@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../screens/settings_screen.dart';
 import '../theme/ember.dart';
+import 'marquee_logo.dart';
 import 'user_menu.dart';
 
 /// The fixed destinations in the bar. Libraries (films, shows, collections, home videos) are not
@@ -78,7 +79,7 @@ class TopBar extends StatelessWidget {
         final tiny = w < 760;
         final pad = tiny ? 16.0 : (compact ? 28.0 : 48.0);
         return Padding(
-          // as slim as the ticket allows: its picture already carries a few pixels of margin for its shadow
+          // as slim as the logo allows
           padding: EdgeInsets.fromLTRB(pad, tiny ? 4 : 5, pad, 1),
           child: Row(
             children: [
@@ -93,13 +94,10 @@ class TopBar extends StatelessWidget {
                   child: _BackArrow(onPressed: onBack ?? () {}),
                 ),
               ),
-              // The logo: the Admit One ticket with a soft shadow (the picture includes the shadow's margin,
-              // so it is drawn a little larger than the ticket itself).
-              Image.asset(
-                'assets/brand/ticket.png',
-                height: tiny ? 43 : (compact ? 51 : 61), // the tilted ticket, shadow included
-                filterQuality: FilterQuality.medium,
-                semanticLabel: 'Admit One',
+              // The logo: the Admit One marquee, a little shorter than the bar so it sits inside it.
+              SizedBox(
+                height: tiny ? 43 : (compact ? 51 : 61),
+                child: Center(child: MarqueeLogo(height: tiny ? 34 : (compact ? 40 : 48))),
               ),
               SizedBox(width: tiny ? 12 : (compact ? 24 : 48)),
               Expanded(
@@ -310,7 +308,7 @@ class _BackArrowState extends State<_BackArrow> {
   }
 }
 
-/// The phone's header: back arrow (when there is somewhere to go back to), the ticket, and at the
+/// The phone's header: back arrow (when there is somewhere to go back to), the marquee, and at the
 /// right the cast button and the user menu. Sits under the status bar.
 class PhoneHeader extends StatelessWidget {
   const PhoneHeader({super.key, this.onBack, required this.trailing});
@@ -332,7 +330,7 @@ class PhoneHeader extends StatelessWidget {
                 tooltip: 'Back',
                 icon: const Icon(Icons.arrow_back_rounded, color: Ember.white),
               ),
-            Image.asset('assets/brand/ticket.png', height: 40, filterQuality: FilterQuality.medium, semanticLabel: 'Admit One'),
+            const MarqueeLogo(height: 34),
             const Spacer(),
             trailing,
           ],
