@@ -41,7 +41,8 @@ void main() {
       switch ((r.method, r.url.path)) {
         case ('GET', '/Items'):
           asked.add(q);
-          var ids = films.keys.where((id) => q['isFavorite'] != 'true' || favourites.contains(id));
+          // asked for by id: those, in the order asked
+          var ids = q['ids'] != null ? q['ids']!.split(',') : films.keys.where((id) => q['isFavorite'] != 'true' || favourites.contains(id));
           if (q['isPlayed'] == 'false') ids = ids.where((id) => !watched.contains(id));
           body = page(ids);
         case ('GET', '/Shows/NextUp'):
@@ -81,7 +82,7 @@ void main() {
   List<String> rowTitles(WidgetTester tester) => {
     for (final t in tester.widgetList<Text>(find.byType(Text)))
       if (const {'Continue watching', 'Next up', 'My List', 'Horror'}.contains(t.data)) t.data!,
-  }.toList(); // in page order, each once (a genre's name is on its See all card too)
+  }.toList(); // in page order, each once
 
   int cards(WidgetTester tester, String name) => tester.widgetList<PosterCard>(find.byType(PosterCard)).where((p) => p.item.name == name).length;
 
@@ -118,6 +119,6 @@ void main() {
   testWidgets('Continue watching and Next up never ask about watched marks', (tester) async {
     final s = Settings()..hideWatchedInRows = true;
     await show(tester, settings: s);
-    expect(asked.where((q) => q['isFavorite'] != 'true' && q['genres'] == null), isEmpty, reason: 'every /Items request on this page is My List or a genre');
+    expect(asked.where((q) => q['isFavorite'] != 'true' && q['genres'] == null && q['ids'] == null), isEmpty, reason: 'every /Items request on this page is My List or a genre (its order, then its titles by id)');
   });
 }

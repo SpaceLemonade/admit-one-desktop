@@ -28,7 +28,7 @@ class MediaRow extends StatefulWidget {
     this.autofocusFirst = false,
     this.horizontalPadding = 42,
     this.refresh = RowRefresh.visible,
-    this.seeAll,
+    this.more,
     this.reloadOn,
   });
 
@@ -48,9 +48,9 @@ class MediaRow extends StatefulWidget {
   /// What to do with the fresh list when the row was first shown from the saved copy.
   final RowRefresh refresh;
 
-  /// What the row is a sample of (a genre), when it is one: shown as a last card, "See all",
-  /// which opens it.
-  final BaseItem? seeAll;
+  /// The next titles of a row that goes on (a whole genre), fetched as the row is scrolled near its
+  /// end; empty when there are no more. Null for a row that is just what [load] gives.
+  final Future<List<BaseItem>> Function()? more;
 
   /// Fetch the list again whenever this reports something (the row may appear, change or go).
   final Stream<Object?>? reloadOn;
@@ -64,17 +64,62 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
   bool _started = false;
   StreamSubscription<Object?>? _reloads;
   int _generation = 0; // a reload outdates any fetch still on its way
+  final _scroll = ScrollController();
+  bool _fetchingMore = false;
+  bool _noMore = false;
 
   @override
   void initState() {
     super.initState();
     _reloads = widget.reloadOn?.listen((_) => _reload());
+    _scroll.addListener(_nearEnd);
   }
 
   @override
   void dispose() {
     _reloads?.cancel();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// Within a few cards of the end of what is loaded: fetch the next titles, so they are there
+  /// before the row is scrolled to them.
+  void _nearEnd() {
+    if (widget.more == null || _noMore || _fetchingMore || !_scroll.hasClients) return;
+    final p = _scroll.position;
+    if (p.extentAfter < p.viewportDimension) _loadMore();
+  }
+
+  /// After each change of what is shown: a row that does not yet fill its width asks for more too.
+  void _checkAfterLayout() {
+    if (widget.more == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _nearEnd();
+    });
+  }
+
+  Future<void> _loadMore() async {
+    final more = widget.more;
+    final shown = _shown;
+    if (more == null || shown == null || _fetchingMore || _noMore) return;
+    _fetchingMore = true;
+    final mine = _generation;
+    try {
+      final page = await more();
+      if (!mounted || mine != _generation) return;
+      final have = {for (final it in _shown ?? const <BaseItem>[]) it.id};
+      final fresh = [for (final it in page) if (have.add(it.id)) it];
+      if (page.isEmpty) {
+        _noMore = true;
+      } else {
+        setState(() => _shown = [...?_shown, ...fresh]);
+        _checkAfterLayout();
+      }
+    } catch (_) {
+      // the server is away: the next scroll towards the end tries again
+    } finally {
+      _fetchingMore = false;
+    }
   }
 
   Future<void> _reload() async {
@@ -100,6 +145,7 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       if (!mounted || mine != _generation) return;
       perfMark('row shown: ${widget.title} (${saved.length})');
       setState(() => _shown = saved);
+      _checkAfterLayout();
       // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
       // ignore: avoid_print
       if (Platform.environment['ADMITONE_TIMING'] == '1')
@@ -154,24 +200,11 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                       : FocusTraversalGroup(
                           policy: ReadingOrderTraversalPolicy(),
                           child: ListView.builder(
+                            controller: _scroll,
                             scrollDirection: Axis.horizontal,
                             padding: EdgeInsets.symmetric(horizontal: inset),
-                            itemCount: items.length + (widget.seeAll != null && items.isNotEmpty ? 1 : 0),
+                            itemCount: items.length,
                             itemBuilder: (context, i) {
-                              if (i == items.length) {
-                                final all = widget.seeAll!;
-                                return PosterCard(
-                                  item: all,
-                                  wide: widget.wide,
-                                  height: height,
-                                  captionMode: captions,
-                                  imageUrl: api.posterUrl(all, maxHeight: artPixels(context, height)),
-                                  overlayLabel: 'See all',
-                                  caption: 'See all',
-                                  subcaption: all.name,
-                                  onOpen: () => widget.onOpen(all),
-                                );
-                              }
                               final it = items[i];
                               final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
                               final sub = it.isEpisode

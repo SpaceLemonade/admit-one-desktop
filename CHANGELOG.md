@@ -25,6 +25,8 @@ The first version. Everything below is new.
 - The phone appears as "Admit One (Phone)" in other devices' Play on… lists.
 
 ### Browsing
+- A genre row on the home page scrolls through the whole genre, loading more as you go, instead
+  of stopping at twenty titles and a "See all" card. Its shuffled order holds as you scroll.
 - The app opens on a cinema marquee whose bulbs light up and run before it fades into Home
   (skipped when the system asks for less motion). The same marquee is the logo in the top bar,
   and the app icon is a film-strip ticket.

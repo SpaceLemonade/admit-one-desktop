@@ -13,10 +13,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  const genre = BaseItem(id: 'g1', name: 'Horror', type: 'BoxSet');
   const films = [BaseItem(id: 'm1', name: 'Alien', type: 'Movie'), BaseItem(id: 'm2', name: 'The Thing', type: 'Movie')];
 
-  Future<List<BaseItem>> show(WidgetTester tester, {BaseItem? seeAll, List<BaseItem> items = films, Future<List<BaseItem>> Function()? load, Stream<Object?>? reloadOn}) async {
+  Future<List<BaseItem>> show(WidgetTester tester, {List<BaseItem> items = films, Future<List<BaseItem>> Function()? load, Future<List<BaseItem>> Function()? more, Stream<Object?>? reloadOn}) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -29,28 +28,42 @@ void main() {
       client: JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'dev1', accessToken: 'tok', userId: 'u1', httpClient: MockClient((_) async => http.Response('', 404))),
       child: MaterialApp(
         theme: Ember.theme(),
-        home: Scaffold(body: MediaRow(title: 'Horror', load: load ?? () async => items, onOpen: opened.add, seeAll: seeAll, reloadOn: reloadOn)),
+        home: Scaffold(body: MediaRow(title: 'Horror', load: load ?? () async => items, onOpen: opened.add, more: more, reloadOn: reloadOn)),
       ),
     ));
     await tester.pumpAndSettle();
     return opened;
   }
 
-  testWidgets('a genre row ends in See all, which opens the genre', (tester) async {
-    final opened = await show(tester, seeAll: genre);
-    expect(find.byType(PosterCard), findsNWidgets(3));
-    await tester.tap(find.byType(PosterCard).last);
-    expect(opened.single.id, 'g1');
-  });
-
-  testWidgets('other rows have no such card', (tester) async {
+  testWidgets('no row ends in a See all card', (tester) async {
     await show(tester);
     expect(find.byType(PosterCard), findsNWidgets(2));
+    expect(find.text('See all'), findsNothing);
   });
 
-  testWidgets('nor has a genre with nothing in it', (tester) async {
-    await show(tester, seeAll: genre, items: const []);
-    expect(find.byType(PosterCard), findsNothing);
+  testWidgets('a row that goes on loads the next titles as it is scrolled to its end, until there are none', (tester) async {
+    List<BaseItem> page(int from, int n) => [for (var i = from; i < from + n; i++) BaseItem(id: 'm$i', name: 'Film $i', type: 'Movie')];
+    var asked = 0;
+    await show(tester, load: () async => page(0, 12), more: () async {
+      asked++;
+      return switch (asked) { 1 => page(12, 12), 2 => [...page(20, 4), ...page(24, 6)], _ => const <BaseItem>[] }; // the second page overlaps the first: no title twice
+    });
+    final row = find.byType(Scrollable).last;
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(row, const Offset(-1200, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(asked, 3, reason: 'asked again until a page came back empty');
+    final shown = tester.state<ScrollableState>(row).position;
+    expect(shown.extentAfter, 0);
+    expect(find.text('Film 29'), findsWidgets);
+    final ids = [for (final c in tester.widgetList<PosterCard>(find.byType(PosterCard))) c.item.id];
+    expect(ids.toSet().length, ids.length, reason: 'no title twice');
+    for (var i = 0; i < 6; i++) {
+      await tester.drag(row, const Offset(-1200, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(asked, 3, reason: 'nothing more is asked once the genre has run out');
   });
 
   testWidgets('a row told to reload appears when it gains titles, changes, and goes when emptied', (tester) async {

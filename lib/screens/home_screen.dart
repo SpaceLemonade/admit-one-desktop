@@ -102,6 +102,12 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
+  final _pagers = <String, GenrePager>{};
+
+  /// One pager per genre row (and per "Hide watched" setting, which makes it a different row).
+  GenrePager _pagerFor(BaseItem genre, bool unwatchedOnly) =>
+      _pagers.putIfAbsent('${genre.id}-$unwatchedOnly', () => GenrePager(_api, genre, unwatchedOnly: unwatchedOnly));
+
   Future<List<BaseItem>> _loadGenres() async {
     final views = await _views;
     return _savedFirst(() => loadGenres(_api, views));
@@ -187,9 +193,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           MediaRow(
                             key: ValueKey('genre-${g.id}-$hideWatched'),
                             title: g.name,
-                            seeAll: g,
                             refresh: RowRefresh.nextTime, // shuffled: keep this visit's order, reshuffle next time
-                            load: () async => (await genreTitles(_api, g, sortBy: const [SortBy.random], limit: 20, unwatchedOnly: hideWatched)).items,
+                            // the whole genre, shuffled, a page at a time as the row is scrolled
+                            load: _pagerFor(g, hideWatched).first,
+                            more: _pagerFor(g, hideWatched).next,
                             onOpen: widget.onOpenItem,
                           ),
                       ],
