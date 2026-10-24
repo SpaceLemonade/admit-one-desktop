@@ -86,4 +86,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Horror'), findsNothing);
   });
+
+  testWidgets('a row whose titles arrive while it is scrolled away, so not laid out, asks for more once it is back', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('admit-one-row-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final first = Completer<List<BaseItem>>();
+    var asked = 0;
+    final page = ScrollController();
+    addTearDown(page.dispose);
+    await tester.pumpWidget(AppScope(
+      store: SessionStore(directory: dir),
+      deviceId: 'dev1',
+      client: JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'dev1', accessToken: 'tok', userId: 'u1', httpClient: MockClient((_) async => http.Response('', 404))),
+      child: MaterialApp(
+        theme: Ember.theme(),
+        home: Scaffold(
+          // the home page: a long list of rows, each kept alive once it has been built
+          body: ListView(controller: page, children: [
+            MediaRow(title: 'Horror', load: () => first.future, onOpen: (_) {}, more: () async {
+              asked++;
+              return asked == 1 ? const [BaseItem(id: 'm3', name: 'The Fog', type: 'Movie')] : const <BaseItem>[];
+            }),
+            for (var i = 0; i < 10; i++) SizedBox(height: 600, child: Text('row $i')),
+          ]),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    page.jumpTo(4000); // the row is kept alive, but no longer laid out
+    await tester.pumpAndSettle();
+    first.complete(films);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    page.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(asked, greaterThanOrEqualTo(1), reason: 'two titles do not fill the row: once laid out it asks for more');
+    expect(find.text('The Fog'), findsWidgets);
+  });
 }

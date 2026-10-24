@@ -83,10 +83,12 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
   }
 
   /// Within a few cards of the end of what is loaded: fetch the next titles, so they are there
-  /// before the row is scrolled to them.
+  /// before the row is scrolled to them. A row not laid out yet (kept alive off screen, or behind
+  /// another page) has no extent to measure: its first layout calls this again.
   void _nearEnd() {
     if (widget.more == null || _noMore || _fetchingMore || !_scroll.hasClients) return;
     final p = _scroll.position;
+    if (!p.hasContentDimensions) return;
     if (p.extentAfter < p.viewportDimension) _loadMore();
   }
 
@@ -199,35 +201,42 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
                       ? const SizedBox.shrink()
                       : FocusTraversalGroup(
                           policy: ReadingOrderTraversalPolicy(),
-                          child: ListView.builder(
-                            controller: _scroll,
-                            scrollDirection: Axis.horizontal,
-                            padding: EdgeInsets.symmetric(horizontal: inset),
-                            itemCount: items.length,
-                            itemBuilder: (context, i) {
-                              final it = items[i];
-                              final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
-                              final sub = it.isEpisode
-                                  ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
-                                  : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
-                              final pct = widget.showProgress ? it.userData?.playedPercentage : null;
-                              return PosterCard(
-                                item: it,
-                                wide: widget.wide,
-                                height: height,
-                                  captionMode: captions,
-                                autofocus: widget.autofocusFirst && i == 0,
-                                imageUrl: widget.wide
-                                    ? (api.backdropUrl(it, maxWidth: artPixels(context, height * 16 / 9)) ??
-                                          api.posterUrl(it, maxHeight: artPixels(context, height)))
-                                    : api.posterUrl(it, maxHeight: artPixels(context, height)),
-                                progress: pct == null ? null : pct / 100,
-                                caption: caption,
-                                subcaption: sub,
-                                onOpen: () => widget.onOpen(it),
-                                onFocus: widget.onFocusItem == null ? null : () => widget.onFocusItem!(it),
-                              );
+                          child: NotificationListener<ScrollMetricsNotification>(
+                            // the row's size is now known, or changed: it may be short of its end
+                            onNotification: (n) {
+                              if (n.depth == 0) _nearEnd();
+                              return false;
                             },
+                            child: ListView.builder(
+                              controller: _scroll,
+                              scrollDirection: Axis.horizontal,
+                              padding: EdgeInsets.symmetric(horizontal: inset),
+                              itemCount: items.length,
+                              itemBuilder: (context, i) {
+                                final it = items[i];
+                                final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
+                                final sub = it.isEpisode
+                                    ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
+                                    : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
+                                final pct = widget.showProgress ? it.userData?.playedPercentage : null;
+                                return PosterCard(
+                                  item: it,
+                                  wide: widget.wide,
+                                  height: height,
+                                    captionMode: captions,
+                                  autofocus: widget.autofocusFirst && i == 0,
+                                  imageUrl: widget.wide
+                                      ? (api.backdropUrl(it, maxWidth: artPixels(context, height * 16 / 9)) ??
+                                            api.posterUrl(it, maxHeight: artPixels(context, height)))
+                                      : api.posterUrl(it, maxHeight: artPixels(context, height)),
+                                  progress: pct == null ? null : pct / 100,
+                                  caption: caption,
+                                  subcaption: sub,
+                                  onOpen: () => widget.onOpen(it),
+                                  onFocus: widget.onFocusItem == null ? null : () => widget.onFocusItem!(it),
+                                );
+                              },
+                            ),
                           ),
                         ),
                 ),
