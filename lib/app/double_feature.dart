@@ -65,8 +65,12 @@ class SavedEvening {
 /// credits ([outroStart]), at 90 % or more, or (with no position kept) played once most of its
 /// length has passed since the stage began.
 bool filmDone({required Duration position, required Duration? runtime, required bool played, required Duration? outroStart, required DateTime stageStartedAt, required DateTime now}) {
-  if (outroStart != null && position > Duration.zero && position >= outroStart) return true;
-  if (runtime != null && runtime > Duration.zero && position >= runtime * _doneShare) return true;
+  // a film with marked credits is done once they begin, not at 90 %; without them, at 90 %
+  if (outroStart != null) {
+    if (position > Duration.zero && position >= outroStart) return true;
+  } else if (runtime != null && runtime > Duration.zero && position >= runtime * _doneShare) {
+    return true;
+  }
   if (position == Duration.zero && played) {
     if (runtime == null) return true;
     return now.difference(stageStartedAt) >= runtime * _elapsedShare;
@@ -76,6 +80,14 @@ bool filmDone({required Duration position, required Duration? runtime, required 
 
 /// Whether the server keeps a position for a film left at [position] (at or above its resume threshold).
 bool resumable(Duration position, Duration? runtime) => runtime != null && position >= runtime * _resumeShare;
+
+/// Where a film carried on starts, and what the card says: where the app saw it stopped, when it
+/// did (the server drops the position of anything past 90 %, even a film not yet at its credits),
+/// else the server's position; zero (the start) when under the resume threshold.
+Duration resumeAt({required Duration? noted, required Duration server, required Duration? runtime}) {
+  final position = noted ?? server;
+  return resumable(position, runtime) ? position : Duration.zero;
+}
 
 /// The line on the carry-on card. [position] zero means the server kept no position.
 String stoppedLine(EveningStage stage, String? film, Duration position) => switch (stage) {

@@ -95,9 +95,9 @@ bool _textSubtitle(MediaStream s) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt'
 /// [bumper] says whether the Intros bumper may play first (still only before a film started from
 /// the beginning, and only with the setting on), and [onNext] replaces the next-episode step, so
 /// Next and the end of the title move the programme on. Null when the server has nothing to play.
-Future<Route<void>?> programmePlayerRoute(BuildContext context, BaseItem item, {required bool bumper, required Future<void> Function() onNext, bool fromStart = true}) {
+Future<Route<void>?> programmePlayerRoute(BuildContext context, BaseItem item, {required bool bumper, required Future<void> Function() onNext, bool fromStart = true, Duration? startAt}) {
   final scope = AppScope.of(context);
-  return _playerRoute(scope.api, Navigator.of(context), scope.settings, item, fromStart: fromStart, bumper: bumper, programmeNext: onNext);
+  return _playerRoute(scope.api, Navigator.of(context), scope.settings, item, fromStart: fromStart, startAt: startAt, bumper: bumper, programmeNext: onNext);
 }
 
 Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, Settings settings, BaseItem item, {required bool fromStart, Duration? startAt, bool bumper = true, Future<void> Function()? programmeNext}) async {

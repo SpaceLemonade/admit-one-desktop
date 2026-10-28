@@ -199,7 +199,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           } catch (_) {}
           final stop = FilmStops.since(film.id, saved.stageStartedAt);
           final data = film.userData;
-          final position = stop ?? data?.position ?? Duration.zero;
+          final position = stop ?? data?.position ?? Duration.zero; // for the done check
           final done = filmDone(position: position, runtime: film.runTime, played: stop == null && (data?.played ?? false), outroStart: outro == Duration.zero ? null : outro, stageStartedAt: saved.stageStartedAt, now: DateTime.now());
           if (done && saved.stage == EveningStage.secondFilm) {
             _evenings.forget(key);
@@ -209,7 +209,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
             _evenings.save(key, saved.at(EveningStage.lobby));
             return _Continue(EveningStage.lobby, first, second, saved.reason);
           }
-          final shown = resumable(position, film.runTime) ? position : Duration.zero;
+          final shown = resumeAt(noted: stop, server: data?.position ?? Duration.zero, runtime: film.runTime);
           return _Carry(saved.stage, first, second, saved.reason, stoppedLine(saved.stage, film.name, shown), shown);
       }
     } catch (_) {
@@ -226,14 +226,14 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     final key = EveningStore.keyFor(api);
     final intermission = PauseStep(
       countdown: const Duration(minutes: intermissionMinutes),
-      builder: (context, controls) => Intermission(first: first, second: second, controls: controls),
+      builder: (context, controls) => Intermission(first: first, second: second, controls: controls, onEnd: () => _evenings.forget(key)),
     );
     final fresh = stage == EveningStage.firstFilm && watched == Duration.zero;
     final (steps, stages) = switch (stage) {
-      EveningStage.firstFilm => (<ProgrammeStep>[FilmStep(first, bumper: fresh, resume: !fresh), lobbyClip, intermission, FilmStep(second)], [EveningStage.firstFilm, EveningStage.lobby, EveningStage.intermission, EveningStage.secondFilm]),
+      EveningStage.firstFilm => (<ProgrammeStep>[FilmStep(first, bumper: fresh, resume: !fresh, startAt: fresh ? null : watched), lobbyClip, intermission, FilmStep(second)], [EveningStage.firstFilm, EveningStage.lobby, EveningStage.intermission, EveningStage.secondFilm]),
       EveningStage.lobby => (<ProgrammeStep>[lobbyClip, intermission, FilmStep(second)], [EveningStage.lobby, EveningStage.intermission, EveningStage.secondFilm]),
       EveningStage.intermission => (<ProgrammeStep>[intermission, FilmStep(second)], [EveningStage.intermission, EveningStage.secondFilm]),
-      EveningStage.secondFilm => (<ProgrammeStep>[FilmStep(second, bumper: watched == Duration.zero, resume: watched != Duration.zero)], [EveningStage.secondFilm]),
+      EveningStage.secondFilm => (<ProgrammeStep>[FilmStep(second, bumper: watched == Duration.zero, resume: watched != Duration.zero, startAt: watched == Duration.zero ? null : watched)], [EveningStage.secondFilm]),
     };
     final base = SavedEvening(stage: stage, firstId: first.id, secondId: second.id, reason: reason, stageStartedAt: DateTime.now(), savedAt: DateTime.now());
     await playProgramme(context, steps, onStep: (index, _) => _evenings.save(key, base.at(stages[index], watched: index == 0 ? watched : Duration.zero)));
@@ -1022,10 +1022,13 @@ class _Feature extends StatelessWidget {
 /// The interval between the two films: both posters, the second one's title, a countdown and
 /// Start now. Enter starts the second film at once; Esc ends the evening.
 class Intermission extends StatelessWidget {
-  const Intermission({super.key, required this.first, required this.second, required this.controls});
+  const Intermission({super.key, required this.first, required this.second, required this.controls, this.onEnd});
 
   final BaseItem first, second;
   final PauseControls controls;
+
+  /// Called when the evening is ended on purpose (End the evening), before the programme is left.
+  final VoidCallback? onEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -1085,7 +1088,10 @@ class Intermission extends StatelessWidget {
               children: [
                 EmberButton(label: 'Start now', icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onPressed: controls.next),
                 const SizedBox(width: 10),
-                EmberButton(label: 'End the evening', onPressed: controls.exit),
+                EmberButton(label: 'End the evening', onPressed: () {
+                  onEnd?.call();
+                  controls.exit();
+                }),
               ],
             ),
           ),

@@ -20,12 +20,23 @@ void main() {
   test('Back inside the end credits is done, even before 90 %', () {
     expect(done(const Duration(minutes: 103), outro: const Duration(minutes: 102)), isTrue);
     expect(done(const Duration(minutes: 101), outro: const Duration(minutes: 102)), isFalse);
+    expect(done(const Duration(minutes: 110), outro: const Duration(minutes: 114)), isFalse, reason: 'past 90 % but before the credits');
   });
 
   test('played with no position: done only once most of the film has had time to play', () {
     expect(done(Duration.zero, played: true, elapsedMinutes: 118), isTrue);
     expect(done(Duration.zero, played: true, elapsedMinutes: 4), isFalse);
     expect(done(Duration.zero, elapsedMinutes: 118), isFalse);
+  });
+
+  test('left at 92 % with the credits later: not done, and carried on from where the app saw it stop', () {
+    const at = Duration(minutes: 110); // 92 % of 120; the server drops positions from 90 %
+    expect(done(at, outro: const Duration(minutes: 114)), isFalse);
+    expect(resumeAt(noted: at, server: Duration.zero, runtime: runtime), at);
+    // after a restart there is no note: the server's position decides
+    expect(resumeAt(noted: null, server: const Duration(minutes: 36), runtime: runtime), const Duration(minutes: 36));
+    // under the resume threshold: from the start
+    expect(resumeAt(noted: const Duration(minutes: 3), server: Duration.zero, runtime: runtime), Duration.zero);
   });
 
   test('the server keeps no position under 5 %', () {

@@ -19,10 +19,14 @@ sealed class ProgrammeStep {
 /// Play [item] from the start (or, with [resume], from where it was left), with the theatre
 /// bumper first when [bumper] is set and the Bumper setting is on (films only).
 class FilmStep extends ProgrammeStep {
-  const FilmStep(this.item, {this.bumper = true, this.resume = false});
+  const FilmStep(this.item, {this.bumper = true, this.resume = false, this.startAt});
   final BaseItem item;
   final bool bumper;
   final bool resume;
+
+  /// Where to start when known (a film carried on from where the app saw it stopped), instead of
+  /// the position the server keeps, which is gone once a film passes 90 %.
+  final Duration? startAt;
 }
 
 /// A short clip that is not a library title ("Let's All Go to the Lobby" before an intermission):
@@ -157,11 +161,11 @@ class _Programme {
       final step = queue.removeAt(0);
       final index = _taken++;
       switch (step) {
-        case FilmStep(:final item, :final bumper, :final resume):
+        case FilmStep(:final item, :final bumper, :final resume, :final startAt):
           Route<void>? route;
           try {
             if (!context.mounted) return null;
-            route = await programmePlayerRoute(context, item, bumper: bumper, fromStart: !resume, onNext: _advance);
+            route = await programmePlayerRoute(context, item, bumper: bumper, fromStart: !resume, startAt: startAt, onNext: _advance);
           } on Object {
             route = null;
           }
