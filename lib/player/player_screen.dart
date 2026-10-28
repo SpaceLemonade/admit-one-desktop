@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../api/api.dart';
 import '../app/app_scope.dart';
+import '../app/double_feature.dart';
 import '../app/form_factor.dart';
 import '../app/settings.dart';
 import '../theme/ember.dart';
@@ -463,6 +464,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _reportStopped() async {
     final r = _stream.report;
     if (r == null || _api == null) return;
+    // a double feature reads where its film was left from here (the server clears a finished film's position)
+    FilmStops.note(r.itemId, _player.state.position);
     try {
       await _api!.reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId);
     } catch (_) {}

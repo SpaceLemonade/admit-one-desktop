@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.dart';
 import '../cast/cast_controller.dart';
 import 'disk_cache.dart';
+import 'double_feature.dart';
 import 'settings.dart';
 import 'settings_sync.dart';
 
@@ -36,6 +37,7 @@ class AppScope extends InheritedWidget {
   /// After a successful sign-in: keep the client and persist its session.
   Future<void> signedIn(JellyfinClient c) async {
     DiskCache.clearReplies(); // a new sign-in starts clean: nothing saved for whoever was here before
+    if (client.value?.userId != c.userId || client.value?.serverUrl != c.serverUrl) EveningStore(directory: store.directory).forgetAll();
     c.responseCache = const DiskResponseCache();
     client.value = c;
     await store.save(c.session!);
@@ -57,6 +59,7 @@ class AppScope extends InheritedWidget {
     }
     await store.clear();
     DiskCache.clearReplies(); // the saved lists belong to the account that just left
+    EveningStore(directory: store.directory).forgetAll(); // and so does a double feature in progress
     client.value = null;
   }
 

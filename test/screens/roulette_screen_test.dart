@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:admit_one/api/api.dart';
 import 'package:admit_one/app/app_scope.dart';
+import 'package:admit_one/app/double_feature.dart';
 import 'package:admit_one/screens/roulette_screen.dart';
 import 'package:admit_one/theme/ember.dart';
 import 'package:admit_one/widgets/top_bar.dart';
@@ -43,6 +44,7 @@ void main() {
     film('m', 'Moonstruck', 1987, 102, ['Comedy', 'Romance'], 'Norman Jewison'),
   ];
   final asked = <Uri>[];
+  final userData = <String, Map<String, dynamic>>{}; // what the server says about each film's watching
 
   JellyfinClient client() => JellyfinClient(
     serverUrl: 'http://pi:8096',
@@ -69,7 +71,7 @@ void main() {
       }
       if (r.url.pathSegments case ['Items', final id]) {
         // one film with its credits (the reel's films come without them)
-        return http.Response(jsonEncode(library.firstWhere((f) => f['Id'] == id)), 200, headers: json);
+        return http.Response(jsonEncode({...library.firstWhere((f) => f['Id'] == id), if (userData[id] != null) 'UserData': userData[id]}), 200, headers: json);
       }
       return http.Response('', 404);
     }),
@@ -172,5 +174,91 @@ void main() {
 
     await tester.tap(find.text('Spin'));
     await settle(tester, rounds: 30);
+  });
+
+  group('carrying a double feature on', () {
+    SavedEvening evening(EveningStage stage, {DateTime? savedAt, DateTime? stageStartedAt}) => SavedEvening(
+      stage: stage,
+      firstId: 'h',
+      secondId: 't',
+      reason: 'Both directed by John Carpenter',
+      stageStartedAt: stageStartedAt ?? DateTime.now().subtract(const Duration(minutes: 40)),
+      savedAt: savedAt ?? DateTime.now(),
+    );
+    void save(SavedEvening e) => EveningStore(directory: dir).save(EveningStore.keyFor(client()), e);
+    SavedEvening? saved() => EveningStore(directory: dir).load(EveningStore.keyFor(client()));
+    Future<void> openDouble(WidgetTester tester) async {
+      await show(tester);
+      await settle(tester, rounds: 4);
+      await tester.tap(find.text('Double feature'));
+      await settle(tester, rounds: 20);
+    }
+    Map<String, dynamic> watching(int minutes, {bool played = false}) => {'PlaybackPositionTicks': minutes * 60 * ticksPerSecond, 'Played': played};
+
+    testWidgets('left part-way through the first film: the card says where, with Carry on and Spin again', (tester) async {
+      save(evening(EveningStage.firstFilm));
+      userData['h'] = watching(30);
+      await openDouble(tester);
+      expect(find.text('Stopped during Halloween at 30:00'), findsOneWidget);
+      expect(find.text('Carry on'), findsOneWidget);
+      expect(find.text('Spin again'), findsOneWidget);
+      expect(find.text('Play double feature'), findsNothing);
+      expect(find.text('Swap second'), findsNothing);
+      expect(find.text('HALLOWEEN'), findsOneWidget);
+      expect(find.text('THE THING'), findsOneWidget);
+      await preview(tester, 'roulette-carry-on');
+      expect(saved(), isNotNull, reason: 'seeing the card forgets nothing');
+    });
+
+    testWidgets('Spin again forgets the evening and spins', (tester) async {
+      save(evening(EveningStage.firstFilm));
+      userData['h'] = watching(30);
+      await openDouble(tester);
+      await tester.tap(find.text('Spin again'));
+      await settle(tester, rounds: 50);
+      expect(saved(), isNull);
+      expect(find.text('Play double feature'), findsOneWidget);
+      expect(find.textContaining('Stopped'), findsNothing);
+    });
+
+    testWidgets('the lobby and the intermission both read "Stopped at the intermission"', (tester) async {
+      save(evening(EveningStage.intermission));
+      await openDouble(tester);
+      expect(find.text('Stopped at the intermission'), findsOneWidget);
+      expect(find.text('Carry on'), findsOneWidget);
+    });
+
+    testWidgets('under the server\'s resume threshold it reads "near the start"', (tester) async {
+      save(evening(EveningStage.secondFilm));
+      userData['t'] = watching(3); // 3 of 109 minutes: no position would be kept, so none is shown
+      await openDouble(tester);
+      expect(find.text('Stopped near the start of The Thing'), findsOneWidget);
+    });
+
+    testWidgets('the second film watched through: the evening is over and a fresh spin starts', (tester) async {
+      save(evening(EveningStage.secondFilm));
+      userData['t'] = watching(104); // 95 %
+      await openDouble(tester);
+      await settle(tester, rounds: 30);
+      expect(saved(), isNull);
+      expect(find.textContaining('Stopped'), findsNothing);
+      expect(find.text('Play double feature'), findsOneWidget);
+    });
+
+    testWidgets('an evening more than 12 hours old is forgotten', (tester) async {
+      save(evening(EveningStage.firstFilm, savedAt: DateTime.now().subtract(const Duration(hours: 13))));
+      userData['h'] = watching(30);
+      await openDouble(tester);
+      await settle(tester, rounds: 30);
+      expect(saved(), isNull);
+      expect(find.textContaining('Stopped'), findsNothing);
+    });
+
+    testWidgets('an evening saved for another user is not offered', (tester) async {
+      EveningStore(directory: dir).save('http://pi:8096|someone-else', evening(EveningStage.firstFilm));
+      await openDouble(tester);
+      await settle(tester, rounds: 30);
+      expect(find.textContaining('Stopped'), findsNothing);
+    });
   });
 }

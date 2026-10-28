@@ -70,28 +70,32 @@ class PauseControls {
 ///
 /// With a cast device connected, only the first title is played, on the TV (with its remote);
 /// the rest of the programme is not carried over to casting.
-Future<BaseItem?> playProgramme(BuildContext context, List<ProgrammeStep> steps, {Future<List<ProgrammeStep>> Function()? more, void Function(BaseItem item)? onNowPlaying}) async {
+/// [onStep] hears each step as it goes on show, with how many of the given [steps] came before it.
+Future<BaseItem?> playProgramme(BuildContext context, List<ProgrammeStep> steps, {Future<List<ProgrammeStep>> Function()? more, void Function(BaseItem item)? onNowPlaying, void Function(int index, ProgrammeStep step)? onStep}) async {
   final scope = AppScope.of(context);
   if (scope.cast.connected) {
     final first = steps.whereType<FilmStep>().firstOrNull;
     if (first != null) {
+      onStep?.call(steps.indexOf(first), first);
       onNowPlaying?.call(first.item);
       await playItem(context, first.item, fromStart: !first.resume);
     }
     return first?.item;
   }
-  final programme = _Programme(context, Navigator.of(context), [...steps], more, onNowPlaying);
+  final programme = _Programme(context, Navigator.of(context), [...steps], more, onNowPlaying, onStep);
   return programme.run();
 }
 
 class _Programme {
-  _Programme(this.context, this.navigator, this.queue, this.more, this.onNowPlaying);
+  _Programme(this.context, this.navigator, this.queue, this.more, this.onNowPlaying, this.onStep);
 
   final BuildContext context;
   final NavigatorState navigator;
   final List<ProgrammeStep> queue;
   final Future<List<ProgrammeStep>> Function()? more;
   final void Function(BaseItem item)? onNowPlaying;
+  final void Function(int index, ProgrammeStep step)? onStep;
+  int _taken = 0; // steps taken off the queue so far (the index of the next one)
 
   final _done = Completer<BaseItem?>();
   Route<void>? _current; // the route on show; when it is popped (not replaced) the programme is over
@@ -151,6 +155,7 @@ class _Programme {
       }
       if (queue.isEmpty) return null;
       final step = queue.removeAt(0);
+      final index = _taken++;
       switch (step) {
         case FilmStep(:final item, :final bumper, :final resume):
           Route<void>? route;
@@ -162,14 +167,17 @@ class _Programme {
           }
           if (route == null) continue;
           _last = item;
+          onStep?.call(index, step);
           onNowPlaying?.call(item);
           return route;
         case ClipStep(:final url, :final title):
+          onStep?.call(index, step);
           return MaterialPageRoute<void>(
             settings: const RouteSettings(name: 'player'),
             builder: (_) => PlayerScreen(url: url, title: title, onNext: _advance, nextLabel: 'Next', autoPlayNext: true),
           );
         case PauseStep():
+          onStep?.call(index, step);
           return MaterialPageRoute<void>(settings: const RouteSettings(name: 'player'), builder: (_) => _PauseCard(step: step, next: _advance));
       }
     }

@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../app/disk_cache.dart';
+import '../app/double_feature.dart';
 import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/genres.dart';
@@ -82,6 +83,12 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   Pairing? _second;
   bool _seekingSecond = false;
 
+  // A saved evening on offer (Double feature): where it stopped, and where Carry on starts
+  EveningStore get _evenings => EveningStore(directory: AppScope.of(context).store.directory);
+  EveningStage? _carryStage;
+  String? _carryLine;
+  Duration _carryPosition = Duration.zero;
+
   BaseItem? get _result => _landed && _reel.length > _winner ? _reel[_winner] : null;
 
   @override
@@ -105,7 +112,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   /// A new spin for the current mode.
   void _start() => switch (_mode) {
     RouletteMode.spin => _spinOnce(),
-    RouletteMode.doubleFeature => _spinDouble(),
+    RouletteMode.doubleFeature => _openDouble(),
     RouletteMode.channels => _stopTrailer(),
   };
 
@@ -142,7 +149,96 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       _first = null;
       _second = null;
       _seekingSecond = false;
+      _carryStage = null;
+      _carryLine = null;
     });
+  }
+
+  /// A new Double feature page: a saved evening is offered to carry on; otherwise a spin.
+  Future<void> _openDouble() async {
+    await _reset();
+    final run = _run;
+    if (!mounted) return;
+    final saved = await _readEvening();
+    if (!mounted || run != _run) return;
+    switch (saved) {
+      case _Carry():
+        setState(() {
+          _first = saved.first;
+          _second = Pairing(saved.second, saved.reason, first: saved.first);
+          _carryStage = saved.stage;
+          _carryLine = saved.line;
+          _carryPosition = saved.position;
+          _landed = true;
+        });
+      case _Continue():
+        await _runEvening(saved.stage, saved.first, saved.second, saved.reason);
+      case null:
+        await _spinDouble();
+    }
+  }
+
+  /// Where the saved evening stands, read from the server: a film just left is either watched
+  /// through (on to the lobby, or the evening is over after the second) or to be carried on.
+  Future<_Saved?> _readEvening() async {
+    final api = AppScope.of(context).api;
+    final key = EveningStore.keyFor(api);
+    final saved = _evenings.load(key);
+    if (saved == null) return null;
+    try {
+      final first = await api.item(saved.firstId);
+      final second = await api.item(saved.secondId);
+      switch (saved.stage) {
+        case EveningStage.lobby || EveningStage.intermission:
+          return _Carry(saved.stage, first, second, saved.reason, stoppedLine(saved.stage, null, Duration.zero), Duration.zero);
+        case EveningStage.firstFilm || EveningStage.secondFilm:
+          final film = saved.stage == EveningStage.firstFilm ? first : second;
+          var outro = Duration.zero;
+          try {
+            outro = (await api.mediaSegments(film.id)).where((s) => s.isCredits).map((s) => s.start).fold(Duration.zero, (a, b) => a == Duration.zero || b < a ? b : a);
+          } catch (_) {}
+          final stop = FilmStops.since(film.id, saved.stageStartedAt);
+          final data = film.userData;
+          final position = stop ?? data?.position ?? Duration.zero;
+          final done = filmDone(position: position, runtime: film.runTime, played: stop == null && (data?.played ?? false), outroStart: outro == Duration.zero ? null : outro, stageStartedAt: saved.stageStartedAt, now: DateTime.now());
+          if (done && saved.stage == EveningStage.secondFilm) {
+            _evenings.forget(key);
+            return null;
+          }
+          if (done) {
+            _evenings.save(key, saved.at(EveningStage.lobby));
+            return _Continue(EveningStage.lobby, first, second, saved.reason);
+          }
+          final shown = resumable(position, film.runTime) ? position : Duration.zero;
+          return _Carry(saved.stage, first, second, saved.reason, stoppedLine(saved.stage, film.name, shown), shown);
+      }
+    } catch (_) {
+      // the films can't be read (the server is away): the evening stays saved for next time
+      return null;
+    }
+  }
+
+  /// Carry on, or a new evening: the steps from [stage] on, saving the evening as each one begins.
+  Future<void> _runEvening(EveningStage stage, BaseItem first, BaseItem second, String reason, {Duration watched = Duration.zero}) async {
+    await _stopTrailer();
+    if (!mounted) return;
+    final api = AppScope.of(context).api;
+    final key = EveningStore.keyFor(api);
+    final intermission = PauseStep(
+      countdown: const Duration(minutes: intermissionMinutes),
+      builder: (context, controls) => Intermission(first: first, second: second, controls: controls),
+    );
+    final fresh = stage == EveningStage.firstFilm && watched == Duration.zero;
+    final (steps, stages) = switch (stage) {
+      EveningStage.firstFilm => (<ProgrammeStep>[FilmStep(first, bumper: fresh, resume: !fresh), lobbyClip, intermission, FilmStep(second)], [EveningStage.firstFilm, EveningStage.lobby, EveningStage.intermission, EveningStage.secondFilm]),
+      EveningStage.lobby => (<ProgrammeStep>[lobbyClip, intermission, FilmStep(second)], [EveningStage.lobby, EveningStage.intermission, EveningStage.secondFilm]),
+      EveningStage.intermission => (<ProgrammeStep>[intermission, FilmStep(second)], [EveningStage.intermission, EveningStage.secondFilm]),
+      EveningStage.secondFilm => (<ProgrammeStep>[FilmStep(second, bumper: watched == Duration.zero, resume: watched != Duration.zero)], [EveningStage.secondFilm]),
+    };
+    final base = SavedEvening(stage: stage, firstId: first.id, secondId: second.id, reason: reason, stageStartedAt: DateTime.now(), savedAt: DateTime.now());
+    await playProgramme(context, steps, onStep: (index, _) => _evenings.save(key, base.at(stages[index], watched: index == 0 ? watched : Duration.zero)));
+    // back on the page: the evening is over, or it stopped somewhere and is offered again
+    if (mounted) await _openDouble();
   }
 
   /// Spin the reel to stop on [winner], with [pool] around it. Completes when it has stopped.
@@ -775,12 +871,25 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                   style: TextStyle(fontFamily: Ember.titleFont, fontSize: phoneLayout ? 26 : 30, color: Ember.accent, letterSpacing: 1),
                 ),
                 const SizedBox(height: 2),
-                Text('${hm(total)} with a $intermissionMinutes-minute intermission', style: TextStyle(color: Ember.textMuted, fontSize: 15)),
+                if (_carryLine == null) Text('${hm(total)} with a $intermissionMinutes-minute intermission', style: TextStyle(color: Ember.textMuted, fontSize: 15)),
                 const SizedBox(height: 14),
-                if (done && phoneLayout)
+                if (done && _carryLine != null) ...[
+                  Text(_carryLine!, textAlign: TextAlign.center, style: TextStyle(fontFamily: Ember.titleFont, fontSize: phoneLayout ? 24 : 28, color: Ember.text, letterSpacing: 1)),
+                  const SizedBox(height: 14),
+                  FocusTraversalGroup(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        EmberButton(label: 'Carry on', icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onPressed: _carryOn),
+                        const SizedBox(width: 10),
+                        EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _forgetAndSpin),
+                      ],
+                    ),
+                  ),
+                ] else if (done && phoneLayout)
                   Column(
                     children: [
-                      SizedBox(width: double.infinity, child: EmberButton(label: 'Play double feature', icon: Icons.play_arrow_rounded, primary: true, onPressed: () => _playDouble(first, second.film))),
+                      SizedBox(width: double.infinity, child: EmberButton(label: 'Play double feature', icon: Icons.play_arrow_rounded, primary: true, onPressed: () => _playDouble(first, second.film, second.reason))),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -796,7 +905,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        EmberButton(label: 'Play double feature', icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onPressed: () => _playDouble(first, second.film)),
+                        EmberButton(label: 'Play double feature', icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onPressed: () => _playDouble(first, second.film, second.reason)),
                         const SizedBox(width: 10),
                         EmberButton(label: 'Spin again', icon: Icons.shuffle_rounded, onPressed: _spinDouble),
                         const SizedBox(width: 10),
@@ -814,18 +923,21 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   }
 
   /// Bumper, the first film, "Let's All Go to the Lobby", a ten-minute intermission, bumper, the second film.
-  Future<void> _playDouble(BaseItem first, BaseItem second) async {
-    await _stopTrailer();
-    if (!mounted) return;
-    await playProgramme(context, [
-      FilmStep(first),
-      lobbyClip,
-      PauseStep(
-        countdown: const Duration(minutes: intermissionMinutes),
-        builder: (context, controls) => Intermission(first: first, second: second, controls: controls),
-      ),
-      FilmStep(second),
-    ]);
+  /// The evening is saved as it goes, so leaving it can be carried on ([_openDouble]).
+  Future<void> _playDouble(BaseItem first, BaseItem second, String reason) =>
+      _runEvening(EveningStage.firstFilm, first, second, reason);
+
+  /// Carry on the saved evening from where it stopped.
+  Future<void> _carryOn() {
+    final first = _first, second = _second?.film, stage = _carryStage;
+    if (first == null || second == null || stage == null) return Future.value();
+    return _runEvening(stage, first, second, _second!.reason, watched: _carryPosition);
+  }
+
+  /// Spin again from the carry-on card: the saved evening is forgotten.
+  Future<void> _forgetAndSpin() async {
+    _evenings.forget(EveningStore.keyFor(AppScope.of(context).api));
+    await _openDouble();
   }
 }
 
@@ -982,4 +1094,24 @@ class Intermission extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a saved evening comes to once read from the server.
+sealed class _Saved {
+  const _Saved(this.stage, this.first, this.second, this.reason);
+  final EveningStage stage;
+  final BaseItem first, second;
+  final String reason;
+}
+
+/// Offered on the carry-on card.
+class _Carry extends _Saved {
+  const _Carry(super.stage, super.first, super.second, super.reason, this.line, this.position);
+  final String line;
+  final Duration position;
+}
+
+/// The first film was watched through: straight on to the lobby.
+class _Continue extends _Saved {
+  const _Continue(super.stage, super.first, super.second, super.reason);
 }
