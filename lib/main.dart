@@ -35,6 +35,7 @@ import 'screens/stubs_screen.dart';
 import 'screens/title_screen.dart';
 import 'theme/ember.dart';
 import 'screens/settings_screen.dart';
+import 'widgets/letter_key.dart';
 import 'widgets/marquee_logo.dart';
 import 'widgets/swipe_back.dart';
 import 'widgets/top_bar.dart';
@@ -547,12 +548,13 @@ class _ShellState extends State<_Shell> {
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.f11): _FullscreenIntent(),
-        SingleActivator(LogicalKeyboardKey.keyF): _FullscreenIntent(),
+        SingleActivator(LogicalKeyboardKey.keyF): _FullscreenLetterIntent(),
         SingleActivator(LogicalKeyboardKey.escape): _BackIntent(),
       },
       child: Actions(
         actions: {
           _FullscreenIntent: CallbackAction<_FullscreenIntent>(onInvoke: (_) => _toggleFullscreen()),
+          _FullscreenLetterIntent: LetterKeyAction<_FullscreenLetterIntent>(_toggleFullscreen),
           _BackIntent: CallbackAction<_BackIntent>(onInvoke: (_) => _back()),
         },
         // One top bar for the whole app, fixed in place; the pages slide underneath it. It steps
@@ -680,6 +682,10 @@ class _EdgeFocusAction extends Action<DirectionalFocusIntent> {
 
 class _FullscreenIntent extends Intent {
   const _FullscreenIntent();
+}
+
+class _FullscreenLetterIntent extends Intent {
+  const _FullscreenLetterIntent();
 }
 
 class _BackIntent extends Intent {
