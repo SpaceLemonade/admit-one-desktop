@@ -74,8 +74,9 @@ class _PosterCardState extends State<PosterCard> {
           setState(() => _focused = f);
           if (f) {
             widget.onFocus?.call();
-            if (!_byMouse)
+            if (!_byMouse) {
               Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+            }
           }
           _byMouse = false;
         },

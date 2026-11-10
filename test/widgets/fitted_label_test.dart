@@ -1,7 +1,6 @@
 // Names drawn on tiles shrink to fit whole words; a phone-sized preview of the channel grid.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:admit_one/api/api.dart';

@@ -390,6 +390,11 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           await mpv.setProperty('ytdl', 'yes');
           await mpv.setProperty('ytdl-format', youtubeFormat);
         }
+        // the reel may have been spun again, or the page left, while the player was being set up
+        if (!mounted || _result?.id != it.id) {
+          await disposePlayer(p);
+          return;
+        }
         setState(() {
           _trailer = p;
           _trailerView = v;

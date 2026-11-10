@@ -141,12 +141,14 @@ class RemoteControl {
   Future<void> _connect(JellyfinClient api) async {
     if (!_running || !identical(client.value, api)) return;
     _for = api;
+    RemoteSocket? opened;
     try {
       final socket = await _open(api.socketUrl(), api.socketHeaders);
       if (!_running || !identical(client.value, api)) {
         await socket.close();
         return;
       }
+      opened = socket;
       _socket = socket;
       _wait = retryAfter;
       socket.messages.listen((m) => _onMessage(socket, m), onDone: () => _lost(socket, api), onError: (_) => _lost(socket, api), cancelOnError: true);
@@ -154,7 +156,14 @@ class RemoteControl {
       await api.reportCapabilities();
     } on Object catch (e) {
       debugPrint('Remote control connection failed: ${redactSecrets('$e')}');
+      // a connection that opened but could not be set up is closed, or it would stay open beside the next one
       _socket = null;
+      _keepAlive?.cancel();
+      try {
+        await opened?.close();
+      } on Object {
+        // already gone
+      }
       _again(api);
     }
   }

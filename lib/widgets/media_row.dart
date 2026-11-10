@@ -150,10 +150,11 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       _checkAfterLayout();
       // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
       // ignore: avoid_print
-      if (Platform.environment['ADMITONE_TIMING'] == '1')
+      if (Platform.environment['ADMITONE_TIMING'] == '1') {
         print(
           'ROW ${sinceStart.elapsedMilliseconds} ms: ${widget.title} (${fromCache ? 'saved copy' : 'from the server'}, ${saved.length} items)',
         );
+      }
       if (!fromCache) return; // that was already the current list
       final fresh = await widget.load();
       if (mounted && mine == _generation && widget.refresh == RowRefresh.visible) setState(() => _shown = fresh);

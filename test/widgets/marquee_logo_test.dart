@@ -1,6 +1,5 @@
 // The marquee logo and the splash it opens the app with.
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:admit_one/theme/ember.dart';

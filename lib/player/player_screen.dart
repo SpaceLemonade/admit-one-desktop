@@ -167,9 +167,6 @@ class PlayerScreen extends StatefulWidget {
 /// Does nothing when no film is playing.
 Future<void> stopPlaybackForExit() async => _PlayerScreenState._current?._stopForExit();
 
-/// Whether a film or episode is open in the player.
-bool get playerIsOpen => _PlayerScreenState._current != null;
-
 /// Closes the player, if one is open (another device asked this one to play something else).
 /// Completes once it has gone.
 Future<void> closePlayer() async {
