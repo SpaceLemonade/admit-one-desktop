@@ -77,15 +77,14 @@ void main() {
 
   testWidgets("the year's recap and every stub, newest first and numbered oldest first", (tester) async {
     await show(tester, played);
-    expect(find.text('STUBS'), findsOneWidget);
-    expect(find.text('6 films watched'), findsOneWidget);
-    expect(find.text('$year SO FAR'), findsOneWidget);
+    expect(find.text('STUBS · $year'), findsOneWidget);
+    expect(find.text('6'), findsOneWidget); // all time
     expect(find.text('5'), findsOneWidget); // films this year
-    expect(find.text('10'), findsOneWidget); // 586 minutes ≈ 10 hours
-    expect(find.text('HORROR'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget); // 12, 13, 14 October
+    expect(find.text('10H'), findsOneWidget); // 586 minutes ≈ 10 hours
+    expect(find.text('HORROR'), findsAtLeastNWidgets(1));
+    expect(find.text('3 DAYS'), findsOneWidget); // 12, 13, 14 October
     expect(find.text('KRAMPUS'), findsOneWidget);
-    expect(find.text('No.\n000006'), findsOneWidget); // on the short end, over two lines
+    expect(find.text('NO. 000006'), findsOneWidget);
     final krampus = tester.getTopLeft(find.text('KRAMPUS'));
     final tron = tester.getTopLeft(find.text('TRON: ARES'));
     expect(tron.dx, greaterThan(krampus.dx), reason: 'the newest comes first');

@@ -40,10 +40,11 @@ enum RouletteMode {
 /// the reel spins twice: a film, then a second one that goes with it. Genre and length filters
 /// narrow what the reel holds. The mode and filters are kept while the app runs.
 class RouletteScreen extends StatefulWidget {
-  const RouletteScreen({super.key, required this.onTopBar, required this.onOpenItem});
+  const RouletteScreen({super.key, required this.onTopBar, required this.onOpenItem, this.initialMode});
 
   final void Function(TopBarItem item) onTopBar;
   final void Function(BaseItem item) onOpenItem;
+  final RouletteMode? initialMode;
 
   @override
   State<RouletteScreen> createState() => _RouletteScreenState();
@@ -94,6 +95,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   @override
   void initState() {
     super.initState();
+    if (widget.initialMode != null) _mode = widget.initialMode!;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _loadGenres();

@@ -99,7 +99,7 @@ Future<List<Stub>> loadStubs(JellyfinClient api) async {
     isPlayed: true,
     sortBy: const [SortBy.datePlayed],
     descending: true,
-    fields: const ['Genres', 'RunTimeTicks', 'ProductionYear'],
+    fields: const ['Genres', 'RunTimeTicks', 'ProductionYear', 'OfficialRating'],
   );
   return makeStubs(result.items);
 }

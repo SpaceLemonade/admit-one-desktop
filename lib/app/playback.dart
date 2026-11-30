@@ -106,37 +106,26 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
   final start = startAt ?? (fromStart ? Duration.zero : (item.userData?.position ?? Duration.zero));
   final title = item.isEpisode ? '${item.seriesName ?? ''}  ${item.episodeCode ?? ''}  ${item.name}'.trim() : item.name;
 
-  // The bumper (a random clip from the server's "Intros" library): only before a film that starts
-  // from the beginning, and only when the setting is on.
-  String? preRoll;
-  if (bumper && item.isMovie && start == Duration.zero && settings.playBumper) {
-    try {
-      final intro = await api.randomIntro();
-      if (intro != null && intro.mediaSources.isNotEmpty) preRoll = api.streamUrl(intro.id, mediaSourceId: intro.mediaSources.first.id).toString();
-    } catch (_) {}
-  }
+  // Fetch bumper, media segments, chapters, and next episode in parallel instead of serially.
+  final preRollFuture = (bumper && item.isMovie && start == Duration.zero && settings.playBumper)
+      ? api.randomIntro().then<String?>((intro) => (intro != null && intro.mediaSources.isNotEmpty) ? api.streamUrl(intro.id, mediaSourceId: intro.mediaSources.first.id).toString() : null, onError: (_) => null)
+      : Future<String?>.value(null);
+  final segmentsFuture = api.mediaSegments(item.id).then<List<MediaSegment>>((s) => s, onError: (_) => const <MediaSegment>[]);
+  final chaptersFuture = item.chapters.isNotEmpty
+      ? Future<List<Chapter>>.value(item.chapters)
+      : api.item(item.id).then<List<Chapter>>((it) => it.chapters, onError: (_) => const <Chapter>[]);
+  final nextFuture = (programmeNext == null && item.isEpisode && item.seriesId != null)
+      ? api.episodes(item.seriesId!).then<BaseItem?>((all) {
+          final i = all.indexWhere((e) => e.id == item.id);
+          return (i >= 0 && i + 1 < all.length) ? all[i + 1] : null;
+        }, onError: (_) => null)
+      : Future<BaseItem?>.value(null);
 
-  // Marked intros/credits and chapter markers, for the Skip button and the chapter list.
-  var segments = const <MediaSegment>[];
-  var chapters = item.chapters;
-  try {
-    segments = await api.mediaSegments(item.id);
-  } catch (_) {}
-  if (chapters.isEmpty) {
-    try {
-      chapters = (await api.item(item.id)).chapters;
-    } catch (_) {}
-  }
-
-  // The episode after this one, if any.
-  BaseItem? next;
-  if (programmeNext == null && item.isEpisode && item.seriesId != null) {
-    try {
-      final all = await api.episodes(item.seriesId!);
-      final i = all.indexWhere((e) => e.id == item.id);
-      if (i >= 0 && i + 1 < all.length) next = all[i + 1];
-    } catch (_) {}
-  }
+  final results = await Future.wait<Object?>([preRollFuture, segmentsFuture, chaptersFuture, nextFuture]);
+  final preRoll = results[0] as String?;
+  final segments = results[1] as List<MediaSegment>;
+  final chapters = results[2] as List<Chapter>;
+  final next = results[3] as BaseItem?;
 
   return MaterialPageRoute<void>(
     settings: const RouteSettings(name: 'player'),

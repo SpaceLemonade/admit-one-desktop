@@ -62,7 +62,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final _items = <BaseItem>[];
   int? _total;
   bool _loading = false;
-  BaseItem? _focused;
+  final _focused = ValueNotifier<BaseItem?>(null);
+
+  @override
+  void dispose() {
+    _focused.dispose();
+    super.dispose();
+  }
 
   bool get _isGenreList => widget.parent?.collectionType == 'boxsets';
   String get _title => widget.title ?? widget.parent!.name;
@@ -153,11 +159,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: Text(
-                    (_focused?.name ?? _title).toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.displayMedium!.copyWith(fontSize: phoneLayout ? 34 : null),
+                  child: ValueListenableBuilder<BaseItem?>(
+                    valueListenable: _focused,
+                    builder: (context, focused, _) => Text(
+                      (focused?.name ?? _title).toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.displayMedium!.copyWith(fontSize: phoneLayout ? 34 : null),
+                    ),
                   ),
                 ),
                 SizedBox(width: phoneLayout ? 12 : 24),
@@ -206,7 +215,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               ? (it.childCount == null ? '' : '${it.childCount} titles')
                               : (it.officialRating ?? it.productionYear?.toString() ?? ''),
                           onOpen: () => widget.onOpenItem(it),
-                          onFocus: () => setState(() => _focused = it),
+                          onFocus: () => _focused.value = it,
                         );
                       },
                     ),

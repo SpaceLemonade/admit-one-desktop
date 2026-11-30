@@ -119,6 +119,6 @@ void main() {
   testWidgets('Continue watching and Next up never ask about watched marks', (tester) async {
     final s = Settings()..hideWatchedInRows = true;
     await show(tester, settings: s);
-    expect(asked.where((q) => q['isFavorite'] != 'true' && q['genres'] == null && q['ids'] == null), isEmpty, reason: 'every /Items request on this page is My List or a genre (its order, then its titles by id)');
+    expect(asked.where((q) => q['isFavorite'] != 'true' && q['genres'] == null && q['ids'] == null && q['sortBy'] != 'Random'), isEmpty, reason: 'every /Items request on this page is My List, a genre, or the random hero');
   });
 }

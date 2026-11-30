@@ -57,9 +57,19 @@ class _PosterCardState extends State<PosterCard> {
     super.dispose();
   }
 
+  String? _remainingLabel() {
+    final total = widget.item.runTimeTicks;
+    final pos = widget.item.userData?.playbackPositionTicks;
+    if (total == null || pos == null || pos <= 0 || total <= pos) return null;
+    final leftMin = ((total - pos) / 600000000).round();
+    if (leftMin < 1) return null;
+    return leftMin >= 60 ? '${leftMin ~/ 60}h ${leftMin % 60}m left' : '${leftMin}m left';
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = widget.wide ? widget.height * 16 / 9 : widget.height * 2 / 3;
+    final remLabel = widget.progress != null ? _remainingLabel() : null;
     // Pointing at a card selects it, exactly as arrowing onto it does: outline, lift and caption.
     return MouseRegion(
       onEnter: (_) {
@@ -81,7 +91,7 @@ class _PosterCardState extends State<PosterCard> {
           _byMouse = false;
         },
         onKeyEvent: (node, e) {
-          if (e is KeyDownEvent && (e.logicalKey.keyLabel == 'Enter' || e.logicalKey.keyLabel == ' ')) {
+          if (e is KeyDownEvent && (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter || e.logicalKey == LogicalKeyboardKey.space)) {
             widget.onOpen();
             return KeyEventResult.handled;
           }
@@ -111,8 +121,12 @@ class _PosterCardState extends State<PosterCard> {
                           height: widget.height,
                           decoration: BoxDecoration(
                             color: Ember.raised,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: _focused ? Ember.white : Colors.transparent, width: 3),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _focused ? Ember.white : Colors.white.withValues(alpha: 0.08), width: _focused ? 3 : 1),
+                            boxShadow: [
+                              if (_focused) BoxShadow(color: Ember.accent.withValues(alpha: 0.42), blurRadius: 20, offset: const Offset(0, 6)),
+                              BoxShadow(color: Colors.black.withValues(alpha: _focused ? 0.58 : 0.34), blurRadius: _focused ? 20 : 10, offset: Offset(0, _focused ? 8 : 4)),
+                            ],
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Stack(
@@ -150,6 +164,20 @@ class _PosterCardState extends State<PosterCard> {
                                       ),
                                     ),
                                     child: FittedLabel(widget.overlayLabel!.toUpperCase()),
+                                  ),
+                                ),
+                              if (remLabel != null)
+                                Positioned(
+                                  right: 8,
+                                  bottom: 18,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xD40E0E11),
+                                      borderRadius: BorderRadius.circular(5),
+                                      border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                                    ),
+                                    child: Text(remLabel, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                                   ),
                                 ),
                               if (widget.progress != null)

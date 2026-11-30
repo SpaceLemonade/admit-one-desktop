@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../app/disk_cache.dart';
 import '../app/form_factor.dart';
@@ -16,15 +16,17 @@ import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
 import '../widgets/top_bar.dart';
+import 'roulette_screen.dart';
 
-/// Home: the featured banner, then Continue Watching, Next Up, My List (favourites; hidden when
-/// there are none), Recently Added, and a row for each genre. Opening a title goes to [onOpenItem] (the title page, when it exists) and Play on the
-/// banner starts playback directly.
+/// Home: the featured banner, Tonight's Show cinema strip, then Continue Watching, Next Up, My List,
+/// Recently Added, and a row for each genre.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onOpenItem, required this.onTopBar});
+  const HomeScreen({super.key, required this.onOpenItem, required this.onTopBar, this.onOpenRoulette, this.onOpenStubs});
 
   final void Function(BaseItem item) onOpenItem;
   final void Function(TopBarItem item) onTopBar;
+  final void Function(RouletteMode mode)? onOpenRoulette;
+  final VoidCallback? onOpenStubs;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -32,7 +34,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final JellyfinClient _api = AppScope.of(context).api;
-  late final Future<BaseItem?> _featured = _loadFeatured();
+  late final Future<List<BaseItem>> _featuredPool = _loadFeaturedPool();
   late final Future<List<BaseItem>> _views = _savedFirst(_api.userViews);
   late final Future<List<BaseItem>> _genres = _loadGenres();
   final _scroll = ScrollController();
@@ -41,6 +43,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     if (Platform.environment['ADMITONE_BENCH'] == '1') _bench();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   /// Development aid (ADMITONE_BENCH=1): scroll the whole home page down and back while recording
@@ -76,11 +84,22 @@ class _HomeScreenState extends State<HomeScreen> {
         'BENCH build  ${stat(build)}\nBENCH raster ${stat(raster)}\nBENCH total  ${stat(total)}');
   }
 
-  Future<BaseItem?> _loadFeatured() async {
+  Future<List<BaseItem>> _loadFeaturedPool() async {
+    try {
+      final res = await _api.items(
+        includeItemTypes: const ['Movie'],
+        recursive: true,
+        sortBy: const [SortBy.random],
+        limit: 24,
+        fields: const ['Overview', 'ProductionYear', 'OfficialRating', 'RunTimeTicks'],
+      );
+      final withArt = res.items.where((m) => m.backdropImageTags.isNotEmpty).toList();
+      if (withArt.isNotEmpty) return withArt.take(6).toList();
+    } catch (_) {
+      // fall through to latest
+    }
     final latest = await _savedFirst(() => _api.latest(includeItemTypes: const ['Movie'], limit: 24));
-    final withArt = latest.where((m) => m.backdropImageTags.isNotEmpty).toList();
-    if (withArt.isEmpty) return null;
-    return withArt[Random().nextInt(withArt.length)];
+    return latest.where((m) => m.backdropImageTags.isNotEmpty).take(6).toList();
   }
 
   /// The shows with something recently added, newest first. The server answers with a mix: a whole
@@ -132,19 +151,41 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _page(BuildContext context, bool hideWatched) {
     return Scaffold(
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          TopBar(active: TopBarItem.home, onSelect: widget.onTopBar),
-          Expanded(
-            child: FocusTraversalGroup(
-              child: ListView(
-                controller: _scroll,
-                children: [
-                  FutureBuilder<BaseItem?>(
-                    future: _featured,
-                    builder: (context, snap) => _Hero(item: snap.data, onPlay: (it) => playItem(context, it), onMore: widget.onOpenItem),
-                  ),
-                  const SizedBox(height: 8),
+          // Subtle ambient cinema projector spotlight tinted by the active theme
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(-0.75, -0.85),
+                radius: 1.15,
+                colors: [Ember.accent.withValues(alpha: 0.11), Colors.transparent],
+              ),
+            ),
+          ),
+          Column(
+            children: [
+              TopBar(active: TopBarItem.home, onSelect: widget.onTopBar),
+              Expanded(
+                child: FocusTraversalGroup(
+                  child: ListView(
+                    controller: _scroll,
+                    children: [
+                      FutureBuilder<List<BaseItem>>(
+                        future: _featuredPool,
+                        builder: (context, snap) => _HeroCarousel(
+                          pool: snap.data ?? const [],
+                          onPlay: (it) => playItem(context, it),
+                          onMore: widget.onOpenItem,
+                        ),
+                      ),
+                      if (widget.onOpenRoulette != null || widget.onOpenStubs != null)
+                        _CinemaStrip(
+                          onRoulette: widget.onOpenRoulette ?? (_) => widget.onTopBar(TopBarItem.roulette),
+                          onStubs: widget.onOpenStubs,
+                        ),
+                      const SizedBox(height: 8),
                   MediaRow(
                     title: 'Continue watching',
                     wide: true,
@@ -209,35 +250,147 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+        ],
+      ),
     );
   }
 }
 
-/// The featured title at the top: its backdrop fading into the olive ground, a label, title,
-/// facts, a short description, and Play / More Info.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.item, required this.onPlay, required this.onMore});
+/// Featured random-library carousel with ClearLogos, smooth cross-fades, and indicator pills.
+class _HeroCarousel extends StatefulWidget {
+  const _HeroCarousel({required this.pool, required this.onPlay, required this.onMore});
 
-  final BaseItem? item;
+  final List<BaseItem> pool;
   final void Function(BaseItem) onPlay;
   final void Function(BaseItem) onMore;
 
   @override
+  State<_HeroCarousel> createState() => _HeroCarouselState();
+}
+
+class _HeroCarouselState extends State<_HeroCarousel> {
+  int _idx = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _armTimer();
+  }
+
+  @override
+  void didUpdateWidget(_HeroCarousel old) {
+    super.didUpdateWidget(old);
+    if (old.pool.length != widget.pool.length) {
+      _idx = 0;
+      _armTimer();
+    }
+  }
+
+  void _armTimer() {
+    _timer?.cancel();
+    if (widget.pool.length < 2) return;
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted || widget.pool.length < 2 || !TickerMode.of(context)) return;
+      setState(() => _idx = (_idx + 1) % widget.pool.length);
+    });
+  }
+
+  void _next() {
+    if (widget.pool.length < 2) return;
+    setState(() => _idx = (_idx + 1) % widget.pool.length);
+    _armTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Widget _eyebrow(double size) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: Ember.accent,
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: Ember.accent.withValues(alpha: 0.85), blurRadius: 8)],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text('FROM YOUR LIBRARY', style: TextStyle(fontFamily: Ember.textFont, fontSize: size, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
+        ],
+      );
+
+  Widget _metaRow(BaseItem it, double fontSize) {
+    final parts = <Widget>[];
+    void addSep() {
+      if (parts.isNotEmpty) {
+        parts.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Text('·', style: TextStyle(color: Ember.accent, fontWeight: FontWeight.w800, fontSize: fontSize)),
+        ));
+      }
+    }
+
+    if (it.productionYear != null) {
+      parts.add(Text('${it.productionYear}', style: TextStyle(color: Ember.text, fontSize: fontSize, fontWeight: FontWeight.w500)));
+    }
+    if (it.officialRating != null && it.officialRating!.isNotEmpty) {
+      addSep();
+      parts.add(Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.34), width: 1.3),
+        ),
+        child: Text(it.officialRating!, style: TextStyle(color: Ember.white, fontSize: fontSize - 2, fontWeight: FontWeight.w700)),
+      ));
+    }
+    if (it.runTime != null) {
+      addSep();
+      parts.add(Text('${it.runTime!.inMinutes} min', style: TextStyle(color: Ember.text, fontSize: fontSize, fontWeight: FontWeight.w500)));
+    }
+    return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: parts);
+  }
+
+  Widget _titleOrLogo(BuildContext context, BaseItem it, Uri? logo, double fallbackSize) {
+    final fallback = Text(
+      it.name.toUpperCase(),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.displayLarge?.copyWith(
+        fontSize: fallbackSize,
+        shadows: [Shadow(color: Colors.black.withValues(alpha: 0.7), blurRadius: 18, offset: const Offset(0, 4))],
+      ),
+    );
+    if (logo == null) return fallback;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: phoneLayout ? 72 : 96, maxWidth: phoneLayout ? 300 : 480),
+      child: Image(
+        image: cachedImage(logo.toString()),
+        fit: BoxFit.contain,
+        alignment: Alignment.bottomLeft,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final api = AppScope.of(context).api;
-    final it = item;
+    final it = widget.pool.isEmpty ? null : widget.pool[_idx % widget.pool.length];
     final backdrop = it == null ? null : api.backdropUrl(it, maxWidth: 1600);
-    final facts = it == null
-        ? ''
-        : [
-            if (it.productionYear != null) '${it.productionYear}',
-            if (it.officialRating != null) it.officialRating!,
-            if (it.runTime != null) '${it.runTime!.inMinutes} min',
-          ].join('   ');
-    if (phoneLayout) return _phone(context, it, backdrop, facts);
+    final logo = it == null ? null : api.logoUrl(it, maxWidth: 680);
+    if (phoneLayout) return _phone(context, it, backdrop, logo);
     final narrow = MediaQuery.sizeOf(context).width < 1000;
     return SizedBox(
-      height: narrow ? 360 : 440,
+      height: narrow ? 370 : 450,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -245,16 +398,28 @@ class _Hero extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: FractionallySizedBox(
-                widthFactor: 0.66,
+                widthFactor: 0.76,
                 heightFactor: 1,
-                child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 650),
+                  layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
+                  child: Image(
+                    key: ValueKey(backdrop.toString()),
+                    image: cachedImage(backdrop.toString()),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    gaplessPlayback: true,
+                  ),
+                ),
               ),
             ),
-          BakedGradient(colors: [Ember.ground, Ember.ground, Ember.ground.withValues(alpha: 0)], stops: [0, 0.36, 0.72]),
-          BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0.6), Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.25, 0.6, 1]),
+          BakedGradient(colors: [Ember.ground, Ember.ground, Ember.ground.withValues(alpha: 0)], stops: [0, 0.26, 0.66]),
+          BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0.55), Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.22, 0.62, 1]),
           if (it != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(narrow ? 30 : 54, narrow ? 20 : 40, 0, 0),
+              padding: EdgeInsets.fromLTRB(narrow ? 30 : 54, narrow ? 20 : 38, 0, 0),
               child: FractionallySizedBox(
                 alignment: Alignment.topLeft,
                 widthFactor: narrow ? 0.72 : 0.46,
@@ -262,24 +427,65 @@ class _Hero extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('NEW TO YOUR LIBRARY',
-                        style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
-                    const SizedBox(height: 4),
-                    Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: narrow ? 44 : 64)),
-                    const SizedBox(height: 6),
-                    Text(facts, style: TextStyle(color: Ember.textMuted, fontSize: 15)),
-                    const SizedBox(height: 10),
-                    Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
+                    _eyebrow(13),
+                    const SizedBox(height: 8),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      switchInCurve: Curves.easeOut,
+                      switchOutCurve: Curves.easeIn,
+                      layoutBuilder: (cur, prev) => Stack(alignment: Alignment.topLeft, children: [...prev, ?cur]),
+                      child: Column(
+                        key: ValueKey(it.id),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _titleOrLogo(context, it, logo, narrow ? 44 : 64),
+                          const SizedBox(height: 8),
+                          _metaRow(it, 15),
+                          const SizedBox(height: 10),
+                          Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 18),
                     FocusTraversalGroup(
                       child: Row(
                         children: [
-                          EmberButton(label: 'Play', icon: Icons.play_arrow_rounded, onPressed: () => onPlay(it), autofocus: true),
+                          EmberButton(
+                            label: (it.userData?.playbackPositionTicks ?? 0) > 0 ? 'Resume' : 'Play',
+                            icon: Icons.play_arrow_rounded,
+                            primary: true,
+                            onPressed: () => widget.onPlay(it),
+                            autofocus: true,
+                          ),
                           const SizedBox(width: 10),
-                          EmberButton(label: 'More Info', onPressed: () => onMore(it)),
+                          EmberButton(label: 'More Info', onPressed: () => widget.onMore(it)),
+                          if (widget.pool.length > 1) ...[
+                            const SizedBox(width: 10),
+                            EmberButton(label: 'Next ›', onPressed: _next),
+                          ],
                         ],
                       ),
                     ),
+                    if (widget.pool.length > 1) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          for (var i = 0; i < widget.pool.length; i++)
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              width: i == _idx ? 26 : 8,
+                              height: 6,
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: BoxDecoration(
+                                color: i == _idx ? Ember.accent : Colors.white.withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(3),
+                                boxShadow: i == _idx ? [BoxShadow(color: Ember.accent.withValues(alpha: 0.7), blurRadius: 8)] : null,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -290,7 +496,7 @@ class _Hero extends StatelessWidget {
   }
 
   /// On a phone: the artwork across the top, fading into the ground, and the words under it.
-  Widget _phone(BuildContext context, BaseItem? it, Uri? backdrop, String facts) {
+  Widget _phone(BuildContext context, BaseItem? it, Uri? backdrop, Uri? logo) {
     final t = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,7 +506,12 @@ class _Hero extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (backdrop != null) Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+              if (backdrop != null)
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 600),
+                  layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
+                  child: Image(key: ValueKey(backdrop.toString()), image: cachedImage(backdrop.toString()), width: double.infinity, height: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+                ),
               BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.55, 1]),
             ],
           ),
@@ -311,25 +522,155 @@ class _Hero extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('NEW TO YOUR LIBRARY', style: TextStyle(fontFamily: Ember.textFont, fontSize: 12, fontWeight: FontWeight.w800, color: Ember.accent, letterSpacing: 2)),
-                const SizedBox(height: 2),
-                Text(it.name.toUpperCase(), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.displayLarge?.copyWith(fontSize: 42)),
+                _eyebrow(12),
                 const SizedBox(height: 4),
-                Text(facts, style: TextStyle(color: Ember.textMuted, fontSize: 14)),
+                _titleOrLogo(context, it, logo, 42),
+                const SizedBox(height: 6),
+                _metaRow(it, 14),
                 const SizedBox(height: 8),
                 Text(it.overview ?? '', maxLines: 3, overflow: TextOverflow.ellipsis, style: t.bodyMedium),
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    Expanded(child: EmberButton(label: 'Play', icon: Icons.play_arrow_rounded, primary: true, onPressed: () => onPlay(it))),
+                    Expanded(child: EmberButton(label: 'Play', icon: Icons.play_arrow_rounded, primary: true, onPressed: () => widget.onPlay(it))),
                     const SizedBox(width: 10),
-                    Expanded(child: EmberButton(label: 'More Info', icon: Icons.info_outline_rounded, onPressed: () => onMore(it))),
+                    Expanded(child: EmberButton(label: 'More Info', icon: Icons.info_outline_rounded, onPressed: () => widget.onMore(it))),
                   ],
                 ),
               ],
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Front-and-center "Tonight's Show" cinema feature strip: Spin Roulette, Double Feature, Channels, Stubs.
+class _CinemaStrip extends StatelessWidget {
+  const _CinemaStrip({required this.onRoulette, this.onStubs});
+
+  final void Function(RouletteMode mode) onRoulette;
+  final VoidCallback? onStubs;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      (title: 'Spin Roulette', sub: 'Pick a film for tonight', icon: Icons.shuffle_rounded, onTap: () => onRoulette(RouletteMode.spin)),
+      (title: 'Double Feature', sub: 'Two films + intermission', icon: Icons.local_movies_rounded, onTap: () => onRoulette(RouletteMode.doubleFeature)),
+      (title: 'Genre Channels', sub: 'Continuous with bumpers', icon: Icons.live_tv_rounded, onTap: () => onRoulette(RouletteMode.channels)),
+      if (onStubs != null) (title: 'Ticket Stubs', sub: 'Your watched collection', icon: Icons.confirmation_number_rounded, onTap: onStubs!),
+    ];
+    if (phoneLayout) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(gutter(0), 8, gutter(0), 10),
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final c in cards)
+              SizedBox(
+                width: (MediaQuery.sizeOf(context).width - gutter(0) * 2 - 10) / 2,
+                child: _CinemaStripCard(title: c.title, sub: c.sub, icon: c.icon, onTap: c.onTap),
+              ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter(54), 4, gutter(54), 12),
+      child: Row(
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[
+            if (i > 0) const SizedBox(width: 14),
+            Expanded(child: _CinemaStripCard(title: cards[i].title, sub: cards[i].sub, icon: cards[i].icon, onTap: cards[i].onTap)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CinemaStripCard extends StatefulWidget {
+  const _CinemaStripCard({required this.title, required this.sub, required this.icon, required this.onTap});
+
+  final String title;
+  final String sub;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  State<_CinemaStripCard> createState() => _CinemaStripCardState();
+}
+
+class _CinemaStripCardState extends State<_CinemaStripCard> {
+  bool _focused = false;
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = _focused || _hovered;
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const {SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(), SingleActivator(LogicalKeyboardKey.space): ActivateIntent()},
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      onShowHoverHighlight: (v) => setState(() => _hovered = v),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: lit ? 1.03 : 1,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: lit ? Ember.white : Ember.raised.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: lit ? Ember.white : Colors.white.withValues(alpha: 0.1), width: 1.5),
+              boxShadow: [
+                if (lit) BoxShadow(color: Ember.accent.withValues(alpha: 0.42), blurRadius: 20, offset: const Offset(0, 6)),
+                BoxShadow(color: Colors.black.withValues(alpha: lit ? 0.5 : 0.28), blurRadius: lit ? 18 : 10, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: lit ? Ember.accent : Ember.accent.withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Ember.accent.withValues(alpha: lit ? 1 : 0.45)),
+                  ),
+                  child: Icon(widget.icon, size: 19, color: lit ? Ember.onAccent : Ember.accent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.title.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontFamily: Ember.titleFont, fontSize: 20, height: 1.05, letterSpacing: 1, color: lit ? Ember.groundDeep : Ember.white),
+                      ),
+                      Text(
+                        widget.sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: lit ? Ember.groundDeep.withValues(alpha: 0.72) : Ember.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

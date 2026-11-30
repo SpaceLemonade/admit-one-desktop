@@ -426,13 +426,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _showBar = true;
       });
     }));
-    _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStats());
-
-    if (widget.preRollUrl != null) {
-      setState(() => _preRoll = true);
-      await _player.open(Media(widget.preRollUrl!));
-    } else {
-      await _openFeature();
+    if (!mounted) return;
+    try {
+      if (widget.preRollUrl != null) {
+        setState(() => _preRoll = true);
+        await _player.open(Media(widget.preRollUrl!));
+      } else {
+        await _openFeature();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _buffering = false;
+          _problem = "This title couldn't be played.";
+          _showBar = true;
+        });
+      }
     }
   }
 
@@ -484,25 +493,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _switchStream({required int? maxBitrate, int? audioStreamIndex}) async {
     final q = widget.quality;
     if (q == null || _switching) return;
+    _progressTimer?.cancel();
     setState(() {
       _switching = true;
       _panel = _Panel.none;
     });
-    final position = _player.state.position;
-    final next = await q.open(maxBitrate, position, audioStreamIndex);
-    if (!mounted) return;
-    if (next != null) {
-      unawaited(_reportStopped());
-      setState(() {
-        _stream = next;
-        _quality = maxBitrate;
-        _serverSubtitle = null;
-      });
-      q.onChanged?.call(maxBitrate);
-      await _openFeature(at: position);
+    try {
+      final position = _player.state.position;
+      final next = await q.open(maxBitrate, position, audioStreamIndex);
+      if (!mounted) return;
+      if (next != null) {
+        await _reportStopped().timeout(const Duration(seconds: 2), onTimeout: () {});
+        if (!mounted) return;
+        setState(() {
+          _stream = next;
+          _quality = maxBitrate;
+          _serverSubtitle = null;
+        });
+        q.onChanged?.call(maxBitrate);
+        await _openFeature(at: position);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _buffering = false;
+          _problem = "Couldn't switch stream.";
+          _showBar = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _switching = false);
+      _poke();
     }
-    if (mounted) setState(() => _switching = false);
-    _poke();
   }
 
   /// Once the feature's tracks are known: prefer the viewer's audio language, and switch subtitles
@@ -885,7 +907,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _toggleFullscreen();
     } else if (k == LogicalKeyboardKey.keyI) {
       setState(() => _showStats = !_showStats);
-      _refreshStats();
+      _statsTimer?.cancel();
+      if (_showStats) {
+        _refreshStats();
+        _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStats());
+      }
     } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyQ) {
       _leave();
     } else {
@@ -901,6 +927,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _sleepTick?.cancel();
     _statsTimer?.cancel();
     _progressTimer?.cancel();
+    _seekFlashTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

@@ -50,7 +50,17 @@ class _EmberButtonState extends State<EmberButton> {
         height: 46,
         constraints: BoxConstraints(minWidth: round ? 46 : 0),
         padding: EdgeInsets.symmetric(horizontal: round ? 0 : 22),
-        decoration: BoxDecoration(color: background.withValues(alpha: enabled ? 1 : 0.4), borderRadius: BorderRadius.circular(23)),
+        decoration: BoxDecoration(
+          color: background.withValues(alpha: enabled ? 1 : 0.4),
+          borderRadius: BorderRadius.circular(23),
+          border: Border.all(color: lit ? Ember.white : Colors.white.withValues(alpha: widget.primary ? 0.22 : 0.1), width: 1.2),
+          boxShadow: enabled
+              ? [
+                  if (lit || widget.primary) BoxShadow(color: Ember.accent.withValues(alpha: lit ? 0.42 : 0.32), blurRadius: lit ? 18 : 14, offset: const Offset(0, 4)),
+                  BoxShadow(color: Colors.black.withValues(alpha: lit ? 0.42 : 0.24), blurRadius: 12, offset: const Offset(0, 4)),
+                ]
+              : null,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,

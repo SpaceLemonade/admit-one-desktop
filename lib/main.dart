@@ -459,6 +459,19 @@ class _ShellState extends State<_Shell> {
     }
   }
 
+  void _openRouletteMode(RouletteMode mode) {
+    _nav.currentState!.pushAndRemoveUntil(
+      _tab(TopBarItem.roulette, (_) => RouletteScreen(onTopBar: _goTo, onOpenItem: _openItem, initialMode: mode)),
+      (r) => r.isFirst,
+    );
+  }
+
+  void _openStubs() {
+    _nav.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => StubsScreen(active: _routes.activeTab, onTopBar: _goTo, onOpenItem: _openItem)),
+    );
+  }
+
   /// The right end of the bar: the cast button and the user menu.
   Widget _trailing() => Row(
         mainAxisSize: MainAxisSize.min,
@@ -480,7 +493,7 @@ class _ShellState extends State<_Shell> {
           key: _nav,
           observers: [_routes],
           onGenerateRoute: (_) => MaterialPageRoute(
-            builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo),
+            builder: (_) => HomeScreen(onOpenItem: _openItem, onTopBar: _goTo, onOpenRoulette: _openRouletteMode, onOpenStubs: _openStubs),
           ),
         ),
       );
