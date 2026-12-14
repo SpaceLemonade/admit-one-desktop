@@ -1,9 +1,12 @@
 // Roulette's filters, reel and double-feature pairing.
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:admit_one/api/api.dart';
 import 'package:admit_one/app/roulette.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   BaseItem film(String id, {int? minutes, int? year, List<String> genres = const [], List<String> directors = const [], String type = 'Movie'}) => BaseItem(
@@ -99,6 +102,69 @@ void main() {
         ],
       });
       expect(it.directors, [(id: 'p2', name: 'John Carpenter')]);
+    });
+  });
+
+  group('mood presets', () {
+    test('roulettePool sends mood query filters and enforces limits locally too', () async {
+      final queries = <Map<String, String>>[];
+      final api = JellyfinClient(
+        serverUrl: 'http://pi:8096',
+        deviceId: 'd1',
+        accessToken: 'tok',
+        userId: 'u1',
+        httpClient: MockClient((r) async {
+          queries.add(r.url.queryParameters);
+          return http.Response(
+            jsonEncode({
+              'Items': [
+                {
+                  'Id': 'm80',
+                  'Name': 'Back to the Future',
+                  'Type': 'Movie',
+                  'ProductionYear': 1985,
+                  'RunTimeTicks': 116 * 60 * ticksPerSecond,
+                  'CommunityRating': 8.5,
+                  'Genres': ['Adventure', 'Science Fiction'],
+                  'ImageTags': {'Primary': 'p1'},
+                  'UserData': {'Played': false},
+                },
+                {
+                  'Id': 'm90',
+                  'Name': 'Groundhog Day',
+                  'Type': 'Movie',
+                  'ProductionYear': 1993,
+                  'RunTimeTicks': 98 * 60 * ticksPerSecond,
+                  'CommunityRating': 8.0,
+                  'Genres': ['Comedy', 'Romance'],
+                  'ImageTags': {'Primary': 'p2'},
+                  'UserData': {'Played': true},
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+
+      final eighties = await roulettePool(api, mood: MoodPreset.eighties);
+      expect(queries.last['years'], contains('1985'));
+      expect(queries.last['includeItemTypes'], 'Movie');
+      expect(eighties.map((m) => m.id), ['m80']);
+
+      final quick = await roulettePool(api, mood: MoodPreset.quick);
+      expect(quick.map((m) => m.id), ['m90']);
+
+      final unwatched = await roulettePool(api, mood: MoodPreset.unwatched);
+      expect(queries.last['isPlayed'], 'false');
+      expect(unwatched.map((m) => m.id), ['m80']);
+
+      final dateNight = await roulettePool(api, mood: MoodPreset.dateNight);
+      expect(queries.last['genres'], 'Comedy|Romance');
+      expect(dateNight.map((m) => m.id), ['m90']);
+
+      await roulettePool(api, mood: MoodPreset.topRated);
+      expect(queries.last['minCommunityRating'], '7.5');
     });
   });
 }

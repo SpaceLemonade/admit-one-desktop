@@ -236,6 +236,9 @@ class JellyfinClient {
   // ---------------------------------------------------------------------------------------------
   // server and sign-in
 
+  /// Storage usage reported by the server (`/System/Info/Storage`).
+  Future<Map<String, dynamic>> systemStorage() => _getMap('/System/Info/Storage');
+
   /// Name and version of the server; works before signing in. Throws when it cannot be reached.
   Future<Map<String, dynamic>> publicSystemInfo() => _getMap('/System/Info/Public');
 
@@ -367,6 +370,8 @@ class JellyfinClient {
     bool? isPlayed,
     List<String> ids = const [],
     List<String> personIds = const [],
+    List<int> years = const [],
+    double? minCommunityRating,
     bool lean = false,
   }) async =>
       ItemsResult.fromJson(await _getMap('/Items', {
@@ -385,6 +390,8 @@ class JellyfinClient {
         'isPlayed': isPlayed,
         'ids': ids,
         'personIds': personIds,
+        'years': years.isEmpty ? null : years.join(','),
+        'minCommunityRating': minCommunityRating,
         if (lean) 'enableUserData': false,
         if (lean) 'enableImages': false,
         'enableTotalRecordCount': true,

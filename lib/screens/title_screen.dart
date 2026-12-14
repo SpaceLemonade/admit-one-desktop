@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +14,8 @@ import '../theme/ember.dart';
 import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
+import '../widgets/seerr_modal.dart';
+import '../widgets/seerr_shelf.dart';
 import '../widgets/top_bar.dart';
 
 /// Starts playback of an item and completes when the player closes; [playItem] unless a test replaces it.
@@ -36,11 +40,14 @@ class TitleScreen extends StatefulWidget {
 }
 
 class _TitleScreenState extends State<TitleScreen> {
+  static const _itemFields = ['MediaSources', 'MediaStreams', 'Overview', 'Genres', 'RemoteTrailers', 'Chapters', 'ProviderIds'];
+
   late BaseItem _item = widget.item;
   JellyfinClient? _api;
   List<BaseItem> _trailers = const [];
   List<BaseItem> _seasons = const [];
   List<BaseItem> _episodes = const [];
+  List<SeerrItem> _seerrSimilar = const [];
   String? _seasonId;
   BaseItem? _nextEpisode;
   bool _starting = false;
@@ -73,7 +80,7 @@ class _TitleScreenState extends State<TitleScreen> {
   Future<void> _load() async {
     final id = widget.item.id;
     try {
-      final item = await api.item(id);
+      final item = await api.item(id, fields: _itemFields);
       if (!mounted) return;
       await afterPageTransition(context); // details land after the slide, not in the middle of it
       if (!mounted) return;
@@ -82,6 +89,7 @@ class _TitleScreenState extends State<TitleScreen> {
         _item = item;
         _error = null;
       });
+      if (!_isPerson) unawaited(_loadSeerrSimilar(item));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e is JellyfinException && e.statusCode == 0 ? "Can't reach the server." : "Couldn't load the details.");
     }
@@ -95,6 +103,21 @@ class _TitleScreenState extends State<TitleScreen> {
       if (_isSeries) _seasons = extras[1];
     });
     if (_isSeries) await _loadShowProgress(pickSeason: true);
+  }
+
+  Future<void> _loadSeerrSimilar(BaseItem item) async {
+    final tmdbStr = item.providerIds['Tmdb'] ?? item.providerIds['tmdb'];
+    final tmdbId = tmdbStr == null ? null : int.tryParse(tmdbStr);
+    if (tmdbId == null) return;
+    try {
+      final seerr = SeerrClient.forApi(api);
+      if (!await seerr.init()) return;
+      final list = await seerr.recommendations(item.isSeries ? 'tv' : 'movie', tmdbId);
+      if (!mounted || list.isEmpty) return;
+      setState(() => _seerrSimilar = list);
+    } on Object {
+      // Seerr unconfigured or unreachable: skip quietly.
+    }
   }
 
   /// For a show: which episode Play starts, and the episodes of the season on screen.
@@ -128,7 +151,7 @@ class _TitleScreenState extends State<TitleScreen> {
 
   /// After the player closes, or a watched/favourite toggle: read the new state.
   Future<void> _refresh() async {
-    final item = await _or<BaseItem?>(api.item(_item.id), null);
+    final item = await _or<BaseItem?>(api.item(_item.id, fields: _itemFields), null);
     if (!mounted) return;
     if (item != null) setState(() => _item = item);
     if (_isSeries) await _loadShowProgress();
@@ -314,6 +337,25 @@ class _TitleScreenState extends State<TitleScreen> {
             : api.similar(_item.id, limit: 14, fields: const []),
         onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TitleScreen(item, play: widget.play, trailer: widget.trailer))),
       ),
+      if (_seerrSimilar.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        SeerrShelf(
+          key: ValueKey('seerr-similar-${_item.id}'),
+          title: 'Discover similar · Request via Seerr',
+          items: _seerrSimilar,
+          onPick: (it) => showSeerrRequestDialog(
+            context,
+            seerr: SeerrClient.forApi(api),
+            item: it,
+            onRequested: (_) {
+              if (mounted) setState(() {});
+            },
+            onOpenLibrary: (libItem) => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => TitleScreen(libItem, play: widget.play, trailer: widget.trailer)),
+            ),
+          ),
+        ),
+      ],
     ];
 
     return CallbackShortcuts(

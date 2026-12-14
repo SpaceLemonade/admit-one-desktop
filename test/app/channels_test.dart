@@ -96,4 +96,57 @@ void main() {
     titles = [];
     expect(await Channel(api(), horror).nextBlock(), isEmpty);
   });
+
+  group('LiveGuide', () {
+    test('deterministic daily lineup, clock-synced onAir slot, and live steps', () async {
+      final movies = [
+        {'Id': 'm1', 'Name': 'Alien', 'Type': 'Movie', 'RunTimeTicks': 7200 * ticksPerSecond}, // 120m
+        {'Id': 'm2', 'Name': 'The Thing', 'Type': 'Movie', 'RunTimeTicks': 5400 * ticksPerSecond}, // 90m
+        {'Id': 'm3', 'Name': 'Halloween', 'Type': 'Movie', 'RunTimeTicks': 5400 * ticksPerSecond}, // 90m
+        {'Id': 'short', 'Name': 'Too Short', 'Type': 'Movie', 'RunTimeTicks': 300 * ticksPerSecond}, // 5m -> skipped
+      ];
+      final guideApi = JellyfinClient(
+        serverUrl: 'http://pi:8096',
+        deviceId: 'dev1',
+        accessToken: 'tok',
+        userId: 'u1',
+        httpClient: MockClient((r) async {
+          return http.Response(jsonEncode({'Items': movies, 'TotalRecordCount': movies.length}), 200, headers: {'content-type': 'application/json'});
+        }),
+      );
+      final day1 = DateTime(2026, 12, 13, 1, 0, 0); // 3600s since midnight
+      final day2 = DateTime(2026, 12, 14, 1, 0, 0);
+
+      final guideA = LiveGuide(guideApi);
+      final guideB = LiveGuide(guideApi);
+      final lineup1a = await guideA.loadLineup(horror, now: day1);
+      final lineup1b = await guideB.loadLineup(horror, now: day1);
+      final lineup2 = await guideB.loadLineup(horror, now: day2);
+
+      expect(lineup1a.map((m) => m.id).toList(), lineup1b.map((m) => m.id).toList(), reason: 'same day+channel is deterministic');
+      expect(lineup1a.any((m) => m.id == 'short'), isFalse, reason: 'skips clips <= 10 min');
+      expect(lineup1a, hasLength(3));
+      expect(LiveGuide.channelKey(horror, day1), isNot(LiveGuide.channelKey(horror, day2)));
+      expect(lineup2, hasLength(3));
+
+      // Check onAir math: at 3600s into the day, slot 0 (which is >= 5400s long) is active at offset 3600s.
+      final slot = LiveGuide.onAir(lineup1a, now: day1)!;
+      expect(slot.index, 0);
+      expect(slot.item.id, lineup1a[0].id);
+      expect(slot.offset, const Duration(seconds: 3600));
+      expect(slot.offsetTicks, 3600 * ticksPerSecond);
+      expect(slot.nextItem.id, lineup1a[1].id);
+      expect(slot.pct, closeTo((3600 / slot.duration.inSeconds) * 100, 0.1));
+
+      final steps = LiveGuide.stepsFor(slot);
+      expect(steps, hasLength(3));
+      final first = steps[0] as FilmStep;
+      final second = steps[1] as FilmStep;
+      expect(first.item.id, lineup1a[0].id);
+      expect(first.startAt, const Duration(seconds: 3600));
+      expect(first.bumper, isFalse);
+      expect(second.item.id, lineup1a[1].id);
+      expect(second.startAt, Duration.zero);
+    });
+  });
 }

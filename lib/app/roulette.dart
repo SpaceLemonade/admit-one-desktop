@@ -7,6 +7,38 @@ import 'dart:math' as math;
 import '../api/api.dart';
 import 'genres.dart';
 
+/// Preset mood chips for quick-filtering the Spin pool.
+enum MoodPreset {
+  any(null, 'Any mood'),
+  quick('quick', 'Quick watch', maxMinutes: 99, filmsOnly: true),
+  unwatched('unwatched', 'Unwatched', isPlayed: false),
+  eighties('80s', '80s', years: [1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989], filmsOnly: true),
+  nineties('90s', '90s', years: [1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999], filmsOnly: true),
+  topRated('top', 'Top rated', minRating: 7.5, filmsOnly: true),
+  dateNight('date', 'Date night', genres: ['Comedy', 'Romance'], filmsOnly: true),
+  lateNight('thrills', 'Late-night', genres: ['Thriller', 'Horror', 'Science Fiction', 'Sci-Fi'], filmsOnly: true);
+
+  const MoodPreset(
+    this.id,
+    this.label, {
+    this.maxMinutes,
+    this.filmsOnly = false,
+    this.isPlayed,
+    this.years = const [],
+    this.minRating,
+    this.genres = const [],
+  });
+
+  final String? id;
+  final String label;
+  final int? maxMinutes;
+  final bool filmsOnly;
+  final bool? isPlayed;
+  final List<int> years;
+  final double? minRating;
+  final List<String> genres;
+}
+
 /// How long a pick may run. Shows are not held to it: an episode is short whatever this says.
 enum LengthFilter {
   any('Any length'),
@@ -51,19 +83,64 @@ List<BaseItem> fillReel(List<BaseItem> pool, {required BaseItem winner, int size
   return [for (var i = 0; i < size; i++) i == winnerIndex ? winner : others[i % others.length]];
 }
 
+bool _fitsMood(BaseItem item, MoodPreset mood, bool hasGenre) {
+  if (mood == MoodPreset.any) return true;
+  if (mood.isPlayed == false && (item.userData?.played ?? false)) return false;
+  if (mood.years.isNotEmpty && item.productionYear != null && !mood.years.contains(item.productionYear)) return false;
+  if (mood.minRating != null && item.communityRating != null && item.communityRating! < mood.minRating!) return false;
+  if (mood.genres.isNotEmpty && !hasGenre && item.genres.isNotEmpty && !item.genres.any(mood.genres.contains)) return false;
+  return true;
+}
+
 /// Titles Roulette may pick: random ones from [genre] (a curated collection or a built-in genre)
-/// or the whole library, films only when [filmsOnly], within [maxMinutes], with a poster.
-Future<List<BaseItem>> roulettePool(JellyfinClient api, {BaseItem? genre, int? maxMinutes, bool filmsOnly = false, int want = 30}) async {
-  // ask for more than needed when the length filter will throw some away
-  final ask = maxMinutes == null ? want : want * 4;
-  final types = filmsOnly ? const ['Movie'] : const ['Movie', 'Series'];
+/// or the whole library, films only when [filmsOnly], within [maxMinutes] and [mood], with a poster.
+Future<List<BaseItem>> roulettePool(
+  JellyfinClient api, {
+  BaseItem? genre,
+  int? maxMinutes,
+  bool filmsOnly = false,
+  MoodPreset mood = MoodPreset.any,
+  int want = 30,
+}) async {
+  int? effMax = maxMinutes;
+  if (mood.maxMinutes != null) {
+    effMax = effMax == null ? mood.maxMinutes : math.min(effMax, mood.maxMinutes!);
+  }
+  final effFilms = filmsOnly || mood.filmsOnly;
+  final hasMood = mood != MoodPreset.any;
+  // ask for more than needed when the length or mood filter will throw some away
+  final ask = (effMax != null || hasMood) ? want * 4 : want;
+  final types = effFilms ? const ['Movie'] : const ['Movie', 'Series'];
+  final unwatchedOnly = mood.isPlayed == false;
   final List<BaseItem> found;
   if (genre == null) {
-    found = (await api.items(includeItemTypes: types, recursive: true, sortBy: const [SortBy.random], limit: ask)).items;
+    found = (await api.items(
+      includeItemTypes: types,
+      recursive: true,
+      sortBy: const [SortBy.random],
+      limit: ask,
+      isPlayed: unwatchedOnly ? false : null,
+      genres: mood.genres,
+      years: mood.years,
+      minCommunityRating: mood.minRating,
+    )).items;
   } else {
-    found = [for (final i in (await genreTitles(api, genre, sortBy: const [SortBy.random], limit: ask)).items) if (types.contains(i.type)) i];
+    final res = await genreTitles(
+      api,
+      genre,
+      sortBy: const [SortBy.random],
+      limit: ask,
+      unwatchedOnly: unwatchedOnly,
+      includeItemTypes: types,
+      years: mood.years,
+      minCommunityRating: mood.minRating,
+    );
+    found = [for (final i in res.items) if (types.contains(i.type)) i];
   }
-  return [for (final i in found) if (i.hasPrimaryImage && fitsLength(i, maxMinutes)) i].take(want).toList();
+  return [
+    for (final i in found)
+      if (i.hasPrimaryImage && fitsLength(i, effMax) && _fitsMood(i, mood, genre != null)) i,
+  ].take(want).toList();
 }
 
 /// The second film of a double feature, and why it goes with the first.

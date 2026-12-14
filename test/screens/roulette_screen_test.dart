@@ -176,6 +176,24 @@ void main() {
     await settle(tester, rounds: 30);
   });
 
+  testWidgets('mood preset chips appear in Spin mode and spin immediately on tap', (tester) async {
+    await show(tester);
+    await settle(tester, rounds: 30);
+    for (final label in ['Any mood', 'Quick watch', 'Unwatched', '80s', '90s', 'Top rated', 'Date night', 'Late-night']) {
+      expect(find.text(label), findsOneWidget);
+    }
+
+    asked.clear();
+    await tester.tap(find.text('80s'));
+    await settle(tester, rounds: 30);
+    expect(asked.any((u) => u.path == '/Items' && (u.queryParameters['years'] ?? '').contains('1980')), isTrue);
+    expect(find.text('THE THING'), findsOneWidget, reason: '1978 Halloween filtered out; 1982 The Thing wins');
+
+    // Reset back to Any mood so static filter does not affect other tests
+    await tester.tap(find.text('Any mood'));
+    await settle(tester, rounds: 30);
+  });
+
   group('carrying a double feature on', () {
     SavedEvening evening(EveningStage stage, {DateTime? savedAt, DateTime? stageStartedAt}) => SavedEvening(
       stage: stage,

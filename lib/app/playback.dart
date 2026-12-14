@@ -156,6 +156,9 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       // a programme always moves on by itself; the setting is about a show's next episode
       autoPlayNext: programmeNext != null || settings.autoPlayNextEpisode,
       isEpisode: item.isEpisode,
+      seriesId: item.seriesId,
+      seriesName: item.seriesName,
+      backdropUrl: api.backdropUrl(item, maxWidth: 1920)?.toString(),
       nextLabel: programmeNext != null ? 'Next' : (next == null ? null : (next.episodeCode ?? 'Next')),
       onNext: programmeNext ?? (next == null
           ? null

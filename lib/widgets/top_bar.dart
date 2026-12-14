@@ -10,7 +10,7 @@ import 'user_menu.dart';
 
 /// The fixed destinations in the bar. Libraries (films, shows, collections, home videos) are not
 /// fixed: the server says which exist, and each gets its own pill under [TopBarItem.library].
-enum TopBarItem { home, collections, library, search, roulette }
+enum TopBarItem { home, collections, library, explore, search, roulette }
 
 /// A library shown as a pill in the bar.
 class BarLibrary {
@@ -128,6 +128,13 @@ class TopBar extends StatelessWidget {
                           selected: active == TopBarItem.library && activeLibraryId == lib.id,
                           onTap: () => onSelectLibrary?.call(lib),
                         ),
+                      _Pill(
+                        label: 'Explore',
+                        compact: compact,
+                        focusNode: active == TopBarItem.explore ? activeFocusNode : null,
+                        selected: active == TopBarItem.explore,
+                        onTap: () => onSelect(TopBarItem.explore),
+                      ),
                       _Pill(
                         label: 'Search',
                         compact: compact,
@@ -267,12 +274,17 @@ class _ClockState extends State<_Clock> {
 
 /// Marks the part of the app whose pages sit under the shell's fixed top bar.
 class TopBarHost extends InheritedWidget {
-  const TopBarHost({super.key, required super.child});
+  const TopBarHost({super.key, this.onSelect, required super.child});
+
+  final void Function(TopBarItem item)? onSelect;
 
   static bool isHosting(BuildContext context) => context.getInheritedWidgetOfExactType<TopBarHost>() != null;
 
+  static void Function(TopBarItem item)? selectOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<TopBarHost>()?.onSelect;
+
   @override
-  bool updateShouldNotify(TopBarHost oldWidget) => false;
+  bool updateShouldNotify(TopBarHost oldWidget) => onSelect != oldWidget.onSelect;
 }
 
 /// The round back arrow at the left of the bar. Mouse only: on the keyboard, Esc goes back.

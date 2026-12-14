@@ -14,6 +14,7 @@ import '../app/app_scope.dart';
 import '../app/double_feature.dart';
 import '../app/form_factor.dart';
 import '../app/settings.dart';
+import '../screens/post_watch_screen.dart';
 import '../theme/ember.dart';
 import 'live_players.dart';
 import 'picture_in_picture.dart';
@@ -111,6 +112,9 @@ class PlayerScreen extends StatefulWidget {
     this.skipCredits = SegmentSkip.ask,
     this.autoPlayNext = true,
     this.isEpisode = false,
+    this.seriesId,
+    this.seriesName,
+    this.backdropUrl,
   });
 
   final String url;
@@ -158,6 +162,11 @@ class PlayerScreen extends StatefulWidget {
 
   /// An episode rather than a film (the sleep timer then offers "End of this episode").
   final bool isEpisode;
+
+  /// Optional metadata used for Post-Watch recommendations when a movie or last episode finishes.
+  final String? seriesId;
+  final String? seriesName;
+  final String? backdropUrl;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -237,6 +246,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final bool _pinBar = Platform.environment['ADMITONE_PIN_BAR'] == '1'; // development aid: never hide the bar
   bool _tracksChosen = false;
   bool _leaving = false;
+  bool _completing = false;
   _Panel _panel = _Panel.none;
   int _panelIndex = 0;
   double? _dragTo; // seek bar position while dragging, 0..1
@@ -562,9 +572,58 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await _sleepNow(); // asked to stop at the end of this one: no next episode
     } else if (widget.onNext != null && widget.autoPlayNext) {
       await _next();
+    } else if (widget.onNext == null && widget.report != null) {
+      await _leaveWithPostWatch();
     } else {
       _leave();
     }
+  }
+
+  Future<void> _leaveWithPostWatch() async {
+    if (_completing || _leaving || !mounted) return;
+    _completing = true;
+    final navigator = Navigator.of(context);
+    final api = _api ?? AppScope.maybeOf(context)?.api;
+    final report = _stream.report;
+    if (api == null || report == null) {
+      _leave();
+      return;
+    }
+    final lookupId = (widget.isEpisode && widget.seriesId != null) ? widget.seriesId! : report.itemId;
+    final mediaType = widget.isEpisode ? 'tv' : 'movie';
+    final postTitle = (widget.isEpisode && widget.seriesName != null && widget.seriesName!.isNotEmpty) ? widget.seriesName! : widget.title;
+    try {
+      final seerr = SeerrClient.forApi(api);
+      final results = await Future.wait<Object?>([
+        api.item(lookupId, fields: const ['ProviderIds']).then<BaseItem?>((v) => v, onError: (_) => null),
+        seerr.init().catchError((_) => false),
+      ]).timeout(const Duration(seconds: 3));
+      if (!mounted || _leaving) return;
+      final full = results[0] as BaseItem?;
+      final ok = results[1] == true;
+      final tmdbStr = full?.providerIds['Tmdb'] ?? full?.providerIds['tmdb'];
+      final tmdbId = tmdbStr == null ? null : int.tryParse(tmdbStr);
+      if (ok && tmdbId != null && full != null) {
+        _leaving = true;
+        final backdrop = widget.backdropUrl ?? api.backdropUrl(full, maxWidth: 1920)?.toString();
+        unawaited(navigator.pushReplacement(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'postwatch'),
+            builder: (_) => PostWatchScreen(
+              title: postTitle,
+              mediaType: mediaType,
+              tmdbId: tmdbId,
+              backdropUrl: backdrop,
+              seerr: seerr,
+            ),
+          ),
+        ));
+        return;
+      }
+    } on Object {
+      // Seerr unconfigured, unreachable, or timed out: leave cleanly without crashing.
+    }
+    _leave();
   }
 
   // ---- marked intros and credits -----------------------------------------------------------------

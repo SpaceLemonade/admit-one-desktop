@@ -27,6 +27,9 @@ Future<ItemsResult> genreTitles(
   int? limit,
   int? startIndex,
   bool unwatchedOnly = false,
+  List<String> includeItemTypes = const ['Movie', 'Series'],
+  List<int> years = const [],
+  double? minCommunityRating,
   List<String> fields = JellyfinClient.defaultFields,
   bool lean = false,
 }) {
@@ -35,16 +38,28 @@ Future<ItemsResult> genreTitles(
     return api.items(
       genres: [genre.name],
       recursive: true,
-      includeItemTypes: const ['Movie', 'Series'],
+      includeItemTypes: includeItemTypes,
       sortBy: sortBy,
       limit: limit,
       startIndex: startIndex,
       isPlayed: isPlayed,
+      years: years,
+      minCommunityRating: minCommunityRating,
       fields: fields,
       lean: lean,
     );
   }
-  return api.items(parentId: genre.id, sortBy: sortBy, limit: limit, startIndex: startIndex, isPlayed: isPlayed, fields: fields, lean: lean);
+  return api.items(
+    parentId: genre.id,
+    sortBy: sortBy,
+    limit: limit,
+    startIndex: startIndex,
+    isPlayed: isPlayed,
+    years: years,
+    minCommunityRating: minCommunityRating,
+    fields: fields,
+    lean: lean,
+  );
 }
 
 /// A genre's titles in a shuffled order, a page at a time, for a home row that scrolls through the

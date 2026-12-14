@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -61,6 +62,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   static RouletteMode _mode = RouletteMode.spin;
   static BaseItem? _genre;
   static LengthFilter _length = LengthFilter.any;
+  static MoodPreset _mood = MoodPreset.any;
 
   // The spin: a quick wind-up, then a long glide to a stop. The curve keeps the top speed low
   // enough that a poster moves well under its own width per frame (the app draws 60 frames a
@@ -137,6 +139,11 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       if (length != null) _length = length;
     });
     _start();
+  }
+
+  void _setMood(MoodPreset mood) {
+    setState(() => _mood = mood);
+    _spinOnce();
   }
 
   Future<void> _reset() async {
@@ -274,7 +281,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     final api = AppScope.of(context).api;
     final List<BaseItem> pool;
     try {
-      pool = await roulettePool(api, genre: _genre, maxMinutes: maxMinutes(_length, DateTime.now()), want: _reelSize);
+      pool = await roulettePool(api, genre: _genre, maxMinutes: maxMinutes(_length, DateTime.now()), mood: _mood, want: _reelSize);
     } catch (_) {
       if (mounted && run == _run) setState(() => _problem = "COULDN'T REACH THE LIBRARY");
       return;
@@ -433,6 +440,10 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           TopBar(active: TopBarItem.roulette, onSelect: widget.onTopBar),
           const SizedBox(height: 10),
           _controls(context),
+          if (_mode == RouletteMode.spin) ...[
+            const SizedBox(height: 8),
+            _moodStrip(context),
+          ],
           const SizedBox(height: 6),
           Expanded(
             child: _mode == RouletteMode.channels
@@ -493,6 +504,45 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                   ],
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _moodStrip(BuildContext context) {
+    final side = phoneLayout ? gutter(0) : 48.0;
+    return SizedBox(
+      height: 38,
+      child: FocusTraversalGroup(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: side),
+            child: Row(
+              children: [
+                Text(
+                  'MOOD',
+                  style: TextStyle(
+                    fontFamily: Ember.textFont,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.8,
+                    color: Ember.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                for (final m in MoodPreset.values) ...[
+                  _MoodChip(
+                    label: m.label,
+                    selected: m == _mood,
+                    onPressed: () => _setMood(m),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1127,4 +1177,66 @@ class _Carry extends _Saved {
 /// The first film was watched through: straight on to the lobby.
 class _Continue extends _Saved {
   const _Continue(super.stage, super.first, super.second, super.reason);
+}
+
+class _MoodChip extends StatefulWidget {
+  const _MoodChip({required this.label, required this.selected, required this.onPressed});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  State<_MoodChip> createState() => _MoodChipState();
+}
+
+class _MoodChipState extends State<_MoodChip> {
+  bool _focused = false;
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = _focused || _hovered;
+    final bg = lit ? Ember.white : (widget.selected ? Ember.accent.withValues(alpha: 0.24) : Colors.white.withValues(alpha: 0.06));
+    final border = lit ? Ember.white : (widget.selected ? Ember.accent : Colors.white.withValues(alpha: 0.12));
+    final fg = lit ? Ember.groundDeep : (widget.selected ? Ember.white : Ember.text);
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed())},
+      onShowFocusHighlight: (v) {
+        setState(() => _focused = v);
+        if (v) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 180));
+      },
+      onShowHoverHighlight: (v) => setState(() => _hovered = v),
+      child: GestureDetector(
+        onTap: widget.onPressed,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: border, width: 1.5),
+            boxShadow: lit ? [BoxShadow(color: Ember.accent.withValues(alpha: 0.4), blurRadius: 12)] : null,
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontFamily: Ember.textFont,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: fg,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

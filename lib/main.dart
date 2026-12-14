@@ -26,6 +26,7 @@ import 'app/settings.dart';
 import 'app/trailers.dart';
 import 'player/live_players.dart';
 import 'player/player_screen.dart';
+import 'screens/explore_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/roulette_screen.dart';
@@ -331,8 +332,9 @@ class _ShellState extends State<_Shell> {
       TopBarItem.home => 0,
       TopBarItem.collections => 1,
       TopBarItem.library => first + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.isEmpty ? 0 : libs.length - 1),
-      TopBarItem.search => first + libs.length,
-      TopBarItem.roulette => first + 1 + libs.length,
+      TopBarItem.explore => first + libs.length,
+      TopBarItem.search => first + 1 + libs.length,
+      TopBarItem.roulette => first + 2 + libs.length,
     };
   }
 
@@ -341,6 +343,7 @@ class _ShellState extends State<_Shell> {
     () => _goTo(TopBarItem.home),
     if (_showCollections) () => _goTo(TopBarItem.collections),
     for (final lib in _barLibraries) () => _goToLibrary(lib),
+    () => _goTo(TopBarItem.explore),
     () => _goTo(TopBarItem.search),
     () => _goTo(TopBarItem.roulette),
   ];
@@ -452,6 +455,8 @@ class _ShellState extends State<_Shell> {
         // (only reached by name; libraries are opened through _goToLibrary)
         final first = _libraries.firstOrNull;
         if (first != null) await _goToLibrary(BarLibrary(id: first.id, name: first.name, kind: first.collectionType));
+      case TopBarItem.explore:
+        nav.pushAndRemoveUntil(_tab(where, (_) => ExploreScreen(onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
       case TopBarItem.search:
         nav.pushAndRemoveUntil(_tab(where, (_) => SearchScreen(onOpenItem: _openItem, onTopBar: _goTo)), (r) => r.isFirst);
       case TopBarItem.roulette:
@@ -489,6 +494,7 @@ class _ShellState extends State<_Shell> {
 
   /// The pages, under the bar (or, on a phone, between the header and the tab bar).
   Widget _pages() => TopBarHost(
+        onSelect: _goTo,
         child: Navigator(
           key: _nav,
           observers: [_routes],
@@ -512,6 +518,7 @@ class _ShellState extends State<_Shell> {
           selected: tab == TopBarItem.library && _routes.activeLibraryId == lib.id,
           onTap: () => _goToLibrary(lib),
         ),
+      PhoneTab(label: 'Explore', icon: Icons.explore_outlined, selected: tab == TopBarItem.explore, onTap: () => _goTo(TopBarItem.explore)),
       PhoneTab(label: 'Search', icon: Icons.search_rounded, selected: tab == TopBarItem.search, onTap: () => _goTo(TopBarItem.search)),
       PhoneTab(label: 'Roulette', icon: Icons.shuffle_rounded, selected: tab == TopBarItem.roulette, onTap: () => _goTo(TopBarItem.roulette)),
     ];

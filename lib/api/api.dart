@@ -4,4 +4,5 @@ library;
 export 'discovery.dart';
 export 'jellyfin_client.dart';
 export 'models.dart';
+export 'seerr_client.dart';
 export 'session.dart';
