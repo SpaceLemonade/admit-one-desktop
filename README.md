@@ -10,6 +10,28 @@ Built from scratch in **Flutter** and powered by **[mpv](https://mpv.io)** for c
 
 ---
 
+## 📸 Screenshots
+
+| **Cinema Home & Continue Watching** *(Emerald Lounge)* | **Explore & 5 TB Drive Gauge** *(Sci-Fi Ice)* |
+| :---: | :---: |
+| ![Admit One Home screen](docs/screenshots/home.jpg) | ![Explore with Seerr discovery and live media drive gauge](docs/screenshots/explore.jpg) |
+| **Spin Roulette & Mood Presets** *(Ember)* | **24/7 Live Genre Channels** *(Noir)* |
+| ![Spin Roulette with Mood Presets and ClearLogo hero card](docs/screenshots/roulette.jpg) | ![24/7 Live Genre Channels guide](docs/screenshots/channels.jpg) |
+| **4K HDR10 Detail & Stream Quality Badge** *(Sci-Fi Ice)* | **Collector's Ticket Stubs Wall** *(Ember)* |
+| ![Movie detail page with 4K HDR10 HEVC stream quality badge](docs/screenshots/detail.jpg) | ![Collector's Ticket Stubs Wall with stats badges](docs/screenshots/stubs.jpg) |
+
+### 🎨 Theme Showcase
+
+Switch between **14 built-in cinema themes** (or craft your own custom palette), synced automatically across your devices:
+
+| **Emerald Lounge** | **Ember** |
+| :---: | :---: |
+| ![Emerald Lounge theme](docs/screenshots/theme-emerald.jpg) | ![Ember theme](docs/screenshots/theme-ember.jpg) |
+| **Sci-Fi Ice** | **Noir** |
+| ![Sci-Fi Ice theme](docs/screenshots/theme-scifi.jpg) | ![Noir theme](docs/screenshots/theme-noir.jpg) |
+
+---
+
 ## ✨ What Makes Movie Night Better
 
 ### 🎬 Home Theater Experience
