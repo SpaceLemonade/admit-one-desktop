@@ -46,12 +46,14 @@ class EmberDialog extends StatelessWidget {
 /// A one-line text field in the Ember look, as on the sign-in screen. Up and Down leave it for the
 /// field above or below (a single line has nowhere else for them to go).
 class EmberField extends StatelessWidget {
-  const EmberField({super.key, required this.controller, required this.label, this.focusNode, this.icon, this.obscure = false, this.autofocus = false, this.enabled = true, this.digitsOnly = false, this.maxLength, this.big = false, this.onChanged, this.onSubmitted});
+  const EmberField({super.key, required this.controller, required this.label, this.hint, this.focusNode, this.icon, this.suffixIcon, this.obscure = false, this.autofocus = false, this.enabled = true, this.digitsOnly = false, this.maxLength, this.big = false, this.onChanged, this.onSubmitted});
 
   final TextEditingController controller;
   final String label;
+  final String? hint;
   final FocusNode? focusNode;
   final IconData? icon;
+  final Widget? suffixIcon;
   final bool obscure;
   final bool autofocus;
   final bool enabled;
@@ -92,8 +94,11 @@ class EmberField extends StatelessWidget {
           onSubmitted: onSubmitted,
           decoration: InputDecoration(
             labelText: label,
+            hintText: hint,
+            hintStyle: TextStyle(color: Ember.textMuted.withValues(alpha: 0.7)),
             prefixIcon: icon == null ? null : Icon(icon, size: 22),
             prefixIconColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.focused) ? Ember.white : Ember.textMuted),
+            suffixIcon: suffixIcon,
             labelStyle: TextStyle(color: Ember.textMuted, letterSpacing: 0, fontSize: 16, fontWeight: FontWeight.w400),
             floatingLabelStyle: const TextStyle(color: Ember.white, letterSpacing: 0, fontSize: 16, fontWeight: FontWeight.w400),
             filled: true,

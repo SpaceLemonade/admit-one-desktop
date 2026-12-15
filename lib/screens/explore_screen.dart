@@ -10,6 +10,7 @@ import '../theme/ember.dart';
 import '../widgets/drive_gauge.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/seerr_modal.dart';
+import '../widgets/seerr_setup.dart';
 import '../widgets/seerr_shelf.dart';
 import '../widgets/top_bar.dart';
 
@@ -50,12 +51,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
   int _searchGen = 0;
 
   SeerrClient? _seerr;
+  SeerrSetupController? _setup;
+  StreamSubscription<void>? _configSub;
   DriveStorage? _drive;
   bool _loadingDrive = true;
   bool _loading = true;
+  bool _needsSetup = false;
+  bool _selfSaving = false;
   bool _searching = false;
   String? _statusMessage;
   String _searchTerm = '';
+  int _loadGen = 0;
 
   final _searchShelf = _ShelfState('search', 'Search results');
   late final List<_ShelfState> _shelves = [
@@ -77,13 +83,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_seerr == null) {
-      _seerr = widget.seerrClient ?? SeerrClient.forApi(AppScope.of(context).api);
+      final seerr = widget.seerrClient ?? SeerrClient.forApi(AppScope.of(context).api);
+      _seerr = seerr;
+      _setup = SeerrSetupController(seerr);
+      _configSub = seerr.configChanges.listen((_) {
+        if (_selfSaving) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _resetShelves();
+          unawaited(_loadAll());
+        });
+      });
       unawaited(_loadAll());
     }
   }
 
   @override
   void dispose() {
+    _configSub?.cancel();
+    _setup?.dispose();
     _debounce?.cancel();
     _text.dispose();
     _field.dispose();
@@ -92,6 +110,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   _ShelfState _shelf(String id) => _shelves.firstWhere((s) => s.id == id);
+
+  void _resetShelves() {
+    _searchGen++;
+    _debounce?.cancel();
+    _text.clear();
+    _searchTerm = '';
+    _searching = false;
+    for (final s in _shelves) {
+      s.customTitle = null;
+      s.items = const [];
+    }
+  }
 
   Future<void> _loadDrive({bool force = false}) async {
     final seerr = _seerr;
@@ -106,26 +136,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Future<void> _loadAll() async {
     final seerr = _seerr!;
+    final gen = ++_loadGen;
     unawaited(_loadDrive(force: true));
     final ok = await seerr.init();
-    if (!mounted) return;
+    if (!mounted || gen != _loadGen) return;
     if (!ok) {
+      _setup!.syncFromClient();
       setState(() {
         _loading = false;
-        _statusMessage = 'Seerr is not connected yet. Check your Jellyfin DisplayPreferences or Seerr settings.';
+        _needsSetup = true;
+        _statusMessage = null;
       });
+      unawaited(_setup!.probe());
       return;
     }
 
     setState(() {
       _loading = true;
+      _needsSetup = false;
       _statusMessage = null;
     });
 
     Future<void> fill(String id, Future<List<SeerrItem>> Function() fn) async {
       try {
         final list = await fn();
-        if (!mounted) return;
+        if (!mounted || gen != _loadGen) return;
         setState(() => _shelf(id).items = list);
       } on Object {
         // Skip failing shelf quietly; handled below if every primary shelf fails.
@@ -139,7 +174,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       fill('upcoming', seerr.upcoming),
       fill('requests', seerr.requests),
     ]);
-    if (!mounted) return;
+    if (!mounted || gen != _loadGen) return;
 
     final anyVisible = _shelves.any((s) => s.id != 'search' && s.items.isNotEmpty);
     setState(() {
@@ -158,6 +193,24 @@ class _ExploreScreenState extends State<ExploreScreen> {
       fill('drama_tv', () => seerr.tvGenre(18)),
       fill('scifi_tv', () => seerr.tvGenre(10765)),
     ]));
+  }
+
+  Future<void> _connectAndSave() async {
+    _selfSaving = true;
+    final bool ok;
+    try {
+      ok = await _setup!.connectAndSave();
+    } finally {
+      _selfSaving = false;
+    }
+    if (!ok || !mounted) return;
+    _resetShelves();
+    await _loadAll();
+  }
+
+  void _hideExplore() {
+    AppScope.maybeOf(context)?.settings.showExplore = false;
+    widget.onTopBar(TopBarItem.home);
   }
 
   void _onSearchChanged(String value) {
@@ -285,14 +338,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     children: [
                       if (!phone) ...[
                         Text('EXPLORE', style: t.displayMedium),
-                        const SizedBox(width: 24),
+                        if (!_needsSetup) const SizedBox(width: 24),
                       ],
-                      Expanded(child: _searchField(t)),
-                      if (hasQuery) ...[
+                      if (!_needsSetup) Expanded(child: _searchField(t)) else const Spacer(),
+                      if (!_needsSetup && hasQuery) ...[
                         const SizedBox(width: 10),
                         EmberButton(label: 'Clear', onPressed: _clearSearch),
                       ],
-                      if (_searching) ...[
+                      if (!_needsSetup && _searching) ...[
                         const SizedBox(width: 12),
                         SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Ember.accent)),
                       ],
@@ -329,14 +382,41 @@ class _ExploreScreenState extends State<ExploreScreen> {
             Expanded(
               child: _loading && visibleShelves.isEmpty
                   ? Center(child: CircularProgressIndicator(color: Ember.accent))
+                  : (_needsSetup && visibleShelves.isEmpty)
+                  ? _onboardingCard(t, phone)
                   : (_statusMessage != null && visibleShelves.isEmpty)
                   ? Center(
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: gutter(54)),
-                        child: Text(
-                          _statusMessage!,
-                          textAlign: TextAlign.center,
-                          style: t.bodyLarge!.copyWith(color: Ember.textMuted, fontSize: 18),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _statusMessage!,
+                              textAlign: TextAlign.center,
+                              style: t.bodyLarge!.copyWith(color: Ember.textMuted, fontSize: 18),
+                            ),
+                            const SizedBox(height: 18),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 12,
+                              runSpacing: 10,
+                              children: [
+                                EmberButton(
+                                  label: 'Retry',
+                                  icon: Icons.refresh_rounded,
+                                  primary: true,
+                                  onPressed: _loadAll,
+                                ),
+                                if (_seerr != null)
+                                  EmberButton(
+                                    label: 'Edit Seerr connection',
+                                    icon: Icons.tune_rounded,
+                                    onPressed: () => showSeerrSettingsDialog(context, _seerr!),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     )
@@ -360,6 +440,95 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _onboardingCard(TextTheme t, bool phone) {
+    final setup = _setup!;
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(horizontal: gutter(54), vertical: 20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 580),
+          child: ListenableBuilder(
+            listenable: setup,
+            builder: (context, _) => Container(
+              padding: EdgeInsets.all(phone ? 22 : 30),
+              decoration: BoxDecoration(
+                color: Ember.raised.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Ember.line),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.36), blurRadius: 24, offset: const Offset(0, 10)),
+                ],
+              ),
+              child: FocusTraversalGroup(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Ember.accent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Ember.accent.withValues(alpha: 0.5)),
+                          ),
+                          child: Icon(Icons.explore_rounded, color: Ember.accent, size: 22),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Connect Seerr / Jellyseerr',
+                            style: t.titleLarge!.copyWith(fontSize: phone ? 20 : 24, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Browse trending movies & TV shows and request titles directly to your server. Your connection syncs across your devices via Jellyfin.',
+                      style: t.bodyMedium!.copyWith(color: Ember.textMuted),
+                    ),
+                    const SizedBox(height: 14),
+                    Align(alignment: Alignment.centerLeft, child: SeerrStatusPill(controller: setup)),
+                    const SizedBox(height: 18),
+                    SeerrConnectionFields(controller: setup, onSubmit: _connectAndSave),
+                    if (setup.error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        setup.error!,
+                        style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: [
+                        EmberButton(
+                          label: setup.busy ? 'Connecting…' : 'Connect & Save',
+                          icon: Icons.check_rounded,
+                          primary: true,
+                          busy: setup.busy,
+                          onPressed: setup.busy ? null : _connectAndSave,
+                        ),
+                        EmberButton(
+                          label: "Don't use Seerr? Hide Explore tab",
+                          onPressed: setup.busy ? null : _hideExplore,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

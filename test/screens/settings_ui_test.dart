@@ -278,6 +278,60 @@ void main() {
       expect(s.preferredAudioLanguage, 'eng');
     });
 
+    testWidgets('Integrations: Show Explore tab toggle and Seerr / Jellyseerr connect & disconnect', (tester) async {
+      final s = Settings();
+      final c = client();
+      final mockSeerr = SeerrClient(
+        c,
+        httpClient: MockClient((r) async {
+          if (r.url.path == '/api/v1/status') return http.Response(jsonEncode({'version': '2.2.0'}), 200);
+          if (r.url.path == '/api/v1/settings/main') {
+            return r.headers['X-Api-Key'] == 'seerr-secret'
+                ? http.Response(jsonEncode({'applicationTitle': 'Seerr'}), 200)
+                : http.Response('', 403);
+          }
+          return http.Response('', 404);
+        }),
+      );
+      SeerrClient.attach(c, mockSeerr);
+      themeRecord = {
+        'Id': 'admitone',
+        'CustomPrefs': {'theme': 'ember'},
+      };
+
+      await show(tester, const SettingsScreen(), settings: s, c: c);
+      expect(find.text('INTEGRATIONS'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Show Explore tab'));
+      await tester.pumpAndSettle();
+      expect(s.showExplore, isTrue);
+      await tester.tap(find.text('Show Explore tab'));
+      await tester.pumpAndSettle();
+      expect(s.showExplore, isFalse);
+
+      await tester.ensureVisible(find.text('Seerr / Jellyseerr'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not configured'), findsOneWidget);
+
+      await tester.tap(find.text('Seerr / Jellyseerr'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detected Seerr at http://pi:5055'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Seerr API Key'), 'seerr-secret');
+      await tester.tap(find.text('Test & Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connected'), findsOneWidget);
+      expect(themeRecord['CustomPrefs'], {'theme': 'ember', 'seerrUrl': 'http://pi:5055', 'seerrKey': 'seerr-secret'});
+
+      await tester.tap(find.text('Seerr / Jellyseerr'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Disconnect'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Not configured'), findsOneWidget);
+      expect(themeRecord['CustomPrefs'], {'theme': 'ember'});
+    });
+
     testWidgets('Reset puts the defaults back; mouse clicks work too', (tester) async {
       final s = Settings()
         ..audioDelayMs = 80

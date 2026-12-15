@@ -1,5 +1,7 @@
 // SeerrClient URL derivation, DisplayPreferences config loading, endpoints, and DriveStorage parsing.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:admit_one/api/api.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,6 +283,184 @@ void main() {
 
       fail = true;
       expect(await seerr.storage(jf, force: true), isNull);
+    });
+  });
+
+  group('SeerrClient Phase 2 onboarding, config & Radarr 4K', () {
+    test('statusMeta maps status 3 to Requested and 2 to Pending', () {
+      expect(SeerrClient.statusMeta(5)?.text, 'In Library');
+      expect(SeerrClient.statusMeta(4)?.text, 'Partial');
+      expect(SeerrClient.statusMeta(3)?.text, 'Requested');
+      expect(SeerrClient.statusMeta(2)?.text, 'Pending');
+      expect(SeerrClient.statusMeta(1), isNull);
+      expect(SeerrClient.statusMeta(0), isNull);
+    });
+
+    test('probeStatus detects Seerr on /api/v1/status and rejects failures/timeouts/HTML', () async {
+      final jf = JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd1', accessToken: 'tok', userId: 'u1');
+      final seerr = SeerrClient(
+        jf,
+        httpClient: MockClient((r) async {
+          expect(r.url.path, '/api/v1/status');
+          return switch (r.url.host) {
+            'ok.example.com' => http.Response(jsonEncode({'version': '2.2.0'}), 200),
+            'html.example.com' => http.Response('<html>Not Seerr</html>', 200),
+            'down.example.com' => throw const SocketException('refused'),
+            'slow.example.com' => throw TimeoutException('slow'),
+            _ => http.Response('', 404),
+          };
+        }),
+      );
+
+      expect(await seerr.probeStatus('http://ok.example.com:5055/'), isTrue);
+      expect(await seerr.probeStatus('ok.example.com:5055'), isTrue);
+      expect(await seerr.probeStatus('http://html.example.com:5055'), isFalse);
+      expect(await seerr.probeStatus('http://down.example.com:5055'), isFalse);
+      expect(await seerr.probeStatus('http://slow.example.com:5055'), isFalse);
+      expect(await seerr.probeStatus('http://missing.example.com:5055'), isFalse);
+      expect(await seerr.probeStatus(''), isFalse);
+      expect(await seerr.probeStatus('ftp://bad.example.com'), isFalse);
+    });
+
+    test('testConnection validates X-Api-Key and returns friendly errors', () async {
+      final jf = JellyfinClient(serverUrl: 'http://pi:8096', deviceId: 'd1', accessToken: 'tok', userId: 'u1');
+      final seerr = SeerrClient(
+        jf,
+        httpClient: MockClient((r) async {
+          expect(r.url.path, '/api/v1/settings/main');
+          if (r.url.host == 'down.example.com') throw const SocketException('unreachable');
+          if (r.url.host == 'notfound.example.com') return http.Response('', 404);
+          if (r.headers['X-Api-Key'] != 'good-key') return http.Response('', 403);
+          return http.Response(jsonEncode({'applicationTitle': 'Seerr'}), 200);
+        }),
+      );
+
+      expect(await seerr.testConnection('', 'good-key'), contains('valid Seerr'));
+      expect(await seerr.testConnection('http://192.168.0.10:5055', ''), contains('API key'));
+      expect(await seerr.testConnection('http://192.168.0.10:5055', 'good-key'), isNull);
+      expect(await seerr.testConnection('http://192.168.0.10:5055', 'bad-key'), contains('Invalid Seerr API key'));
+      expect(await seerr.testConnection('http://notfound.example.com:5055', 'good-key'), contains('not found'));
+      expect(await seerr.testConnection('http://down.example.com:5055', 'good-key'), contains("Can't reach Seerr"));
+    });
+
+    test('saveConfig and clearConfig persist to DisplayPreferences while preserving theme keys', () async {
+      Map<String, dynamic> record = {
+        'Id': 'admitone',
+        'Client': 'admitone',
+        'SortBy': 'SortName',
+        'CustomPrefs': {'theme': 'noir', 'themeMain': '#1C1C1E', 'themeAccent': '#E0313E'},
+      };
+      final jf = JellyfinClient(
+        serverUrl: 'http://pi:8096',
+        deviceId: 'd1',
+        accessToken: 'tok',
+        userId: 'u1',
+        httpClient: MockClient((r) async {
+          if (r.url.path == '/DisplayPreferences/admitone') {
+            if (r.method == 'POST') {
+              record = jsonDecode(r.body) as Map<String, dynamic>;
+              return http.Response('', 204);
+            }
+            return http.Response(jsonEncode(record), 200);
+          }
+          return http.Response('', 404);
+        }),
+      );
+      final seerr = SeerrClient(jf);
+      expect(await seerr.init(), isFalse);
+
+      await seerr.saveConfig('http://192.168.0.10:5055/', 'new-api-key');
+      expect(seerr.configured, isTrue);
+      expect(seerr.deriveUrl(), 'http://192.168.0.10:5055');
+      expect(record['SortBy'], 'SortName');
+      expect(record['CustomPrefs'], {
+        'theme': 'noir',
+        'themeMain': '#1C1C1E',
+        'themeAccent': '#E0313E',
+        'seerrUrl': 'http://192.168.0.10:5055',
+        'seerrKey': 'new-api-key',
+      });
+
+      // Fresh client reads saved config back from Jellyfin DisplayPreferences.
+      final seerr2 = SeerrClient(jf);
+      expect(await seerr2.init(), isTrue);
+      expect(seerr2.deriveUrl(), 'http://192.168.0.10:5055');
+
+      await seerr.clearConfig();
+      expect(seerr.configured, isFalse);
+      expect(seerr.deriveUrl(), 'http://pi:5055');
+      expect(record['CustomPrefs'], {
+        'theme': 'noir',
+        'themeMain': '#1C1C1E',
+        'themeAccent': '#E0313E',
+      });
+      expect(await SeerrClient(jf).init(), isFalse);
+    });
+
+    test('radarrInfo caches 1080p/4K profiles and requestMovie forwards quality params', () async {
+      var radarrCalls = 0;
+      final postedBodies = <Map<String, dynamic>>[];
+      final jf = JellyfinClient(
+        serverUrl: 'http://pi:8096',
+        deviceId: 'd1',
+        accessToken: 'tok',
+        userId: 'u1',
+        httpClient: MockClient((_) async => http.Response(jsonEncode({'CustomPrefs': {'seerrKey': 'k-rad'}}), 200)),
+      );
+      final seerr = SeerrClient(
+        jf,
+        httpClient: MockClient((r) async {
+          if (r.url.path == '/api/v1/service/radarr') {
+            radarrCalls++;
+            return http.Response(
+              jsonEncode([
+                {'id': 2, 'name': 'Radarr Secondary', 'isDefault': false},
+                {'id': 1, 'name': 'Radarr Primary', 'isDefault': true},
+              ]),
+              200,
+            );
+          }
+          if (r.url.path == '/api/v1/service/radarr/1') {
+            radarrCalls++;
+            return http.Response(
+              jsonEncode({
+                'server': {'id': 1, 'activeProfileId': 4, 'activeDirectory': '/movies'},
+                'profiles': [
+                  {'id': 4, 'name': 'HD-1080p'},
+                  {'id': 7, 'name': 'Ultra-HD 2160p'},
+                ],
+              }),
+              200,
+            );
+          }
+          if (r.url.path == '/api/v1/request' && r.method == 'POST') {
+            postedBodies.add(jsonDecode(r.body) as Map<String, dynamic>);
+            return http.Response(jsonEncode({'id': 10}), 201);
+          }
+          return http.Response('{}', 404);
+        }),
+      );
+
+      final info1 = (await seerr.radarrInfo())!;
+      expect(info1.serverId, 1);
+      expect(info1.defaultProfileId, 4);
+      expect(info1.profile4kId, 7);
+      expect(info1.profile4kName, 'Ultra-HD 2160p');
+      expect(info1.rootFolder, '/movies');
+      expect(info1.has4k, isTrue);
+
+      final info2 = (await seerr.radarrInfo())!;
+      expect(info2.profile4kId, 7);
+      expect(radarrCalls, 2, reason: 'cached in memory after first fetch');
+
+      await seerr.requestMovie(603, profileId: 7, serverId: 1, rootFolder: '/movies');
+      expect(postedBodies.single, {
+        'mediaType': 'movie',
+        'mediaId': 603,
+        'profileId': 7,
+        'serverId': 1,
+        'rootFolder': '/movies',
+      });
     });
   });
 }

@@ -101,6 +101,7 @@ class Settings extends ChangeNotifier {
   bool _playBumper = true;
   bool _pictureInPicture = true;
   bool _hideWatchedInRows = false;
+  bool _showExplore = true;
   bool _streamTrailersOnline = true;
   int? _maxStreamingBitrate;
   SegmentSkip _skipIntros = SegmentSkip.ask;
@@ -150,6 +151,10 @@ class Settings extends ChangeNotifier {
   /// watching and Next up are about unfinished things anyway, and are never filtered).
   bool get hideWatchedInRows => _hideWatchedInRows;
   set hideWatchedInRows(bool v) => _set(() => _hideWatchedInRows, (x) => _hideWatchedInRows = x, v);
+
+  /// Whether the Explore tab (Seerr / Jellyseerr discovery and requests) appears in the top bar.
+  bool get showExplore => _showExplore;
+  set showExplore(bool v) => _set(() => _showExplore, (x) => _showExplore = x, v);
 
   /// Whether trailers are streamed from the internet when that is possible (it needs yt-dlp);
   /// when off, or when it is not possible, only trailer files on the server are used.
@@ -319,6 +324,7 @@ class Settings extends ChangeNotifier {
     'playBumper': _playBumper,
     'pictureInPicture': _pictureInPicture,
     'hideWatchedInRows': _hideWatchedInRows,
+    'showExplore': _showExplore,
     'streamTrailersOnline': _streamTrailersOnline,
     'maxStreamingBitrate': _maxStreamingBitrate,
     'skipIntros': _skipIntros.name,
@@ -339,6 +345,7 @@ class Settings extends ChangeNotifier {
     _playBumper = pick<bool>('playBumper', true);
     _pictureInPicture = pick<bool>('pictureInPicture', true);
     _hideWatchedInRows = pick<bool>('hideWatchedInRows', false);
+    _showExplore = pick<bool>('showExplore', true);
     _streamTrailersOnline = pick<bool>('streamTrailersOnline', true);
     final rate = j['maxStreamingBitrate'];
     // always one of the choices: a value saved by an older version snaps to the nearest

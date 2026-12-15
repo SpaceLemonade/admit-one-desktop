@@ -202,6 +202,25 @@ class DriveStorage {
   final DriveLevel level;
 }
 
+/// Radarr server and quality profile details read from Seerr (`/api/v1/service/radarr`).
+class RadarrInfo {
+  const RadarrInfo({
+    required this.serverId,
+    required this.rootFolder,
+    required this.defaultProfileId,
+    this.profile4kId,
+    this.profile4kName = '',
+  });
+
+  final int serverId;
+  final String rootFolder;
+  final int defaultProfileId;
+  final int? profile4kId;
+  final String profile4kName;
+
+  bool get has4k => profile4kId != null;
+}
+
 /// Talks to Seerr for a signed-in [JellyfinClient], and reads live media drive storage from Jellyfin.
 class SeerrClient {
   SeerrClient(this.api, {http.Client? httpClient, this.timeout = const Duration(seconds: 12)}) : _http = httpClient ?? http.Client();
@@ -225,17 +244,42 @@ class SeerrClient {
   bool _loaded = false;
   DriveStorage? _storageCache;
   DateTime? _storageAt;
+  RadarrInfo? _radarrCache;
+  final _configChanges = StreamController<void>.broadcast();
 
   bool get configured => _apiKey.isNotEmpty;
+  String get customUrl => _customUrl;
+  String get apiKey => _apiKey;
+  RadarrInfo? get cachedRadarrInfo => _radarrCache;
+
+  /// Fires whenever Seerr configuration is saved or cleared via [saveConfig] / [clearConfig].
+  Stream<void> get configChanges => _configChanges.stream;
+
+  void _notifyConfigChanged() {
+    if (!_configChanges.isClosed) _configChanges.add(null);
+  }
 
   /// Translates Seerr's status integer (`2..5`) to badge metadata, or null when unrequested.
   static SeerrStatusMeta? statusMeta(int status) => switch (status) {
     5 => const SeerrStatusMeta('In Library', SeerrStatusKind.available),
     4 => const SeerrStatusMeta('Partial', SeerrStatusKind.partial),
-    3 => const SeerrStatusMeta('Downloading', SeerrStatusKind.processing),
-    2 => const SeerrStatusMeta('Requested', SeerrStatusKind.pending),
+    3 => const SeerrStatusMeta('Requested', SeerrStatusKind.processing),
+    2 => const SeerrStatusMeta('Pending', SeerrStatusKind.pending),
     _ => null,
   };
+
+  /// Normalizes a user-supplied Seerr base URL (trims, drops trailing slashes, adds `http://` if missing).
+  static String normalizeUrl(String raw) {
+    var s = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (s.isEmpty) return '';
+    if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(s)) {
+      if (s.contains('://')) return '';
+      s = 'http://$s';
+    }
+    final uri = Uri.tryParse(s);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return '';
+    return s;
+  }
 
   /// Derives the Seerr base URL from [api.serverUrl] unless `seerrUrl` was set in DisplayPreferences.
   String deriveUrl() {
@@ -273,25 +317,172 @@ class SeerrClient {
     return _apiKey.isNotEmpty;
   }
 
+  /// Auto-detects whether Seerr / Jellyseerr is responding at [baseUrl] (`GET /api/v1/status`, 4s timeout).
+  Future<bool> probeStatus(String baseUrl) async {
+    final clean = normalizeUrl(baseUrl);
+    if (clean.isEmpty) return false;
+    try {
+      final res = await _sendRaw(
+        'GET',
+        '$clean/api/v1/status',
+        requestTimeout: const Duration(seconds: 4),
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) return false;
+      final text = res.text.trim();
+      if (text.isEmpty) return true;
+      return jsonDecode(text) is Map;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Validates [baseUrl] + [apiKey] against `GET /api/v1/settings/main`, returning `null` on 200 OK
+  /// or a friendly error message on failure.
+  Future<String?> testConnection(String baseUrl, String apiKey) async {
+    final cleanBase = normalizeUrl(baseUrl);
+    if (cleanBase.isEmpty) {
+      return 'Enter a valid Seerr / Jellyseerr URL (e.g. http://192.168.0.10:5055).';
+    }
+    final cleanKey = apiKey.trim();
+    if (cleanKey.isEmpty) return 'Enter your Seerr API key.';
+
+    final ({int statusCode, String text}) res;
+    try {
+      res = await _sendRaw(
+        'GET',
+        '$cleanBase/api/v1/settings/main',
+        headers: {'X-Api-Key': cleanKey},
+      );
+    } on TimeoutException {
+      return 'Seerr took too long to respond at $cleanBase.';
+    } on SocketException {
+      return "Can't reach Seerr at $cleanBase.";
+    } on http.ClientException {
+      return "Can't reach Seerr at $cleanBase.";
+    }
+
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final text = res.text.trim();
+      if (text.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(text);
+          if (decoded is! Map && decoded is! List) {
+            return 'Unexpected response from $cleanBase — check the URL.';
+          }
+        } on FormatException {
+          return 'Unexpected response from $cleanBase — check the URL.';
+        }
+      }
+      return null;
+    }
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      return 'Invalid Seerr API key (check Seerr → Settings → General → API Key).';
+    }
+    if (res.statusCode == 404) {
+      return 'Seerr API not found at $cleanBase — check the URL.';
+    }
+    var msg = 'Seerr returned HTTP ${res.statusCode}.';
+    try {
+      final decoded = jsonDecode(res.text);
+      if (decoded is Map && decoded['message'] is String && (decoded['message'] as String).isNotEmpty) {
+        msg = decoded['message'] as String;
+      }
+    } on Object {
+      // Keep status message.
+    }
+    return msg;
+  }
+
+  /// Updates in-memory Seerr config and persists `seerrUrl` / `seerrKey` into Jellyfin's
+  /// `DisplayPreferences/admitone` (`CustomPrefs`), preserving existing keys such as theme settings.
+  Future<void> saveConfig(String url, String apiKey) async {
+    final cleanUrl = url.trim().isEmpty ? '' : normalizeUrl(url);
+    final cleanKey = apiKey.trim();
+    await _updateDisplayPrefs((prefs) {
+      if (cleanUrl.isNotEmpty) {
+        prefs['seerrUrl'] = cleanUrl;
+      } else {
+        prefs.remove('seerrUrl');
+      }
+      if (cleanKey.isNotEmpty) {
+        prefs['seerrKey'] = cleanKey;
+      } else {
+        prefs.remove('seerrKey');
+      }
+    });
+    _customUrl = cleanUrl;
+    _apiKey = cleanKey;
+    _loaded = true;
+    _radarrCache = null;
+    _notifyConfigChanged();
+  }
+
+  /// Clears in-memory Seerr config and removes `seerrUrl` / `seerrKey` from Jellyfin's
+  /// `DisplayPreferences/admitone` (`CustomPrefs`), preserving all other keys such as theme settings.
+  Future<void> clearConfig() async {
+    await _updateDisplayPrefs((prefs) {
+      prefs.remove('seerrUrl');
+      prefs.remove('seerrKey');
+    });
+    _customUrl = '';
+    _apiKey = '';
+    _loaded = true;
+    _radarrCache = null;
+    _notifyConfigChanged();
+  }
+
+  Future<void> _updateDisplayPrefs(void Function(Map<String, dynamic> prefs) mutate) async {
+    final existing = await api.displayPreferences('admitone', 'admitone');
+    final record = Map<String, dynamic>.of(existing);
+    final rawPrefs = record['CustomPrefs'];
+    final prefs = <String, dynamic>{
+      if (rawPrefs is Map)
+        for (final entry in rawPrefs.entries) '${entry.key}': entry.value,
+    };
+    mutate(prefs);
+    record['CustomPrefs'] = prefs;
+    record['Id'] ??= 'admitone';
+    record['Client'] ??= 'admitone';
+    await api.updateDisplayPreferences('admitone', 'admitone', record);
+  }
+
+  Future<({int statusCode, String text})> _sendRaw(
+    String method,
+    String fullUrl, {
+    Map<String, String> headers = const {},
+    Object? body,
+    Duration? requestTimeout,
+  }) async {
+    final uri = Uri.parse(fullUrl);
+    final request = http.Request(method, uri)..headers['Accept'] = 'application/json';
+    request.headers.addAll(headers);
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    final effectiveTimeout = requestTimeout ?? timeout;
+    final streamed = await _http.send(request).timeout(effectiveTimeout);
+    final bytes = await streamed.stream.toBytes().timeout(effectiveTimeout);
+    return (
+      statusCode: streamed.statusCode,
+      text: bytes.isEmpty ? '' : utf8.decode(bytes, allowMalformed: true),
+    );
+  }
+
   Future<Object?> _req(String method, String path, {Object? body}) async {
     await init();
     final base = deriveUrl();
     if (base.isEmpty) throw SeerrException('config', 'No server configured.');
     if (_apiKey.isEmpty) throw SeerrException('config', 'Seerr key not configured.');
 
-    final uri = Uri.parse('$base/api/v1$path');
-    final request = http.Request(method, uri)
-      ..headers['X-Api-Key'] = _apiKey
-      ..headers['Accept'] = 'application/json';
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(body);
-    }
-    final http.StreamedResponse streamed;
-    final List<int> bytes;
+    final ({int statusCode, String text}) res;
     try {
-      streamed = await _http.send(request).timeout(timeout);
-      bytes = await streamed.stream.toBytes().timeout(timeout);
+      res = await _sendRaw(
+        method,
+        '$base/api/v1$path',
+        headers: {'X-Api-Key': _apiKey},
+        body: body,
+      );
     } on TimeoutException {
       throw SeerrException('timeout', 'Seerr took too long to answer.');
     } on SocketException {
@@ -300,16 +491,16 @@ class SeerrClient {
       throw SeerrException('network', "Can't reach Seerr at $base");
     }
 
-    final text = bytes.isEmpty ? '' : utf8.decode(bytes, allowMalformed: true);
-    if (streamed.statusCode >= 200 && streamed.statusCode < 300) {
+    final text = res.text;
+    if (res.statusCode >= 200 && res.statusCode < 300) {
       if (text.isEmpty) return null;
       try {
         return jsonDecode(text);
       } on FormatException {
-        throw SeerrException('data', 'Unexpected Seerr response.', statusCode: streamed.statusCode);
+        throw SeerrException('data', 'Unexpected Seerr response.', statusCode: res.statusCode);
       }
     }
-    var msg = 'Seerr error (${streamed.statusCode})';
+    var msg = 'Seerr error (${res.statusCode})';
     try {
       final decoded = jsonDecode(text);
       if (decoded is Map && decoded['message'] is String && (decoded['message'] as String).isNotEmpty) {
@@ -318,7 +509,7 @@ class SeerrClient {
     } on Object {
       // Keep default status message.
     }
-    throw SeerrException('http', msg, statusCode: streamed.statusCode);
+    throw SeerrException('http', msg, statusCode: res.statusCode);
   }
 
   Future<List<SeerrItem>> _listNorm(String path, [String? fallbackType]) async {
@@ -384,8 +575,65 @@ class SeerrClient {
     return _listNorm('/$type/$tmdbId/recommendations?page=1', type);
   }
 
-  Future<void> requestMovie(int tmdbId) async {
-    await _req('POST', '/request', body: {'mediaType': 'movie', 'mediaId': tmdbId});
+  /// Fetches Radarr server & quality profiles (`GET /api/v1/service/radarr` -> `/service/radarr/{id}`),
+  /// cached in memory for this session. Detects `defaultProfileId` and any `4k`/`2160` profile.
+  Future<RadarrInfo?> radarrInfo() async {
+    if (_radarrCache != null) return _radarrCache;
+    try {
+      final list = await _req('GET', '/service/radarr');
+      if (list is! List || list.isEmpty) return null;
+      Map? srv;
+      for (final item in list) {
+        if (item is Map && item['isDefault'] == true) {
+          srv = item;
+          break;
+        }
+      }
+      srv ??= list.whereType<Map>().firstOrNull;
+      final serverId = (srv?['id'] as num?)?.toInt();
+      if (srv == null || serverId == null) return null;
+
+      final det = await _req('GET', '/service/radarr/$serverId');
+      if (det is! Map) return null;
+      final srvObj = det['server'] is Map ? det['server'] as Map : null;
+      final profiles = det['profiles'] is List ? det['profiles'] as List : const [];
+      Map? p4k;
+      for (final p in profiles) {
+        if (p is Map) {
+          final name = (p['name'] as String?) ?? '';
+          if (RegExp(r'4k|2160', caseSensitive: false).hasMatch(name) && p['id'] is num) {
+            p4k = p;
+            break;
+          }
+        }
+      }
+      final rootFolder = (srvObj?['activeDirectory'] as String?) ?? (srv['activeDirectory'] as String?) ?? '';
+      final defaultProfileId = (srvObj?['activeProfileId'] as num?)?.toInt() ?? (srv['activeProfileId'] as num?)?.toInt() ?? 4;
+      _radarrCache = RadarrInfo(
+        serverId: serverId,
+        rootFolder: rootFolder,
+        defaultProfileId: defaultProfileId,
+        profile4kId: (p4k?['id'] as num?)?.toInt(),
+        profile4kName: (p4k?['name'] as String?) ?? '',
+      );
+      return _radarrCache;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> requestMovie(int tmdbId, {int? profileId, int? serverId, String? rootFolder}) async {
+    await _req(
+      'POST',
+      '/request',
+      body: {
+        'mediaType': 'movie',
+        'mediaId': tmdbId,
+        'profileId': ?profileId,
+        'serverId': ?serverId,
+        if (rootFolder != null && rootFolder.isNotEmpty) 'rootFolder': rootFolder,
+      },
+    );
   }
 
   Future<void> requestTv(int tmdbId, List<int> seasons) async {

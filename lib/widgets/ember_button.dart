@@ -71,7 +71,14 @@ class _EmberButtonState extends State<EmberButton> {
               Icon(widget.icon, size: 22, color: foreground),
             if (!round) ...[
               if (widget.busy || widget.icon != null) const SizedBox(width: 8),
-              Text(widget.label!, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: foreground)),
+              Flexible(
+                child: Text(
+                  widget.label!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge!.copyWith(color: foreground),
+                ),
+              ),
             ],
           ],
         ),

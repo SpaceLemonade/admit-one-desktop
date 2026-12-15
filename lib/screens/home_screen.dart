@@ -555,9 +555,9 @@ class _CinemaStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cards = [
-      (title: 'Spin Roulette', sub: 'Pick a film for tonight', icon: Icons.shuffle_rounded, onTap: () => onRoulette(RouletteMode.spin)),
+      (title: 'Spin Roulette', sub: 'Mood filters + random spin', icon: Icons.shuffle_rounded, onTap: () => onRoulette(RouletteMode.spin)),
       (title: 'Double Feature', sub: 'Two films + intermission', icon: Icons.local_movies_rounded, onTap: () => onRoulette(RouletteMode.doubleFeature)),
-      (title: 'Genre Channels', sub: 'Continuous with bumpers', icon: Icons.live_tv_rounded, onTap: () => onRoulette(RouletteMode.channels)),
+      (title: 'Genre Channels', sub: '24/7 live genre guide', icon: Icons.live_tv_rounded, onTap: () => onRoulette(RouletteMode.channels)),
       if (onStubs != null) (title: 'Ticket Stubs', sub: 'Your watched collection', icon: Icons.confirmation_number_rounded, onTap: onStubs!),
     ];
     if (phoneLayout) {

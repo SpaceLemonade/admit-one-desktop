@@ -185,9 +185,31 @@ class _ShellState extends State<_Shell> {
   List<BaseItem>? _views;
   bool _hasCollections = false; // the library holds two or more films of some series
   final _barFocus = FocusNode(debugLabel: 'top bar');
+  Settings? _settings;
+  bool _showExplore = true;
 
   /// Lets the user's other devices play things here ("Play on…" from the TV or a phone).
   RemoteControl? _remote;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settings = AppScope.of(context).settings;
+    if (!identical(settings, _settings)) {
+      _settings?.removeListener(_onSettingsChanged);
+      _settings = settings..addListener(_onSettingsChanged);
+      _showExplore = settings.showExplore;
+    }
+  }
+
+  void _onSettingsChanged() {
+    final next = _settings?.showExplore ?? true;
+    if (next == _showExplore || !mounted) return;
+    setState(() => _showExplore = next);
+    if (!next && _routes.onTabRoot && _routes.activeTab == TopBarItem.explore) {
+      _nav.currentState?.popUntil((r) => r.isFirst);
+    }
+  }
 
   Future<void> _toggleFullscreen() async {
     if (!isMobile) await windowManager.setFullScreen(!await windowManager.isFullScreen());
@@ -328,13 +350,14 @@ class _ShellState extends State<_Shell> {
   int _order(TopBarItem item, String? libraryId) {
     final libs = _libraries;
     final first = _showCollections ? 2 : 1; // where the libraries start
+    final explore = _showExplore ? 1 : 0;
     return switch (item) {
       TopBarItem.home => 0,
       TopBarItem.collections => 1,
       TopBarItem.library => first + libs.indexWhere((v) => v.id == libraryId).clamp(0, libs.isEmpty ? 0 : libs.length - 1),
       TopBarItem.explore => first + libs.length,
-      TopBarItem.search => first + 1 + libs.length,
-      TopBarItem.roulette => first + 2 + libs.length,
+      TopBarItem.search => first + libs.length + explore,
+      TopBarItem.roulette => first + 1 + libs.length + explore,
     };
   }
 
@@ -343,7 +366,7 @@ class _ShellState extends State<_Shell> {
     () => _goTo(TopBarItem.home),
     if (_showCollections) () => _goTo(TopBarItem.collections),
     for (final lib in _barLibraries) () => _goToLibrary(lib),
-    () => _goTo(TopBarItem.explore),
+    if (_showExplore) () => _goTo(TopBarItem.explore),
     () => _goTo(TopBarItem.search),
     () => _goTo(TopBarItem.roulette),
   ];
@@ -518,7 +541,8 @@ class _ShellState extends State<_Shell> {
           selected: tab == TopBarItem.library && _routes.activeLibraryId == lib.id,
           onTap: () => _goToLibrary(lib),
         ),
-      PhoneTab(label: 'Explore', icon: Icons.explore_outlined, selected: tab == TopBarItem.explore, onTap: () => _goTo(TopBarItem.explore)),
+      if (_showExplore)
+        PhoneTab(label: 'Explore', icon: Icons.explore_outlined, selected: tab == TopBarItem.explore, onTap: () => _goTo(TopBarItem.explore)),
       PhoneTab(label: 'Search', icon: Icons.search_rounded, selected: tab == TopBarItem.search, onTap: () => _goTo(TopBarItem.search)),
       PhoneTab(label: 'Roulette', icon: Icons.shuffle_rounded, selected: tab == TopBarItem.roulette, onTap: () => _goTo(TopBarItem.roulette)),
     ];
@@ -594,6 +618,7 @@ class _ShellState extends State<_Shell> {
                           active: _routes.activeTab,
                           libraries: _barLibraries,
                           showCollections: _showCollections,
+                          showExplore: _showExplore,
                           activeLibraryId: _routes.activeLibraryId,
                           onSelectLibrary: _goToLibrary,
                           onSelect: _goTo,
@@ -681,6 +706,7 @@ class _ShellState extends State<_Shell> {
 
   @override
   void dispose() {
+    _settings?.removeListener(_onSettingsChanged);
     unawaited(_remote?.stop());
     _barFocus.dispose();
     super.dispose();

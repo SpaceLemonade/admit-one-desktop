@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api/api.dart';
 import '../app/app_scope.dart';
 import '../app/settings.dart';
 import '../app/trailers.dart';
 import '../app/form_factor.dart';
 import '../theme/ember.dart';
+import '../widgets/seerr_setup.dart';
 import '../widgets/theme_picker.dart';
 import '../widgets/top_bar.dart';
 import 'approve_code.dart';
@@ -15,7 +19,7 @@ import 'change_password.dart';
 /// row in focus (Enter also flips a switch or steps to the next choice); Esc goes back. Every
 /// change is saved as it is made. The rows marked as following the account (languages, subtitles,
 /// next episode) are also sent to the server, so the TV and Jellyfin's other apps use the same choice.
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   /// Languages offered for audio and subtitles: Jellyfin's three-letter code and a name.
@@ -56,11 +60,53 @@ class SettingsScreen extends StatelessWidget {
   static String _delay(int ms) => ms == 0 ? 'None' : '${ms > 0 ? '+' : '−'}${ms.abs()} ms';
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  JellyfinClient? _api;
+  SeerrClient? _seerr;
+  StreamSubscription<void>? _seerrSub;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final api = AppScope.of(context).client.value;
+    if (!identical(api, _api)) {
+      _seerrSub?.cancel();
+      _seerrSub = null;
+      _api = api;
+      _seerr = api == null ? null : SeerrClient.forApi(api);
+      if (_seerr != null) {
+        _seerrSub = _seerr!.configChanges.listen((_) {
+          if (mounted) setState(() {});
+        });
+        unawaited(_seerr!.init().then((_) {
+          if (mounted) setState(() {});
+        }));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _seerrSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _openSeerrSetup(BuildContext context, SeerrClient seerr) async {
+    await showSeerrSettingsDialog(context, seerr);
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final s = scope.settings;
     final t = Theme.of(context).textTheme;
     final api = scope.client.value;
+    final seerr = _seerr;
+    final seerrConnected = seerr?.configured ?? false;
     Widget section(String title) => Padding(padding: const EdgeInsets.fromLTRB(16, 26, 16, 8), child: Text(title.toUpperCase(), style: t.bodyMedium!.copyWith(color: Ember.accent, fontWeight: FontWeight.w800, letterSpacing: 1.2, fontSize: 12)));
     _Row toggle(String title, String note, bool value, ValueChanged<bool> set, {bool autofocus = false}) =>
         _Row(title: title, note: note, value: value ? 'On' : 'Off', autofocus: autofocus, onStep: (step) => set(step > 0), onActivate: () => set(!value), isSwitch: true, switchOn: value);
@@ -86,7 +132,7 @@ class SettingsScreen extends StatelessWidget {
                         _Row(
                           title: 'Audio delay',
                           note: 'Plays the sound later (+) or earlier (−) than the picture, in steps of ${Settings.audioDelayStepMs} ms. Use it if voices and lips are out of step.',
-                          value: _delay(s.audioDelayMs),
+                          value: SettingsScreen._delay(s.audioDelayMs),
                           autofocus: true,
                           onStep: (step) => s.audioDelayMs += step * Settings.audioDelayStepMs,
                           canStepDown: s.audioDelayMs > Settings.audioDelayMinMs,
@@ -94,19 +140,19 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         _Row(
                           title: 'Audio language',
-                          note: 'The track chosen when a film has more than one.$_everywhere',
-                          value: _languageName(s.preferredAudioLanguage),
-                          onStep: (step) => s.preferredAudioLanguage = _languageAfter(s.preferredAudioLanguage, step),
-                          onActivate: () => s.preferredAudioLanguage = _languageAfter(s.preferredAudioLanguage, 1),
+                          note: 'The track chosen when a film has more than one.${SettingsScreen._everywhere}',
+                          value: SettingsScreen._languageName(s.preferredAudioLanguage),
+                          onStep: (step) => s.preferredAudioLanguage = SettingsScreen._languageAfter(s.preferredAudioLanguage, step),
+                          onActivate: () => s.preferredAudioLanguage = SettingsScreen._languageAfter(s.preferredAudioLanguage, 1),
                         ),
                         section('Subtitles'),
-                        toggle('Show subtitles', 'Start every film and episode with subtitles on.$_everywhere', s.subtitlesOn, (v) => s.subtitlesOn = v),
+                        toggle('Show subtitles', 'Start every film and episode with subtitles on.${SettingsScreen._everywhere}', s.subtitlesOn, (v) => s.subtitlesOn = v),
                         _Row(
                           title: 'Subtitle language',
-                          note: 'The subtitles chosen when they are on.$_everywhere',
-                          value: _languageName(s.preferredSubtitleLanguage),
-                          onStep: (step) => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, step),
-                          onActivate: () => s.preferredSubtitleLanguage = _languageAfter(s.preferredSubtitleLanguage, 1),
+                          note: 'The subtitles chosen when they are on.${SettingsScreen._everywhere}',
+                          value: SettingsScreen._languageName(s.preferredSubtitleLanguage),
+                          onStep: (step) => s.preferredSubtitleLanguage = SettingsScreen._languageAfter(s.preferredSubtitleLanguage, step),
+                          onActivate: () => s.preferredSubtitleLanguage = SettingsScreen._languageAfter(s.preferredSubtitleLanguage, 1),
                         ),
                         section(phoneLayout ? 'Playback' : 'Playback and window'),
                         _Row(
@@ -117,9 +163,9 @@ class SettingsScreen extends StatelessWidget {
                           canStepDown: s.qualityIndex > 0,
                           canStepUp: s.qualityIndex < Settings.qualityChoices.length - 1,
                         ),
-                        toggle('Play the next episode', 'When an episode ends, start the next one without asking.$_everywhere', s.autoPlayNextEpisode, (v) => s.autoPlayNextEpisode = v),
-                        _skipRow('Intros', 'When an episode reaches its opening titles: do nothing, show a Skip button, or skip them without asking. Needs a server that marks them.', s.skipIntros, (v) => s.skipIntros = v),
-                        _skipRow('End credits', 'The same for the credits at the end.', s.skipCredits, (v) => s.skipCredits = v),
+                        toggle('Play the next episode', 'When an episode ends, start the next one without asking.${SettingsScreen._everywhere}', s.autoPlayNextEpisode, (v) => s.autoPlayNextEpisode = v),
+                        SettingsScreen._skipRow('Intros', 'When an episode reaches its opening titles: do nothing, show a Skip button, or skip them without asking. Needs a server that marks them.', s.skipIntros, (v) => s.skipIntros = v),
+                        SettingsScreen._skipRow('End credits', 'The same for the credits at the end.', s.skipCredits, (v) => s.skipCredits = v),
                         toggle('Bumper before films', 'Play a short theatre intro before a film that starts from the beginning.', s.playBumper, (v) => s.playBumper = v),
                         // (a phone opens trailers in the YouTube app, and has no window)
                         if (!phoneLayout) toggle('Stream trailers online', canStreamOnline ? 'Play trailers from the internet. When off, only trailers stored on the server are used.' : 'Needs yt-dlp, which is not installed: only trailers stored on the server are used.', s.streamTrailersOnline, (v) => s.streamTrailersOnline = v),
@@ -129,6 +175,15 @@ class SettingsScreen extends StatelessWidget {
                         ThemePicker(settings: s),
                         section('Home'),
                         toggle('Hide watched in home rows', 'Leave watched films and finished shows out of My List and the genre rows. Continue watching and Next up are not affected.', s.hideWatchedInRows, (v) => s.hideWatchedInRows = v),
+                        section('Integrations'),
+                        toggle('Show Explore tab', 'Show the Explore tab in the top bar to discover and request movies and TV shows via Seerr.', s.showExplore, (v) => s.showExplore = v),
+                        if (seerr != null)
+                          _Row(
+                            title: 'Seerr / Jellyseerr',
+                            note: seerrConnected ? 'Connected at ${seerr.deriveUrl()}. Stored in your Jellyfin profile.' : 'Connect your Seerr or Jellyseerr server to browse and request titles.',
+                            value: seerrConnected ? 'Connected' : 'Not configured',
+                            onActivate: () => _openSeerrSetup(context, seerr),
+                          ),
                         section('Account'),
                         if (api != null)
                           _Row(

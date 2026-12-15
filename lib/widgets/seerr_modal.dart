@@ -67,9 +67,11 @@ class SeerrRequestDialog extends StatefulWidget {
 
 class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
   SeerrDetails? _details;
+  late RadarrInfo? _radarr = widget.item.isTv ? null : widget.seerr.cachedRadarrInfo;
   late DriveStorage? _drive = widget.initialDrive;
   List<_SeasonPick> _seasons = const [];
   bool _requesting = false;
+  String? _requestingTarget;
   String? _error;
 
   @override
@@ -81,12 +83,15 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
   Future<void> _load() async {
     final detFuture = widget.seerr.details(widget.item.mediaType, widget.item.tmdbId).then<SeerrDetails?>((d) => d, onError: (_) => null);
     final driveFuture = widget.seerr.storage(widget.seerr.api);
-    final results = await Future.wait([detFuture, driveFuture]);
+    final radarrFuture = widget.item.isTv ? Future<RadarrInfo?>.value(null) : widget.seerr.radarrInfo();
+    final results = await Future.wait([detFuture, driveFuture, radarrFuture]);
     if (!mounted) return;
     final det = results[0] as SeerrDetails?;
     final drive = results[1] as DriveStorage?;
+    final radarr = results[2] as RadarrInfo?;
     setState(() {
       if (drive != null) _drive = drive;
+      if (radarr != null) _radarr = radarr;
       if (det != null) {
         _details = det;
         if (det.status > 0) widget.item.status = det.status;
@@ -100,7 +105,13 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
     });
   }
 
-  Future<void> _doRequest() async {
+  Future<void> _doRequest({
+    int? profileId,
+    int? serverId,
+    String? rootFolder,
+    String? qualityLabel,
+    String target = 'default',
+  }) async {
     if (_requesting) return;
     final it = widget.item;
     if (it.isTv) {
@@ -111,6 +122,7 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
       }
       setState(() {
         _requesting = true;
+        _requestingTarget = target;
         _error = null;
       });
       try {
@@ -121,12 +133,14 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
         if (!mounted) return;
         setState(() {
           _requesting = false;
+          _requestingTarget = null;
           _error = e.message;
         });
       } on Object {
         if (!mounted) return;
         setState(() {
           _requesting = false;
+          _requestingTarget = null;
           _error = 'Request failed.';
         });
       }
@@ -135,35 +149,44 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
 
     setState(() {
       _requesting = true;
+      _requestingTarget = target;
       _error = null;
     });
     try {
-      await widget.seerr.requestMovie(it.tmdbId);
+      await widget.seerr.requestMovie(
+        it.tmdbId,
+        profileId: profileId,
+        serverId: serverId,
+        rootFolder: rootFolder,
+      );
       if (!mounted) return;
-      _onRequestSuccess();
+      _onRequestSuccess(qualityLabel: qualityLabel);
     } on SeerrException catch (e) {
       if (!mounted) return;
       setState(() {
         _requesting = false;
+        _requestingTarget = null;
         _error = e.message;
       });
     } on Object {
       if (!mounted) return;
       setState(() {
         _requesting = false;
+        _requestingTarget = null;
         _error = 'Request failed.';
       });
     }
   }
 
-  void _onRequestSuccess() {
-    widget.item.status = 2;
+  void _onRequestSuccess({String? qualityLabel}) {
+    widget.item.status = 3;
     final messenger = ScaffoldMessenger.maybeOf(context);
     widget.onRequested?.call(widget.item);
     Navigator.of(context).pop();
+    final tag = qualityLabel == null ? '' : ' ($qualityLabel)';
     messenger?.showSnackBar(
       SnackBar(
-        content: Text('Requested "${widget.item.title}" — added to Radarr/Sonarr!'),
+        content: Text('Requested "${widget.item.title}"$tag — added to Radarr/Sonarr!'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -329,9 +352,50 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
                   autofocus: true,
                   onPressed: () => _openInLibrary(jfId),
                 ),
-              if (canRequest)
+              if (canRequest && it.isTv)
                 EmberButton(
-                  label: _requesting ? 'Requesting…' : (it.isTv ? 'Request Selected Seasons' : 'Request Movie'),
+                  label: _requesting ? 'Requesting…' : 'Request Selected Seasons',
+                  icon: Icons.add_rounded,
+                  primary: !canWatch,
+                  autofocus: !canWatch,
+                  busy: _requesting,
+                  onPressed: _requesting ? null : _doRequest,
+                )
+              else if (canRequest && (_radarr?.has4k ?? false)) ...[
+                EmberButton(
+                  label: (_requesting && _requestingTarget == '1080p') ? 'Requesting…' : 'Request 1080p',
+                  icon: Icons.add_rounded,
+                  primary: !canWatch,
+                  autofocus: !canWatch,
+                  busy: _requesting && _requestingTarget == '1080p',
+                  onPressed: _requesting
+                      ? null
+                      : () => _doRequest(
+                            profileId: _radarr!.defaultProfileId,
+                            serverId: _radarr!.serverId,
+                            rootFolder: _radarr!.rootFolder,
+                            qualityLabel: '1080p',
+                            target: '1080p',
+                          ),
+                ),
+                EmberButton(
+                  label: (_requesting && _requestingTarget == '4k') ? 'Requesting…' : 'Request 4K',
+                  icon: Icons.add_rounded,
+                  primary: false,
+                  busy: _requesting && _requestingTarget == '4k',
+                  onPressed: _requesting
+                      ? null
+                      : () => _doRequest(
+                            profileId: _radarr!.profile4kId,
+                            serverId: _radarr!.serverId,
+                            rootFolder: _radarr!.rootFolder,
+                            qualityLabel: '4K',
+                            target: '4k',
+                          ),
+                ),
+              ] else if (canRequest)
+                EmberButton(
+                  label: _requesting ? 'Requesting…' : 'Request Movie',
                   icon: Icons.add_rounded,
                   primary: !canWatch,
                   autofocus: !canWatch,

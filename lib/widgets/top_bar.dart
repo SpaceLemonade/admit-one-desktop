@@ -42,6 +42,7 @@ class TopBar extends StatelessWidget {
     this.activeLibraryId,
     this.onSelectLibrary,
     this.showCollections = false,
+    this.showExplore = true,
   });
 
   final TopBarItem active;
@@ -58,6 +59,9 @@ class TopBar extends StatelessWidget {
 
   /// Whether the library has film collections to offer (a pill between Home and the libraries).
   final bool showCollections;
+
+  /// Whether the Explore tab (Seerr discovery & requests) is shown in the bar.
+  final bool showExplore;
 
   /// Which library pill is lit (when [active] is [TopBarItem.library]).
   final String? activeLibraryId;
@@ -128,13 +132,14 @@ class TopBar extends StatelessWidget {
                           selected: active == TopBarItem.library && activeLibraryId == lib.id,
                           onTap: () => onSelectLibrary?.call(lib),
                         ),
-                      _Pill(
-                        label: 'Explore',
-                        compact: compact,
-                        focusNode: active == TopBarItem.explore ? activeFocusNode : null,
-                        selected: active == TopBarItem.explore,
-                        onTap: () => onSelect(TopBarItem.explore),
-                      ),
+                      if (showExplore)
+                        _Pill(
+                          label: 'Explore',
+                          compact: compact,
+                          focusNode: active == TopBarItem.explore ? activeFocusNode : null,
+                          selected: active == TopBarItem.explore,
+                          onTap: () => onSelect(TopBarItem.explore),
+                        ),
                       _Pill(
                         label: 'Search',
                         compact: compact,

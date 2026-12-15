@@ -93,6 +93,12 @@ const themePresets = [
   ThemePreset('arcade', 'Arcade', Color(0xFF1F1633), Color(0xFF2EE6D6)),
   ThemePreset('forest', 'Forest', Color(0xFF1B2A20), Color(0xFFFF9F1C)),
   ThemePreset('rental-night', 'Rental Night', Color(0xFF14204F), Color(0xFFF7C600)),
+  ThemePreset('cyberpunk', 'Cyberpunk', Color(0xFF111328), Color(0xFFFCEE0A)),
+  ThemePreset('midnight-gold', 'Midnight Gold', Color(0xFF0E1525), Color(0xFFE6B84C)),
+  ThemePreset('vhs-sunset', 'VHS Sunset', Color(0xFF22132B), Color(0xFFFF6B4A)),
+  ThemePreset('scifi-ice', 'Sci-Fi Ice', Color(0xFF101E28), Color(0xFF38BDF8)),
+  ThemePreset('crimson-cinema', 'Crimson Cinema', Color(0xFF240E14), Color(0xFFFF3B5C)),
+  ThemePreset('emerald-lounge', 'Emerald Lounge', Color(0xFF0F211B), Color(0xFF34D399)),
 ];
 
 /// Main colours offered for a custom theme, all dark.

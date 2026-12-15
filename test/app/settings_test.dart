@@ -12,7 +12,7 @@ void main() {
 
   test('defaults when there is no file', () {
     final s = Settings.load(directory: dir);
-    expect([s.audioDelayMs, s.preferredAudioLanguage, s.subtitlesOn, s.preferredSubtitleLanguage, s.startFullscreen, s.playBumper, s.streamTrailersOnline], [0, 'eng', false, 'eng', false, true, true]);
+    expect([s.audioDelayMs, s.preferredAudioLanguage, s.subtitlesOn, s.preferredSubtitleLanguage, s.startFullscreen, s.playBumper, s.streamTrailersOnline, s.showExplore], [0, 'eng', false, 'eng', false, true, true, true]);
     expect(file().existsSync(), isFalse, reason: 'nothing is written until something changes');
   });
 
@@ -25,9 +25,10 @@ void main() {
     s.subtitlesOn = true;
     s.preferredSubtitleLanguage = ' SPA ';
     s.playBumper = false;
-    expect(told, 4);
+    s.showExplore = false;
+    expect(told, 5);
     final again = Settings.load(directory: Directory('${dir.path}/new/place'));
-    expect([again.audioDelayMs, again.subtitlesOn, again.preferredSubtitleLanguage, again.playBumper, again.startFullscreen], [-150, true, 'spa', false, false]);
+    expect([again.audioDelayMs, again.subtitlesOn, again.preferredSubtitleLanguage, again.playBumper, again.startFullscreen, again.showExplore], [-150, true, 'spa', false, false, false]);
     expect(Directory('${dir.path}/new/place').listSync().map((f) => f.uri.pathSegments.last), ['settings.json'], reason: 'no temporary file left behind');
   });
 
