@@ -22,16 +22,6 @@ Built from scratch in **Flutter** and powered by **[mpv](https://mpv.io)** for c
 | **Collector's Ticket Stubs Wall** | **Cinema Home & Continue Watching** |
 | ![Collector's Ticket Stubs Wall with stats badges](docs/screenshots/emerald-stubs.jpg) | ![Admit One Home screen](docs/screenshots/emerald-home.jpg) |
 
-### 🎨 Theme Showcase
-
-Switch between **14 built-in cinema themes** (or craft your own custom palette), synced automatically across your devices:
-
-| **Emerald Lounge** | **Ember** |
-| :---: | :---: |
-| ![Emerald Lounge theme](docs/screenshots/theme-emerald.jpg) | ![Ember theme](docs/screenshots/theme-ember.jpg) |
-| **Sci-Fi Ice** | **Noir** |
-| ![Sci-Fi Ice theme](docs/screenshots/theme-scifi.jpg) | ![Noir theme](docs/screenshots/theme-noir.jpg) |
-
 ---
 
 ## ✨ What Makes Movie Night Better
