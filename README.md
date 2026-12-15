@@ -77,6 +77,20 @@ Switch between **14 built-in cinema themes** (or craft your own custom palette),
 
 ## Installing
 
+### 🤖 Option 1: Set Up with an AI Coding Agent (Easiest)
+
+Using an AI coding agent (**Google Antigravity**, **Claude Code**, **Codex**, **OpenCode**, or **Cursor**)? Paste this prompt and let your agent install and configure Admit One for your machine automatically:
+
+```text
+Set up Admit One from https://github.com/SpaceLemonade/admit-one-desktop.
+Detect my operating system (Linux, Windows, macOS, or Android/Android TV), download the
+latest release from GitHub Releases (or build from source with Flutter if needed), make
+sure mpv and runtime dependencies are installed, install the app launcher entry, and
+launch Admit One so I can sign into my Jellyfin server.
+```
+
+### Prebuilt Releases
+
 Prebuilt release packages for **Linux (`tar.gz`)**, **Windows (`zip`)**, **macOS (`zip`)**, and
 **Android (`apk`)** are published on the [Releases](https://github.com/SpaceLemonade/admit-one-desktop/releases)
 page alongside `SHA256SUMS.txt`.
