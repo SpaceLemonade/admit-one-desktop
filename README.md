@@ -1,98 +1,53 @@
-# Admit One
+# 🎟️ Admit One
 
-A cinema-style client for watching your [Jellyfin](https://jellyfin.org) library on **desktop**
-(Linux, Windows, macOS) and **Android phones**, powered by [mpv](https://mpv.io) (`media_kit`)
-for smooth, direct playback straight from the original file.
+**Turn your Jellyfin server into your own private cinema.**
 
-Admit One shares its design language, schedule math, and synced account preferences with
-[Admit One TV](https://github.com/SpaceLemonade/admit-one-tv), so your devices can hand playback
-back and forth with **Play on…** and stay in sync automatically.
+Most media apps feel like spreadsheets with movie posters. **Admit One** is built for movie night: an animated theater marquee when you walk in, a slot-machine **Spin Roulette** when you can't decide what to watch, simulated **24/7 Live Genre Channels** you can flip through mid-movie, **Double Features** with a classic 1957 *"Let's All Go to the Lobby"* intermission, **1-click 1080p/4K requests** via Seerr/Jellyseerr, and vintage **Collector's Ticket Stubs** for every film you finish.
 
-> Admit One is an independent open-source project. It is not affiliated with or endorsed by the
-> Jellyfin project; it connects directly to a Jellyfin server you already run.
+Built from scratch in **Flutter** and powered by **[mpv](https://mpv.io)** for crisp, direct-play streaming on **Linux, Windows, macOS, and Android** — synced seamlessly with [**Admit One TV**](https://github.com/SpaceLemonade/admit-one-tv) on your living room screen.
+
+> **100% free & open source (GPL-3.0).** Admit One is an independent client that connects directly to the [Jellyfin](https://jellyfin.org) server you already host — no accounts, no cloud middlemen, no telemetry.
 
 ---
 
-## Features
+## ✨ What Makes Movie Night Better
 
-### Home Theater UI
-- **Marquee opening & featured showcase**: opens on an animated cinema marquee (respects system
-  reduced-motion settings) before fading into Home.
-- **Hero carousel & Tonight's Show strip**: rotating featured ClearLogo/backdrop banner above a
-  quick-launch cinema strip (**Spin Roulette**, **Double Feature**, **Live Channels**, and
-  **Collector's Stubs**).
-- **Rich browsing**: Continue Watching, Next Up, My List (favorites), Recently Added rows per
-  library, endless-scroll genre rows, poster grids for Movies/Shows/Collections (auto-grouped via
-  TMDB collection metadata), instant Search across movies/shows/episodes/genres/people, and
-  post-watch recommendations.
-- **Desktop & phone native**: keyboard-first top bar on desktop (`Arrows`, `Enter`, `Esc`, `F`/`F11`,
-  trackpad swipe gestures) and an adaptive one-column bottom-tab layout on Android with landscape
-  playback and **Picture in Picture**.
-- **Play on… & Chromecast**: hand active playback between desktop, phone, and TV devices, or cast
-  directly to Chromecast devices on your network.
-- **Instant startup**: library lists and artwork are cached locally on disk and refreshed quietly
-  in the background.
+### 🎬 Home Theater Experience
+- **Animated Marquee & Hero Showcase**: lights up with a cinema marquee intro, rotating ClearLogo backdrops, and a quick-launch **Cinema Hub** (*Spin Roulette*, *Double Feature*, *Genre Channels*, *Ticket Stubs*).
+- **Live Stream Quality Badge**: frosted-glass quality pills on detail pages and the player OSD (`4K HDR10 · HEVC · Direct Play` with a green dot, or amber when transcoding) so you always know what's playing.
+- **Live Audio Sync & mpv Playback**: smooth hardware-accelerated playback with live `-1000 ms` to `+1000 ms` audio delay adjustment, subtitle styling, intro/credits skip, and **Play on…** / Chromecast handoff.
+- **Desktop & Phone Native**: keyboard-first navigation on desktop (`Arrows`, `Enter`, `Esc`, `F`/`F11`) and a clean mobile layout on Android with landscape playback and **Picture in Picture**.
 
-### Explore & 1-Click Seerr / Jellyseerr Requests
-- **Coming Attractions (`Explore`)**: browse Popular Movies, Popular TV Shows, Trending, genre
-  shelves, Coming Soon, Recent Requests, and live search results without leaving the app.
-- **1-click request modal with 1080p / 4K picker**: reads your Radarr servers and quality profiles
-  from Seerr/Jellyseerr so you can request movies in **1080p** or **4K** in a single click, pick
-  specific seasons for TV series, or jump straight to titles already in your library.
-- **Media drive gauge**: displays live storage usage right in Explore and inside request dialogs.
-- **Auto-connect & cross-device sync**: automatically derives and probes your Seerr/Jellyseerr
-  endpoint from your Jellyfin server (`:5055` on LAN or `:8443` for HTTPS/Funnel) or lets you enter
-  any custom URL, then stores the connection in your Jellyfin profile (`DisplayPreferences`) so all
-  your devices share it. The Explore tab can also be toggled on or off in Settings.
+### 🎰 Spin Roulette & Double Feature
+- **Beat decision fatigue**: filter by genre, runtime (*Under 90 min*, *Under 2 h*, *Ends by 11 pm*), or one-tap **Mood Presets** (*Quick watch*, *Unwatched*, *80s*, *90s*, *Top rated*, *Date night*, *Late-night*) and spin the poster reel.
+- **Double Feature night**: pairs two complementary films by director or genre/decade, tells you why they belong together, and rolls a classic lobby intermission between reels.
 
-### Roulette with Mood Presets & Double Feature
-- **Slot-machine Spin**: filter by genre, maximum runtime (`Under 90 min`, `Under 2 h`,
-  `Ends by 11 pm`), or one-tap **Mood Presets**:
-  *Any mood*, *Quick watch*, *Unwatched*, *80s*, *90s*, *Top rated*, *Date night*, and *Late-night*.
-- **Double Feature**: spins for two paired films (matched by same director, or shared genre &
-  decade), explains why they pair, plays an optional bumper and *"Let's All Go to the Lobby"* (1957)
-  intermission countdown, and lets you **Carry on** if you pause the evening mid-way.
+### 📺 Simulated 24/7 Live Broadcast Channels
+- Every genre in your library becomes an always-on cable channel synced to wall-clock time across all your devices — see what's **ON AIR** with time remaining and **Up Next**, and jump straight into the middle of a movie with zero server transcoding overhead.
 
-### Simulated 24/7 Live Broadcast Channels
-- **Live broadcast guide**: every genre becomes an always-on 24/7 channel with a deterministic daily
-  schedule synced to wall-clock time across all your Admit One devices.
-- **ON AIR & Up Next**: 16:9 broadcast cards display what is airing right now, live progress,
-  remaining time, and what comes next — click to tune directly into the live timestamp or resume
-  with **Carry on watching**.
+### 🔍 Explore & 1-Click Seerr / Jellyseerr Requests
+- Browse Popular Movies, Popular TV Shows, Trending, genre shelves, Coming Soon, and Recent Requests right inside Admit One — complete with a live **Media Drive Storage Gauge** so you always see how much space is left before requesting.
+- Click any title to request in **1080p** or **4K** (auto-detected from your Seerr/Radarr profiles) or pick specific TV seasons.
 
-### 14 Cinema Themes (+ Custom)
-- **14 built-in themes**: **Ember**, **Velvet**, **Drive-In**, **Matinee**, **Noir**, **Arcade**,
-  **Forest**, **Rental Night**, **Cyberpunk**, **Midnight Gold**, **VHS Sunset**, **Sci-Fi Ice**,
-  **Crimson Cinema**, and **Emerald Lounge**.
-- **Custom palette builder**: pick any dark main ground color and accent swatch; contrast shades are
-  computed automatically. Your theme syncs with your Jellyfin account across desktop, phone, and TV.
+### 🎨 14 Cinema Themes (+ Custom Palette)
+- Switch instantly between **Ember**, **Velvet**, **Drive-In**, **Matinee**, **Noir**, **Arcade**, **Forest**, **Rental Night**, **Cyberpunk**, **Midnight Gold**, **VHS Sunset**, **Sci-Fi Ice**, **Crimson Cinema**, and **Emerald Lounge** — or craft your own custom palette, synced automatically across your devices.
 
-### Collector's Ticket Stubs
-- Every film you watch generates a commemorative vintage **Admit One** ticket stub (User menu →
-  **Stubs**) with genre-tinted paper stock, mini poster, barcode, rubber ink stamps, watch date,
-  runtime, and sequential serial number from your first watched film — topped with yearly trophy
-  stats (films watched, hours, top genre, and longest streak).
+### 🎫 Collector's Ticket Stubs
+- Every movie you finish prints a vintage **Admit One** ticket stub with genre-tinted paper, mini poster, barcode, watch date, and sequential serial number — plus yearly stats for movies watched, hours, top genre, and longest streak.
 
 ---
 
-## Quick-Start Setup
+## 🚀 Link Your Jellyfin in 60 Seconds
 
-### 1. Plug-and-Play Jellyfin Sign-In
-1. Launch **Admit One**. It automatically scans your local network (Jellyfin UDP discovery on port
-   `7359`) and lists discovered servers.
-2. Select your server — or type its address/hostname manually (for example
-   `http://jellyfin.local:8096` or `https://media.example.org`; `https://` is tried first when no
-   scheme is given).
-3. Sign in with your Jellyfin username and password, or select **Use a code** to approve passwordless
-   **Quick Connect** from an already signed-in device.
+### 1. Connect to Jellyfin
+1. Launch **Admit One** — it automatically scans your local network (Jellyfin UDP discovery on port `7359`) and lists your server.
+2. Pick your server (or type its address like `http://jellyfin.local:8096` or `https://media.example.org`).
+3. Sign in with your Jellyfin username & password, or tap **Use a code** for passwordless **Quick Connect**. Your entire library, Continue Watching, and preferences load immediately.
 
-### 2. Optional Seerr / Jellyseerr Auto-Connect
+### 2. Link Seerr / Jellyseerr (Optional)
 1. Open the **Explore** tab (or **User menu → Settings → Integrations → Seerr / Jellyseerr**).
-2. Admit One automatically derives the Seerr URL from your Jellyfin server (`http://jellyfin.local:5055`
-   for LAN servers, or `:8443` for HTTPS) and probes `/api/v1/status` live. Adjust the URL if yours
-   lives elsewhere.
-3. Paste your Seerr / Jellyseerr API key (*Seerr → Settings → General → API Key*) and click
-   **Test & Save**. The connection is validated immediately and synced to your Jellyfin profile.
+2. Admit One automatically probes `:5055` (LAN) or `:8443` (HTTPS) on your Jellyfin host — or type any custom Seerr URL.
+3. Paste your Seerr API key (*Seerr → Settings → General → API Key*) and click **Test & Save**. It validates live and syncs straight to your Jellyfin profile so your TV and desktop both pick it up automatically. Don't run Seerr? Toggle Explore off cleanly in Settings.
 
 ---
 
