@@ -125,8 +125,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
   final chapters = results[2] as List<Chapter>;
   final next = results[3] as BaseItem?;
 
-  return MaterialPageRoute<void>(
-    settings: const RouteSettings(name: 'player'),
+  return PlayerPageRoute(
     builder: (_) => PlayerScreen(
       url: stream.url,
       title: title,

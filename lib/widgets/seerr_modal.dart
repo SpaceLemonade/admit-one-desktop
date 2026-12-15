@@ -437,7 +437,7 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
       clipBehavior: Clip.antiAlias,
       child: poster != null
           ? Image(
-              image: cachedImage(poster),
+              image: cachedImage(poster, maxHeight: artPixels(context, phone ? 144.0 : 252.0)),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Center(
                 child: Text(it.title.isEmpty ? '?' : it.title[0].toUpperCase(), style: TextStyle(fontFamily: Ember.titleFont, fontSize: 40, color: Ember.textMuted)),
@@ -470,13 +470,12 @@ class _SeerrRequestDialogState extends State<SeerrRequestDialog> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Opacity(
-                        opacity: 0.42,
-                        child: Image(
-                          image: cachedImage(backdrop),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
+                      Image(
+                        image: cachedImage(backdrop, maxWidth: 900),
+                        fit: BoxFit.cover,
+                        color: const Color(0x6BFFFFFF),
+                        colorBlendMode: BlendMode.modulate,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                       DecoratedBox(
                         decoration: BoxDecoration(

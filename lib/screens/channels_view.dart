@@ -13,6 +13,7 @@ import '../app/form_factor.dart';
 import '../app/genres.dart';
 import '../app/programme.dart';
 import '../theme/ember.dart';
+import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/poster_card.dart';
 
@@ -341,7 +342,8 @@ class _BroadcastChannelCardState extends State<BroadcastChannelCard> {
         ? 'Up next ${air.nextAtText} · ${air.nextItem.name}'
         : '';
 
-    return MouseRegion(
+    return RepaintBoundary(
+      child: MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) {
         if (_node.hasFocus) return;
@@ -383,27 +385,28 @@ class _BroadcastChannelCardState extends State<BroadcastChannelCard> {
                   color: _focused ? Ember.white : Colors.white.withValues(alpha: 0.12),
                   width: _focused ? 2.5 : 1.2,
                 ),
-                boxShadow: [
-                  if (_focused) BoxShadow(color: Ember.accent.withValues(alpha: 0.45), blurRadius: 24, offset: const Offset(0, 6)),
-                  BoxShadow(color: Colors.black.withValues(alpha: _focused ? 0.65 : 0.38), blurRadius: _focused ? 22 : 12, offset: Offset(0, _focused ? 8 : 4)),
-                ],
+                boxShadow: _focused
+                    ? [
+                        BoxShadow(color: Ember.accent.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6)),
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.60), blurRadius: 18, offset: const Offset(0, 8)),
+                      ]
+                    : null,
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   if (widget.imageUrl != null)
-                    Opacity(
-                      opacity: 0.88,
-                      child: Image(
-                        image: cachedImage(widget.imageUrl.toString()),
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: FittedLabel(widget.genre.name.toUpperCase()),
-                          ),
+                    Image(
+                      image: cachedImage(widget.imageUrl.toString(), maxWidth: 640),
+                      fit: BoxFit.cover,
+                      color: const Color(0xE0FFFFFF),
+                      colorBlendMode: BlendMode.modulate,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: FittedLabel(widget.genre.name.toUpperCase()),
                         ),
                       ),
                     )
@@ -414,15 +417,10 @@ class _BroadcastChannelCardState extends State<BroadcastChannelCard> {
                         child: FittedLabel(widget.genre.name.toUpperCase()),
                       ),
                     ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x8C0A0A0E), Color(0x2E0A0A0E), Color(0xE00A0A0E), Color(0xF50A0A0E)],
-                        stops: [0, 0.38, 0.85, 1],
-                      ),
-                    ),
+                  const BakedGradient(
+                    vertical: true,
+                    colors: [Color(0x8C0A0A0E), Color(0x2E0A0A0E), Color(0xE00A0A0E), Color(0xF50A0A0E)],
+                    stops: [0, 0.38, 0.85, 1],
                   ),
                   Positioned(
                     left: 12,
@@ -468,7 +466,6 @@ class _BroadcastChannelCardState extends State<BroadcastChannelCard> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFD92D20),
                             borderRadius: BorderRadius.circular(6),
-                            boxShadow: const [BoxShadow(color: Color(0x99D92D20), blurRadius: 8)],
                           ),
                           child: const Text(
                             '● LIVE',
@@ -553,6 +550,7 @@ class _BroadcastChannelCardState extends State<BroadcastChannelCard> {
           ),
         ),
       ),
+    ),
     );
   }
 }

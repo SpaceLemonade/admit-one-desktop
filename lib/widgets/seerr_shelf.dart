@@ -31,7 +31,8 @@ class SeerrShelf extends StatelessWidget {
     final phone = phoneLayout;
     final height = phone ? 168.0 : 210.0;
     final inset = phone ? gutter(0) - 6 : horizontalPadding;
-    return SwipeBack.rowArea(
+    return RepaintBoundary(
+      child: SwipeBack.rowArea(
       child: Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: Column(
@@ -66,6 +67,7 @@ class SeerrShelf extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -105,12 +107,14 @@ class _SeerrPosterCardState extends State<SeerrPosterCard> {
     final w = widget.height * 2 / 3;
     final it = widget.item;
     final poster = it.posterUrl;
+    final pxH = artPixels(context, widget.height);
     final subParts = [
       if (it.year.isNotEmpty) it.year,
       if (it.rating > 0) '★ ${it.rating.toStringAsFixed(1)}',
     ];
 
-    return MouseRegion(
+    return RepaintBoundary(
+      child: MouseRegion(
       onEnter: (_) {
         if (_node.hasFocus) return;
         _byMouse = true;
@@ -159,10 +163,12 @@ class _SeerrPosterCardState extends State<SeerrPosterCard> {
                             color: Ember.raised,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: _focused ? Ember.white : Colors.white.withValues(alpha: 0.08), width: _focused ? 3 : 1),
-                            boxShadow: [
-                              if (_focused) BoxShadow(color: Ember.accent.withValues(alpha: 0.45), blurRadius: 20, offset: const Offset(0, 6)),
-                              BoxShadow(color: Colors.black.withValues(alpha: _focused ? 0.58 : 0.34), blurRadius: _focused ? 20 : 10, offset: Offset(0, _focused ? 8 : 4)),
-                            ],
+                            boxShadow: _focused
+                                ? [
+                                    BoxShadow(color: Ember.accent.withValues(alpha: 0.45), blurRadius: 16, offset: const Offset(0, 6)),
+                                    BoxShadow(color: Colors.black.withValues(alpha: 0.58), blurRadius: 16, offset: const Offset(0, 8)),
+                                  ]
+                                : null,
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Stack(
@@ -170,7 +176,7 @@ class _SeerrPosterCardState extends State<SeerrPosterCard> {
                             children: [
                               if (poster != null)
                                 Image(
-                                  image: cachedImage(poster),
+                                  image: cachedImage(poster, maxHeight: pxH),
                                   fit: BoxFit.cover,
                                   gaplessPlayback: true,
                                   errorBuilder: (_, _, _) => _PosterPlaceholder(title: it.title),
@@ -244,6 +250,7 @@ class _SeerrPosterCardState extends State<SeerrPosterCard> {
           },
         ),
       ),
+    ),
     );
   }
 }
@@ -298,7 +305,6 @@ class SeerrStatusBadge extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(5),
         border: meta == null ? Border.all(color: Colors.white.withValues(alpha: 0.22)) : null,
-        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 6, offset: Offset(0, 2))],
       ),
       child: Text(
         label.toUpperCase(),

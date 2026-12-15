@@ -10,6 +10,7 @@ import '../app/form_factor.dart';
 import '../app/stubs.dart';
 import '../app/transitions.dart';
 import '../theme/ember.dart';
+import '../widgets/baked_gradient.dart';
 import '../widgets/top_bar.dart';
 
 /// Every film watched, as a collector's commemorative Admit One ticket stub: newest first,
@@ -72,21 +73,26 @@ class _StubsScreenState extends State<StubsScreen> {
         fit: StackFit.expand,
         children: [
           if (bgUrl != null)
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 500),
-              child: Opacity(
-                key: ValueKey(bgUrl.toString()),
-                opacity: 0.22,
-                child: Image(image: cachedImage(bgUrl.toString()), fit: BoxFit.cover, width: double.infinity, height: double.infinity, gaplessPlayback: true),
+            RepaintBoundary(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 500),
+                child: Image(
+                  key: ValueKey(bgUrl.toString()),
+                  image: cachedImage(bgUrl.toString(), maxWidth: 1280),
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  color: const Color(0x38FFFFFF),
+                  colorBlendMode: BlendMode.modulate,
+                  gaplessPlayback: true,
+                ),
               ),
             ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -0.2),
-                radius: 1.15,
-                colors: [Ember.ground.withValues(alpha: 0.48), Ember.ground.withValues(alpha: 0.94)],
-              ),
+          RepaintBoundary(
+            child: BakedRadialGradient(
+              center: const Alignment(0, -0.2),
+              radius: 1.15,
+              colors: [Ember.ground.withValues(alpha: 0.48), Ember.ground.withValues(alpha: 0.94)],
             ),
           ),
           Column(
@@ -359,7 +365,8 @@ class _StubCardState extends State<_StubCard> {
         ? 'SEEN $playCount×'
         : null;
 
-    return Semantics(
+    return RepaintBoundary(
+      child: Semantics(
       button: true,
       label: '${film.name}, ${widget.stub.serialLabel}, $_dateLine',
       child: MouseRegion(
@@ -400,8 +407,9 @@ class _StubCardState extends State<_StubCard> {
                 angle: tilt * (1 - lift),
                 child: Transform.scale(scale: 1 + 0.06 * lift, child: child),
               ),
-              child: LayoutBuilder(
-                builder: (context, box) {
+              child: RepaintBoundary(
+                child: LayoutBuilder(
+                  builder: (context, box) {
                   final h = box.maxHeight;
                   return CustomPaint(
                     painter: _StubPainter(outlined: _focused, stock: stock),
@@ -423,12 +431,11 @@ class _StubCardState extends State<_StubCard> {
                                           color: _ink.withValues(alpha: 0.14),
                                           borderRadius: BorderRadius.circular(4),
                                           border: Border.all(color: _ink.withValues(alpha: 0.28), width: 1.5),
-                                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 6, offset: const Offset(0, 2))],
                                         ),
                                         clipBehavior: Clip.antiAlias,
                                         child: posterUrl != null
                                             ? Image(
-                                                image: cachedImage(posterUrl.toString()),
+                                                image: cachedImage(posterUrl.toString(), maxWidth: 160),
                                                 fit: BoxFit.cover,
                                                 gaplessPlayback: true,
                                                 errorBuilder: (_, _, _) => Center(child: Text(film.name.isEmpty ? '★' : film.name[0].toUpperCase(), style: TextStyle(fontFamily: Ember.titleFont, fontSize: h * 0.26, color: _ink.withValues(alpha: 0.35)))),
@@ -542,11 +549,13 @@ class _StubCardState extends State<_StubCard> {
                     ),
                   );
                 },
+                ),
               ),
             ),
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -577,15 +586,19 @@ class _StubPainter extends CustomPainter {
   final _TicketStock stock;
   final palette = Ember.palette;
 
-  Path _shape(Size s) {
-    final corner = s.height * 0.075;
-    final notch = s.height * 0.11;
-    final body = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(corner)));
-    final bites = Path()
-      ..addOval(Rect.fromCircle(center: Offset(0, s.height / 2), radius: notch))
-      ..addOval(Rect.fromCircle(center: Offset(s.width, s.height / 2), radius: notch));
-    return Path.combine(PathOperation.difference, body, bites);
-  }
+  static final Map<Size, Path> _shapeCache = {};
+
+  Path _shape(Size s) => _shapeCache.putIfAbsent(s, () {
+        final corner = s.height * 0.075;
+        final notch = s.height * 0.11;
+        final body = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(corner)));
+        final bites = Path()
+          ..addOval(Rect.fromCircle(center: Offset(0, s.height / 2), radius: notch))
+          ..addOval(Rect.fromCircle(center: Offset(s.width, s.height / 2), radius: notch));
+        final p = Path.combine(PathOperation.difference, body, bites);
+        if (_shapeCache.length > 32) _shapeCache.clear();
+        return p;
+      });
 
   @override
   void paint(Canvas canvas, Size size) {

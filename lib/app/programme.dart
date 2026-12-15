@@ -176,8 +176,7 @@ class _Programme {
           return route;
         case ClipStep(:final url, :final title):
           onStep?.call(index, step);
-          return MaterialPageRoute<void>(
-            settings: const RouteSettings(name: 'player'),
+          return PlayerPageRoute(
             builder: (_) => PlayerScreen(url: url, title: title, onNext: _advance, nextLabel: 'Next', autoPlayNext: true),
           );
         case PauseStep():

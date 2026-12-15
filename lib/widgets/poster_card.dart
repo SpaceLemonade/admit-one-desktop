@@ -70,8 +70,11 @@ class _PosterCardState extends State<PosterCard> {
   Widget build(BuildContext context) {
     final w = widget.wide ? widget.height * 16 / 9 : widget.height * 2 / 3;
     final remLabel = widget.progress != null ? _remainingLabel() : null;
+    final pxW = widget.wide ? artPixels(context, w) : null;
+    final pxH = widget.wide ? null : artPixels(context, widget.height);
     // Pointing at a card selects it, exactly as arrowing onto it does: outline, lift and caption.
-    return MouseRegion(
+    return RepaintBoundary(
+      child: MouseRegion(
       onEnter: (_) {
         if (_node.hasFocus) return;
         _byMouse = true;
@@ -123,17 +126,19 @@ class _PosterCardState extends State<PosterCard> {
                             color: Ember.raised,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: _focused ? Ember.white : Colors.white.withValues(alpha: 0.08), width: _focused ? 3 : 1),
-                            boxShadow: [
-                              if (_focused) BoxShadow(color: Ember.accent.withValues(alpha: 0.42), blurRadius: 20, offset: const Offset(0, 6)),
-                              BoxShadow(color: Colors.black.withValues(alpha: _focused ? 0.58 : 0.34), blurRadius: _focused ? 20 : 10, offset: Offset(0, _focused ? 8 : 4)),
-                            ],
+                            boxShadow: _focused
+                                ? [
+                                    BoxShadow(color: Ember.accent.withValues(alpha: 0.42), blurRadius: 16, offset: const Offset(0, 6)),
+                                    BoxShadow(color: Colors.black.withValues(alpha: 0.58), blurRadius: 16, offset: const Offset(0, 8)),
+                                  ]
+                                : null,
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
                               if (widget.imageUrl != null)
-                                Image(image: cachedImage(widget.imageUrl.toString()),
+                                Image(image: cachedImage(widget.imageUrl.toString(), maxWidth: pxW, maxHeight: pxH),
                                   fit: BoxFit.cover,
                                   gaplessPlayback: true,
                                   errorBuilder: (_, _, _) =>
@@ -238,6 +243,7 @@ class _PosterCardState extends State<PosterCard> {
           },
         ),
       ),
+      ),
     );
   }
 }
@@ -266,17 +272,28 @@ class FittedLabel extends StatelessWidget {
 
   static TextStyle styleAt(double size) => TextStyle(fontFamily: Ember.titleFont, fontSize: size, height: 1, color: Ember.white, letterSpacing: size / 30);
 
+  static final Map<String, double> _fitCache = {};
+
   /// The largest size from [maxSize] down at which [text] fits [width] as described above.
   static double fitSize(String text, double width, {double maxSize = 30, double minSize = 11, TextScaler textScaler = TextScaler.noScaling}) {
+    final key = '$text|${width.toStringAsFixed(1)}|$maxSize|$minSize|${textScaler.hashCode}';
+    final cached = _fitCache[key];
+    if (cached != null) return cached;
     final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    var chosen = minSize;
     for (var size = maxSize; size > minSize; size -= 1) {
       final style = styleAt(size);
       double widthOf(String t) => (TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, textScaler: textScaler)..layout()).width;
       if (words.any((w) => widthOf(w) > width)) continue;
       final lines = (TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: textScaler)..layout(maxWidth: width)).computeLineMetrics().length;
-      if (lines <= 2) return size;
+      if (lines <= 2) {
+        chosen = size;
+        break;
+      }
     }
-    return minSize;
+    if (_fitCache.length > 256) _fitCache.clear();
+    _fitCache[key] = chosen;
+    return chosen;
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api.dart';
@@ -184,15 +185,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
       }
     });
 
-    // Background-load genre shelves so initial paint stays instant.
-    unawaited(Future.wait([
-      fill('action', () => seerr.movieGenre(28)),
-      fill('scifi', () => seerr.movieGenre(878)),
-      fill('comedy', () => seerr.movieGenre(35)),
-      fill('thriller', () => seerr.movieGenre(53)),
-      fill('drama_tv', () => seerr.tvGenre(18)),
-      fill('scifi_tv', () => seerr.tvGenre(10765)),
-    ]));
+    // Background-load genre shelves and commit them in one setState so scrolling stays smooth.
+    Future<void> fetchQuiet(String id, Future<List<SeerrItem>> Function() fn) async {
+      try {
+        final list = await fn();
+        if (!mounted || gen != _loadGen) return;
+        _shelf(id).items = list;
+      } on Object {
+        // Skip failing genre shelf quietly.
+      }
+    }
+
+    unawaited(
+      Future.wait([
+        fetchQuiet('action', () => seerr.movieGenre(28)),
+        fetchQuiet('scifi', () => seerr.movieGenre(878)),
+        fetchQuiet('comedy', () => seerr.movieGenre(35)),
+        fetchQuiet('thriller', () => seerr.movieGenre(53)),
+        fetchQuiet('drama_tv', () => seerr.tvGenre(18)),
+        fetchQuiet('scifi_tv', () => seerr.tvGenre(10765)),
+      ]).then((_) {
+        if (mounted && gen == _loadGen) setState(() {});
+      }),
+    );
   }
 
   Future<void> _connectAndSave() async {
@@ -424,6 +439,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       focusNode: _shelvesFocus,
                       child: ListView.builder(
                         padding: const EdgeInsets.only(bottom: 40),
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(450),
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: visibleShelves.length,
                         itemBuilder: (context, i) {

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -21,6 +20,18 @@ import '../utils/stream_quality.dart';
 import 'live_players.dart';
 import 'picture_in_picture.dart';
 import 'sleep_timer.dart';
+
+/// Full-screen playback route with a crisp fade-in and minimal exit lag.
+class PlayerPageRoute extends MaterialPageRoute<void> {
+  PlayerPageRoute({required super.builder})
+      : super(settings: const RouteSettings(name: 'player'));
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 150);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 75);
+}
 
 /// True for links mpv should hand to yt-dlp rather than fetch itself: web links on YouTube's own
 /// hosts only (older metadata still has http ones). Trailer links come from the server's metadata;
@@ -248,9 +259,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final Set<MediaSegment> _skipped = {};
   bool _showStats = Platform.environment['ADMITONE_STATS'] == '1';
   bool _showBar = true;
+  bool _barMounted = true;
   final bool _pinBar = Platform.environment['ADMITONE_PIN_BAR'] == '1'; // development aid: never hide the bar
   bool _tracksChosen = false;
   bool _leaving = false;
+  bool _reportedStop = false;
   bool _completing = false;
   _Panel _panel = _Panel.none;
   int _panelIndex = 0;
@@ -285,6 +298,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       });
     }
     _start();
+    if (_showStats) {
+      _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshStats());
+    }
     if (isMobile) {
       unawaited(enterPlayerMode());
       // a phone put away (or another app on top) pauses the film; it waits where it was. With
@@ -398,20 +414,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _start() async {
     await secureMpv(_mpv);
-    await _mpv.setProperty('audio-delay', (_audioDelayMs / 1000).toString());
-    await _mpv.setProperty('hwdec', 'auto-safe');
-    await _mpv.setProperty('video-sync', 'audio');
-    await _mpv.setProperty('cache', 'yes');
-    await _mpv.setProperty('demuxer-max-bytes', '${(isMobile ? 96 : 256) * 1024 * 1024}');
-    await _mpv.setProperty('demuxer-readahead-secs', '60');
-    await _mpv.setProperty('sub-font', 'Hanken Grotesk');
-    await _mpv.setProperty('sub-font-size', '46');
-    await _mpv.setProperty('sub-margin-y', '60');
-    if (isYouTubeUrl(_stream.url)) {
-      // Online trailers: mpv fetches YouTube through yt-dlp (when it is installed).
-      await _mpv.setProperty('ytdl', 'yes');
-      await _mpv.setProperty('ytdl-format', youtubeFormat);
-    }
+    await Future.wait<void>([
+      _mpv.setProperty('audio-delay', (_audioDelayMs / 1000).toString()),
+      _mpv.setProperty('hwdec', 'auto-safe'),
+      _mpv.setProperty('video-sync', 'audio'),
+      _mpv.setProperty('cache', 'yes'),
+      _mpv.setProperty('cache-on-disk', 'no'),
+      _mpv.setProperty('demuxer-max-bytes', '${(isMobile ? 48 : 128) * 1024 * 1024}'),
+      _mpv.setProperty('demuxer-readahead-secs', '60'),
+      _mpv.setProperty('sub-font', 'Hanken Grotesk'),
+      _mpv.setProperty('sub-font-size', '46'),
+      _mpv.setProperty('sub-margin-y', '60'),
+      if (isYouTubeUrl(_stream.url)) ...[
+        // Online trailers: mpv fetches YouTube through yt-dlp (when it is installed).
+        _mpv.setProperty('ytdl', 'yes'),
+        _mpv.setProperty('ytdl-format', youtubeFormat),
+      ],
+    ]);
     // a test build on a phone has no terminal: mpv's warnings go to the device log
     if (kDebugMode && isMobile) _subs.add(_player.stream.log.listen((l) => debugPrint('mpv ${l.prefix}: ${l.text.trim()}')));
     _subs.add(_player.stream.completed.listen((done) {
@@ -463,6 +482,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openFeature({Duration? at}) async {
     if (mounted) setState(() => _preRoll = false);
     _tracksChosen = false;
+    _reportedStop = false;
     _problem = null;
     _buffering = true;
     // Development aid: ADMITONE_START_AT=<seconds> starts the feature there.
@@ -482,13 +502,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Tell the server this stream is over (and let it stop converting).
-  Future<void> _reportStopped() async {
+  Future<void> _reportStopped({Duration? position}) async {
+    if (_reportedStop) return;
     final r = _stream.report;
     if (r == null || _api == null) return;
+    _reportedStop = true;
+    final pos = position ?? _player.state.position;
     // a double feature reads where its film was left from here (the server clears a finished film's position)
-    FilmStops.note(r.itemId, _player.state.position);
+    FilmStops.note(r.itemId, pos);
     try {
-      await _api!.reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(_player.state.position), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId);
+      await _api!.reportPlaybackStopped(itemId: r.itemId, positionTicks: durationToTicks(pos), mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId);
     } catch (_) {}
     try {
       await r.onStopped?.call();
@@ -684,6 +707,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _leave() {
     if (_leaving || !mounted) return;
     _leaving = true;
+    _hideBar?.cancel();
+    _sleepTick?.cancel();
+    _statsTimer?.cancel();
+    _progressTimer?.cancel();
+    _seekFlashTimer?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+    final pos = _player.state.position;
+    if (!_stoppedForExit) unawaited(_reportStopped(position: pos));
+    unawaited(_player.pause().catchError((_) {}));
+    setState(() {
+      _showBar = false;
+      _barMounted = false;
+      _panel = _Panel.none;
+      _inSegment = null;
+    });
     Navigator.of(context).maybePop();
   }
 
@@ -709,11 +750,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _poke() {
-    if (!mounted) return;
-    setState(() => _showBar = true);
+    if (!mounted || _leaving) return;
+    if (!_showBar || !_barMounted) {
+      setState(() {
+        _barMounted = true;
+        _showBar = true;
+      });
+    }
     _hideBar?.cancel();
     _hideBar = Timer(const Duration(seconds: 3), () {
-      if (mounted && _panel == _Panel.none && _dragTo == null && !_pinBar) setState(() => _showBar = false);
+      if (mounted && !_leaving && _panel == _Panel.none && _dragTo == null && !_pinBar) {
+        setState(() => _showBar = false);
+      }
     });
   }
 
@@ -914,10 +962,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     if (_preRoll) {
-      if (k == LogicalKeyboardKey.escape) {
+      if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyQ) {
         _leave();
       } else {
         _openFeature(); // any other key skips the bumper
+        _poke();
       }
       return KeyEventResult.handled;
     }
@@ -980,6 +1029,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyQ) {
       _leave();
+      return KeyEventResult.handled;
     } else {
       return KeyEventResult.ignored;
     }
@@ -1061,10 +1111,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 // a phone: a double tap on the left or right of the picture goes back or forward 10 s
                 onDoubleTapDown: phoneLayout ? (d) => _doubleTapAt = d.localPosition.dx : null,
                 onDoubleTap: phoneLayout ? _doubleTapSeek : _toggleFullscreen,
-                child: Video(controller: _video, controls: NoVideoControls, fill: Colors.black, subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false)),
+                child: _leaving
+                    ? const ColoredBox(color: Colors.black)
+                    : Video(controller: _video, controls: NoVideoControls, fill: Colors.black, subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false)),
               ),
               // in the small picture-in-picture window there is only the film
-              if (!_inPip) ...[
+              if (!_inPip && !_leaving) ...[
               if (_showStats)
                 Positioned(
                   left: 24,
@@ -1084,10 +1136,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: IgnorePointer(child: Text(phoneLayout ? 'Tap to skip' : 'Press any key to skip', style: const TextStyle(color: Colors.white54, fontSize: 14))),
                 )
               else ...[
-                IgnorePointer(
-                  ignoring: !_showBar,
-                  child: AnimatedOpacity(opacity: _showBar ? 1 : 0, duration: const Duration(milliseconds: 250), child: phoneLayout ? _phoneControls(context) : _controlBar(context)),
-                ),
+                if (_barMounted)
+                  IgnorePointer(
+                    ignoring: !_showBar,
+                    child: AnimatedOpacity(
+                      opacity: _showBar ? 1 : 0,
+                      duration: const Duration(milliseconds: 220),
+                      onEnd: () {
+                        if (mounted && !_showBar && _barMounted) setState(() => _barMounted = false);
+                      },
+                      child: RepaintBoundary(child: phoneLayout ? _phoneControls(context) : _controlBar(context)),
+                    ),
+                  ),
                 if (_seekFlash != null) _seekFlashBadge(),
                 if (_panel != _Panel.none) _trackPanel(context),
                 if (_inSegment != null)
@@ -1195,75 +1255,75 @@ class _PlayerScreenState extends State<PlayerScreen> {
           stops: [0, 0.25, 0.6, 1],
         ),
       ),
-      child: StreamBuilder<Duration>(
-        stream: _player.stream.position,
-        builder: (context, snap) {
-          final pos = snap.data ?? _player.state.position;
-          final dur = _player.state.duration;
-          final frac = _dragTo ?? (dur.inMilliseconds == 0 ? 0.0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0));
-          final shown = _dragTo == null ? pos : dur * _dragTo!;
-          final buffered = dur.inMilliseconds == 0 ? 0.0 : (_player.state.buffer.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
-          return Stack(
-            children: [
-              Positioned(
-                left: side - 12,
-                right: side,
-                top: 12,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+      child: Stack(
+        children: [
+          Positioned(
+            left: side - 12,
+            right: side,
+            top: 12,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        IconButton(onPressed: _leave, tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 26, color: Ember.white)),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(widget.title.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 28)),
-                        ),
-                        if (_sleep != null) ...[
-                          Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
-                          const SizedBox(width: 6),
-                          Text(_sleepLabel, style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
-                          const SizedBox(width: 8),
-                        ],
-                        if (AppScope.of(context).settings.pictureInPicture)
-                          IconButton(onPressed: _enterPip, tooltip: 'Small window', icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 24, color: Ember.white)),
-                      ],
+                    IconButton(onPressed: _leave, tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 26, color: Ember.white)),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(widget.title.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 28)),
                     ),
-                    if (_stream.qualityInfo != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12, top: 4),
-                        child: IgnorePointer(child: StreamQualityPill(info: _stream.qualityInfo!)),
-                      ),
+                    if (_sleep != null) ...[
+                      Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
+                      const SizedBox(width: 6),
+                      Text(_sleepLabel, style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
+                      const SizedBox(width: 8),
+                    ],
+                    if (AppScope.of(context).settings.pictureInPicture)
+                      IconButton(onPressed: _enterPip, tooltip: 'Small window', icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 24, color: Ember.white)),
                   ],
                 ),
-              ),
-              Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _RoundCtl(icon: Icons.replay_10_rounded, size: 34, onTap: () {
-                      _seekBy(const Duration(seconds: -10));
-                      _poke();
-                    }),
-                    const SizedBox(width: 44),
-                    _RoundCtl(icon: _player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 52, filled: true, onTap: () => _player.playOrPause().then((_) => _poke())),
-                    const SizedBox(width: 44),
-                    _RoundCtl(icon: Icons.forward_10_rounded, size: 34, onTap: () {
-                      _seekBy(const Duration(seconds: 10));
-                      _poke();
-                    }),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: side,
-                right: side,
-                bottom: 8,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+                if (_stream.qualityInfo != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12, top: 4),
+                    child: IgnorePointer(child: StreamQualityPill(info: _stream.qualityInfo!)),
+                  ),
+              ],
+            ),
+          ),
+          Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _RoundCtl(icon: Icons.replay_10_rounded, size: 34, onTap: () {
+                  _seekBy(const Duration(seconds: -10));
+                  _poke();
+                }),
+                const SizedBox(width: 44),
+                _RoundCtl(icon: _player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 52, filled: true, onTap: () => _player.playOrPause().then((_) => _poke())),
+                const SizedBox(width: 44),
+                _RoundCtl(icon: Icons.forward_10_rounded, size: 34, onTap: () {
+                  _seekBy(const Duration(seconds: 10));
+                  _poke();
+                }),
+              ],
+            ),
+          ),
+          Positioned(
+            left: side,
+            right: side,
+            bottom: 8,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                StreamBuilder<Duration>(
+                  stream: _player.stream.position,
+                  builder: (context, snap) {
+                    final pos = snap.data ?? _player.state.position;
+                    final dur = _player.state.duration;
+                    final frac = _dragTo ?? (dur.inMilliseconds == 0 ? 0.0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0));
+                    final shown = _dragTo == null ? pos : dur * _dragTo!;
+                    final buffered = dur.inMilliseconds == 0 ? 0.0 : (_player.state.buffer.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
+                    return Row(
                       children: [
                         Text(_clock(shown), style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.text)),
                         Expanded(
@@ -1293,25 +1353,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                         Text(_clock(dur), style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.text)),
                       ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (widget.chapters.isNotEmpty) _Ctl(icon: Icons.bookmarks_rounded, active: _panel == _Panel.chapters, onTap: () => _openPanel(_Panel.chapters)),
-                        if (widget.quality != null) _Ctl(icon: Icons.hd_rounded, active: _panel == _Panel.quality, onTap: () => _openPanel(_Panel.quality)),
-                        _Ctl(icon: Icons.graphic_eq_rounded, active: _panel == _Panel.audio, onTap: () => _openPanel(_Panel.audio)),
-                        _Ctl(icon: Icons.subtitles_rounded, active: _panel == _Panel.subtitles, onTap: () => _openPanel(_Panel.subtitles)),
-                        if (_stream.report != null) _Ctl(icon: Icons.connected_tv_rounded, active: _panel == _Panel.playOn, onTap: () => _openPanel(_Panel.playOn)),
-                        _Ctl(icon: _sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded, active: _panel == _Panel.sleep, onTap: () => _openPanel(_Panel.sleep)),
-                        if (widget.onNext != null) _Ctl(icon: Icons.skip_next_rounded, label: widget.nextLabel ?? 'Next', onTap: _next),
-                      ],
-                    ),
+                    );
+                  },
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (widget.chapters.isNotEmpty) _Ctl(icon: Icons.bookmarks_rounded, active: _panel == _Panel.chapters, onTap: () => _openPanel(_Panel.chapters)),
+                    if (widget.quality != null) _Ctl(icon: Icons.hd_rounded, active: _panel == _Panel.quality, onTap: () => _openPanel(_Panel.quality)),
+                    _Ctl(icon: Icons.graphic_eq_rounded, active: _panel == _Panel.audio, onTap: () => _openPanel(_Panel.audio)),
+                    _Ctl(icon: Icons.subtitles_rounded, active: _panel == _Panel.subtitles, onTap: () => _openPanel(_Panel.subtitles)),
+                    if (_stream.report != null) _Ctl(icon: Icons.connected_tv_rounded, active: _panel == _Panel.playOn, onTap: () => _openPanel(_Panel.playOn)),
+                    _Ctl(icon: _sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded, active: _panel == _Panel.sleep, onTap: () => _openPanel(_Panel.sleep)),
+                    if (widget.onNext != null) _Ctl(icon: Icons.skip_next_rounded, label: widget.nextLabel ?? 'Next', onTap: _next),
                   ],
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1347,19 +1407,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Align(
           alignment: Alignment.bottomCenter,
           child: Container(
-        padding: const EdgeInsets.fromLTRB(40, 70, 40, 22),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Ember.groundDeep.withValues(alpha: 0.9)]),
-        ),
-        child: StreamBuilder<Duration>(
-          stream: _player.stream.position,
-          builder: (context, snap) {
-            final pos = snap.data ?? _player.state.position;
-            final dur = _player.state.duration;
-            final frac = _dragTo ?? (dur.inMilliseconds == 0 ? 0.0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0));
-            final shown = _dragTo == null ? pos : dur * _dragTo!;
-            final buffered = dur.inMilliseconds == 0 ? 0.0 : (_player.state.buffer.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
-            return LayoutBuilder(builder: (context, box) {
+            padding: const EdgeInsets.fromLTRB(40, 70, 40, 22),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Ember.groundDeep.withValues(alpha: 0.9)]),
+            ),
+            child: LayoutBuilder(builder: (context, box) {
               final narrow = box.maxWidth < 900;
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1370,75 +1422,88 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     child: Text(widget.title.toUpperCase(),
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: narrow ? 30 : 40)),
                   ),
-                  SliderTheme(
-                    data: SliderThemeData(
-                      trackHeight: 5,
-                      activeTrackColor: Ember.accent,
-                      inactiveTrackColor: Colors.white24,
-                      secondaryActiveTrackColor: Colors.white38,
-                      thumbColor: Ember.white,
-                      overlayColor: Ember.accent.withValues(alpha: 0.2),
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                      trackShape: const RoundedRectSliderTrackShape(),
-                    ),
-                    child: ExcludeFocus(
-                      child: Slider(
-                        value: frac,
-                        secondaryTrackValue: buffered < frac ? frac : buffered,
-                        onChangeStart: (v) => setState(() => _dragTo = v),
-                        onChanged: (v) => setState(() => _dragTo = v),
-                        onChangeEnd: (v) {
-                          _player.seek(dur * v);
-                          setState(() => _dragTo = null);
-                          _poke();
-                        },
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      _Ctl(icon: _player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, tip: 'Play / pause', big: true, onTap: _player.playOrPause),
-                      _Ctl(icon: Icons.replay_10_rounded, tip: 'Back 10 s', onTap: () => _seekBy(const Duration(seconds: -10))),
-                      _Ctl(icon: Icons.forward_10_rounded, tip: 'Forward 10 s', onTap: () => _seekBy(const Duration(seconds: 10))),
-                      const SizedBox(width: 10),
-                      Text('${_clock(shown)}  /  ${_clock(dur)}', style: TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
-                      const Spacer(),
-                      if (widget.chapters.isNotEmpty)
-                        _Ctl(icon: Icons.bookmarks_rounded, label: narrow ? null : 'Chapters', tip: 'Chapters (C)', active: _panel == _Panel.chapters, onTap: () => _openPanel(_Panel.chapters)),
-                      if (widget.quality != null)
-                        _Ctl(icon: Icons.hd_rounded, label: narrow ? null : _qualityLabel, tip: 'Quality (V)', active: _panel == _Panel.quality, onTap: () => _openPanel(_Panel.quality)),
-                      _Ctl(icon: Icons.graphic_eq_rounded, label: narrow ? null : _audioLabel, tip: 'Audio track (A)', active: _panel == _Panel.audio, onTap: () => _openPanel(_Panel.audio)),
-                      _Ctl(
-                          icon: Icons.subtitles_rounded,
-                          label: narrow ? null : _subtitleLabel,
-                          tip: 'Subtitles (S)',
-                          active: _panel == _Panel.subtitles,
-                          onTap: () => _openPanel(_Panel.subtitles)),
-                      if (!narrow) ...[
-                        _Ctl(icon: Icons.remove_rounded, tip: 'Audio earlier ([)', onTap: () => _nudgeDelay(-10)),
-                        Text('${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms', style: TextStyle(fontFamily: Ember.textFont, fontSize: 14, color: Ember.textMuted)),
-                        _Ctl(icon: Icons.add_rounded, tip: 'Audio later (])', onTap: () => _nudgeDelay(10)),
-                      ],
-                      if (_stream.report != null)
-                        _Ctl(icon: Icons.connected_tv_rounded, label: narrow ? null : 'Play on…', tip: 'Play on another device (P)', active: _panel == _Panel.playOn, onTap: () => _openPanel(_Panel.playOn)),
-                      _Ctl(
-                          icon: _sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded,
-                          label: _sleep == null || narrow ? null : _sleepLabel,
-                          tip: 'Sleep timer (T)',
-                          active: _panel == _Panel.sleep,
-                          onTap: () => _openPanel(_Panel.sleep)),
-                      if (widget.onNext != null) _Ctl(icon: Icons.skip_next_rounded, label: narrow ? null : (widget.nextLabel ?? 'Next'), tip: 'Next episode (N)', onTap: _next),
-                      _Ctl(icon: Icons.fullscreen_rounded, tip: 'Fullscreen (F)', onTap: _toggleFullscreen),
-                    ],
+                  StreamBuilder<Duration>(
+                    stream: _player.stream.position,
+                    builder: (context, snap) {
+                      final pos = snap.data ?? _player.state.position;
+                      final dur = _player.state.duration;
+                      final frac = _dragTo ?? (dur.inMilliseconds == 0 ? 0.0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0));
+                      final shown = _dragTo == null ? pos : dur * _dragTo!;
+                      final buffered = dur.inMilliseconds == 0 ? 0.0 : (_player.state.buffer.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SliderTheme(
+                            data: SliderThemeData(
+                              trackHeight: 5,
+                              activeTrackColor: Ember.accent,
+                              inactiveTrackColor: Colors.white24,
+                              secondaryActiveTrackColor: Colors.white38,
+                              thumbColor: Ember.white,
+                              overlayColor: Ember.accent.withValues(alpha: 0.2),
+                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                              trackShape: const RoundedRectSliderTrackShape(),
+                            ),
+                            child: ExcludeFocus(
+                              child: Slider(
+                                value: frac,
+                                secondaryTrackValue: buffered < frac ? frac : buffered,
+                                onChangeStart: (v) => setState(() => _dragTo = v),
+                                onChanged: (v) => setState(() => _dragTo = v),
+                                onChangeEnd: (v) {
+                                  _player.seek(dur * v);
+                                  setState(() => _dragTo = null);
+                                  _poke();
+                                },
+                              ),
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              _Ctl(icon: _player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, tip: 'Play / pause', big: true, onTap: _player.playOrPause),
+                              _Ctl(icon: Icons.replay_10_rounded, tip: 'Back 10 s', onTap: () => _seekBy(const Duration(seconds: -10))),
+                              _Ctl(icon: Icons.forward_10_rounded, tip: 'Forward 10 s', onTap: () => _seekBy(const Duration(seconds: 10))),
+                              const SizedBox(width: 10),
+                              Text('${_clock(shown)}  /  ${_clock(dur)}', style: TextStyle(fontFamily: Ember.textFont, fontSize: 15, color: Ember.text)),
+                              const Spacer(),
+                              if (widget.chapters.isNotEmpty)
+                                _Ctl(icon: Icons.bookmarks_rounded, label: narrow ? null : 'Chapters', tip: 'Chapters (C)', active: _panel == _Panel.chapters, onTap: () => _openPanel(_Panel.chapters)),
+                              if (widget.quality != null)
+                                _Ctl(icon: Icons.hd_rounded, label: narrow ? null : _qualityLabel, tip: 'Quality (V)', active: _panel == _Panel.quality, onTap: () => _openPanel(_Panel.quality)),
+                              _Ctl(icon: Icons.graphic_eq_rounded, label: narrow ? null : _audioLabel, tip: 'Audio track (A)', active: _panel == _Panel.audio, onTap: () => _openPanel(_Panel.audio)),
+                              _Ctl(
+                                  icon: Icons.subtitles_rounded,
+                                  label: narrow ? null : _subtitleLabel,
+                                  tip: 'Subtitles (S)',
+                                  active: _panel == _Panel.subtitles,
+                                  onTap: () => _openPanel(_Panel.subtitles)),
+                              if (!narrow) ...[
+                                _Ctl(icon: Icons.remove_rounded, tip: 'Audio earlier ([)', onTap: () => _nudgeDelay(-10)),
+                                Text('${_audioDelayMs > 0 ? '+' : ''}$_audioDelayMs ms', style: TextStyle(fontFamily: Ember.textFont, fontSize: 14, color: Ember.textMuted)),
+                                _Ctl(icon: Icons.add_rounded, tip: 'Audio later (])', onTap: () => _nudgeDelay(10)),
+                              ],
+                              if (_stream.report != null)
+                                _Ctl(icon: Icons.connected_tv_rounded, label: narrow ? null : 'Play on…', tip: 'Play on another device (P)', active: _panel == _Panel.playOn, onTap: () => _openPanel(_Panel.playOn)),
+                              _Ctl(
+                                  icon: _sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded,
+                                  label: _sleep == null || narrow ? null : _sleepLabel,
+                                  tip: 'Sleep timer (T)',
+                                  active: _panel == _Panel.sleep,
+                                  onTap: () => _openPanel(_Panel.sleep)),
+                              if (widget.onNext != null) _Ctl(icon: Icons.skip_next_rounded, label: narrow ? null : (widget.nextLabel ?? 'Next'), tip: 'Next episode (N)', onTap: _next),
+                              _Ctl(icon: Icons.fullscreen_rounded, tip: 'Fullscreen (F)', onTap: _toggleFullscreen),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               );
-            });
-          },
+            }),
+          ),
         ),
-      ),
-    ),
       ],
     );
   }
@@ -1638,7 +1703,7 @@ class _CtlState extends State<_Ctl> {
   }
 }
 
-/// Frosted-glass pill badge showing live stream quality and playback mode in the player OSD.
+/// Translucent dark-glass pill badge showing live stream quality and playback mode in the player OSD.
 class StreamQualityPill extends StatelessWidget {
   const StreamQualityPill({super.key, required this.info});
 
@@ -1650,47 +1715,40 @@ class StreamQualityPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dotColor = info.isTranscode ? transcodeDotColor : directPlayDotColor;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: Ember.groundDeep.withValues(alpha: 0.62),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Ember.groundDeep.withValues(alpha: 0.80),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: dotColor,
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: dotColor,
-                  boxShadow: [BoxShadow(color: dotColor.withValues(alpha: 0.55), blurRadius: 6)],
-                ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              info.osdLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: Ember.textFont,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Ember.white,
+                letterSpacing: 0.2,
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  info.osdLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: Ember.textFont,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Ember.white,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

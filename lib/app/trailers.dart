@@ -79,5 +79,5 @@ Future<void> playTrailer(BuildContext context, BaseItem item) async {
     return;
   }
   if (source == null || !context.mounted) return;
-  await Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'player'), builder: (_) => PlayerScreen(url: source.url, title: '${item.name}: trailer')));
+  await Navigator.of(context).push(PlayerPageRoute(builder: (_) => PlayerScreen(url: source.url, title: '${item.name}: trailer')));
 }

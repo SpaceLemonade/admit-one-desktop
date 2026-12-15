@@ -134,6 +134,22 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
     }
   }
 
+  static bool _sameItems(List<BaseItem>? a, List<BaseItem> b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i], y = b[i];
+      if (x.id != y.id ||
+          x.name != y.name ||
+          x.userData?.played != y.userData?.played ||
+          x.userData?.isFavorite != y.userData?.isFavorite ||
+          x.userData?.playbackPositionTicks != y.userData?.playbackPositionTicks ||
+          x.userData?.playedPercentage != y.userData?.playedPercentage) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Show the list saved from last time at once (so the app opens with its rows already filled),
   /// then fetch the current one: it replaces what is shown, or is only saved for next time, as
   /// [MediaRow.refresh] says. Without a saved copy this is a plain fetch.
@@ -157,7 +173,9 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       }
       if (!fromCache) return; // that was already the current list
       final fresh = await widget.load();
-      if (mounted && mine == _generation && widget.refresh == RowRefresh.visible) setState(() => _shown = fresh);
+      if (mounted && mine == _generation && widget.refresh == RowRefresh.visible && !_sameItems(_shown, fresh)) {
+        setState(() => _shown = fresh);
+      }
     } catch (_) {
       if (mounted && _shown == null) setState(() => _shown = const []);
     }
@@ -186,62 +204,64 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
         final items = _shown;
         if (items != null && items.isEmpty && widget.hideWhenEmpty) return const SizedBox.shrink();
         // the whole band, heading and margins included, belongs to the row for trackpad swipes
-        return SwipeBack.rowArea(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(phone ? gutter(0) : widget.horizontalPadding + 12, 0, phone ? gutter(0) : 48, 2),
-                  child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontSize: phone ? 18 : null)),
-                ),
-                SizedBox(
-                  height: height + 12 + (captions == CaptionMode.never ? 0 : 44),
-                  child: items == null
-                      ? const SizedBox.shrink()
-                      : FocusTraversalGroup(
-                          policy: ReadingOrderTraversalPolicy(),
-                          child: NotificationListener<ScrollMetricsNotification>(
-                            // the row's size is now known, or changed: it may be short of its end
-                            onNotification: (n) {
-                              if (n.depth == 0) _nearEnd();
-                              return false;
-                            },
-                            child: ListView.builder(
-                              controller: _scroll,
-                              scrollDirection: Axis.horizontal,
-                              padding: EdgeInsets.symmetric(horizontal: inset),
-                              itemCount: items.length,
-                              itemBuilder: (context, i) {
-                                final it = items[i];
-                                final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
-                                final sub = it.isEpisode
-                                    ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
-                                    : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
-                                final pct = widget.showProgress ? it.userData?.playedPercentage : null;
-                                return PosterCard(
-                                  item: it,
-                                  wide: widget.wide,
-                                  height: height,
-                                    captionMode: captions,
-                                  autofocus: widget.autofocusFirst && i == 0,
-                                  imageUrl: widget.wide
-                                      ? (api.backdropUrl(it, maxWidth: artPixels(context, height * 16 / 9)) ??
-                                            api.posterUrl(it, maxHeight: artPixels(context, height)))
-                                      : api.posterUrl(it, maxHeight: artPixels(context, height)),
-                                  progress: pct == null ? null : pct / 100,
-                                  caption: caption,
-                                  subcaption: sub,
-                                  onOpen: () => widget.onOpen(it),
-                                  onFocus: widget.onFocusItem == null ? null : () => widget.onFocusItem!(it),
-                                );
+        return RepaintBoundary(
+          child: SwipeBack.rowArea(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(phone ? gutter(0) : widget.horizontalPadding + 12, 0, phone ? gutter(0) : 48, 2),
+                    child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge!.copyWith(fontSize: phone ? 18 : null)),
+                  ),
+                  SizedBox(
+                    height: height + 12 + (captions == CaptionMode.never ? 0 : 44),
+                    child: items == null
+                        ? const SizedBox.shrink()
+                        : FocusTraversalGroup(
+                            policy: ReadingOrderTraversalPolicy(),
+                            child: NotificationListener<ScrollMetricsNotification>(
+                              // the row's size is now known, or changed: it may be short of its end
+                              onNotification: (n) {
+                                if (n.depth == 0) _nearEnd();
+                                return false;
                               },
+                              child: ListView.builder(
+                                controller: _scroll,
+                                scrollDirection: Axis.horizontal,
+                                padding: EdgeInsets.symmetric(horizontal: inset),
+                                itemCount: items.length,
+                                itemBuilder: (context, i) {
+                                  final it = items[i];
+                                  final caption = it.isEpisode ? (it.seriesName ?? it.name) : it.name;
+                                  final sub = it.isEpisode
+                                      ? '${it.episodeCode ?? ''}  ${it.name}'.trim()
+                                      : (it.officialRating ?? (it.productionYear?.toString() ?? ''));
+                                  final pct = widget.showProgress ? it.userData?.playedPercentage : null;
+                                  return PosterCard(
+                                    item: it,
+                                    wide: widget.wide,
+                                    height: height,
+                                    captionMode: captions,
+                                    autofocus: widget.autofocusFirst && i == 0,
+                                    imageUrl: widget.wide
+                                        ? (api.backdropUrl(it, maxWidth: artPixels(context, height * 16 / 9)) ??
+                                              api.posterUrl(it, maxHeight: artPixels(context, height)))
+                                        : api.posterUrl(it, maxHeight: artPixels(context, height)),
+                                    progress: pct == null ? null : pct / 100,
+                                    caption: caption,
+                                    subcaption: sub,
+                                    onOpen: () => widget.onOpen(it),
+                                    onFocus: widget.onFocusItem == null ? null : () => widget.onFocusItem!(it),
+                                  );
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );

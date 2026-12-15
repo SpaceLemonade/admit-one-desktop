@@ -706,19 +706,28 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                     _lastValue = _offset.value;
                     final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (speed * 0.18).clamp(0.0, 8.0);
                     final moved = Transform.translate(offset: Offset(centre - _offset.value * travel, 15), child: reel);
-                    return OverflowBox(
-                      alignment: Alignment.topLeft,
-                      minWidth: 0,
-                      maxWidth: double.infinity,
-                      minHeight: 0,
-                      maxHeight: double.infinity,
-                      child: blur < 0.6
-                          ? moved
-                          : ImageFiltered(
-                              imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: 0.01, tileMode: TileMode.decal),
-                              child: moved,
-                            ),
+                    // Clip strictly to the visible viewport BEFORE blurring so ImageFiltered operates on
+                    // viewport width rather than the full unclipped reel strip.
+                    final clippedMoved = SizedBox(
+                      width: box.maxWidth,
+                      height: _posterH + 30,
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minWidth: 0,
+                          maxWidth: double.infinity,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
+                          child: moved,
+                        ),
+                      ),
                     );
+                    return blur < 0.6
+                        ? clippedMoved
+                        : ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: 0.01, tileMode: TileMode.decal),
+                            child: clippedMoved,
+                          );
                   },
                 ),
                 // edges fade into the ground; the frame marks where it stops

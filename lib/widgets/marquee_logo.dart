@@ -31,9 +31,11 @@ class MarqueeLogo extends StatelessWidget {
       label: 'Admit One',
       image: true,
       child: ExcludeSemantics(
-        child: CustomPaint(
-          size: Size(height * aspect, height),
-          painter: _MarqueePainter(reveal: reveal, chase: chase, words: words),
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size(height * aspect, height),
+            painter: _MarqueePainter(reveal: reveal, chase: chase, words: words),
+          ),
         ),
       ),
     );
@@ -56,6 +58,37 @@ class _MarqueePainter extends CustomPainter {
   // Bebas Neue's capitals are 0.7 of its em.
   static const _capPerEm = 0.7;
 
+  static final List<Offset> _smallBulbs = _track(inset: 32, spacing: 72);
+  static final List<Offset> _largeBulbs = _track(inset: 28, spacing: 40);
+  static TextPainter? _wordCache;
+  static Object? _wordPalette;
+  static double? _wordAlpha;
+
+  static TextPainter _painterFor(double alpha) {
+    final p = Ember.palette;
+    if (_wordCache != null && identical(_wordPalette, p) && _wordAlpha == alpha) {
+      return _wordCache!;
+    }
+    const cap = 124.0;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: 'ADMIT ONE',
+        style: TextStyle(
+          fontFamily: Ember.titleFont,
+          fontSize: cap / _capPerEm,
+          letterSpacing: 10,
+          height: 1,
+          color: Ember.text.withValues(alpha: alpha),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _wordPalette = p;
+    _wordAlpha = alpha;
+    _wordCache = tp;
+    return tp;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     // Laid out on a 1000 x 280 sign, then scaled to fit.
@@ -70,36 +103,27 @@ class _MarqueePainter extends CustomPainter {
 
     // Small signs get fewer, bigger bulbs, so they still read as bulbs and not as dust.
     final small = size.height < 90;
-    final bulbs = _track(inset: small ? 32 : 28, spacing: small ? 72 : 40);
+    final bulbs = small ? _smallBulbs : _largeBulbs;
     final r = small ? 13.0 : 7.0;
-    final glow = Paint()
-      ..color = _lit.withValues(alpha: 0.45)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 1.2);
+    Paint? glow;
     final on = Paint()..color = _lit;
     final off = Paint()..color = _dark;
     final step = chase?.floor() ?? 0;
     for (var i = 0; i < bulbs.length; i++) {
       final shown = i < reveal * bulbs.length;
       final lit = shown && (chase == null || (i - step) % 3 != 0);
-      if (lit && chase != null) canvas.drawCircle(bulbs[i], r * 1.6, glow);
+      if (lit && chase != null) {
+        glow ??= Paint()
+          ..color = _lit.withValues(alpha: 0.45)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 1.2);
+        canvas.drawCircle(bulbs[i], r * 1.6, glow);
+      }
       canvas.drawCircle(bulbs[i], r, lit ? on : off);
     }
 
     if (words <= 0) return;
     const cap = 124.0;
-    final text = TextPainter(
-      text: TextSpan(
-        text: 'ADMIT ONE',
-        style: TextStyle(
-          fontFamily: Ember.titleFont,
-          fontSize: cap / _capPerEm,
-          letterSpacing: 10,
-          height: 1,
-          color: Ember.text.withValues(alpha: words.clamp(0, 1)),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final text = _painterFor(words.clamp(0, 1).toDouble());
     // The capitals sit in the middle of the sign: baseline half a cap height below centre.
     // (The tracking after the last letter is taken off so the words centre on their ink.)
     final baseline = text.computeDistanceToActualBaseline(TextBaseline.alphabetic);
@@ -180,25 +204,24 @@ class _SplashCurtainState extends State<SplashCurtain> with SingleTickerProvider
             builder: (context, _) {
               final ms = _clock.value * _length.inMilliseconds;
               double span(double from, double to) => ((ms - from) / (to - from)).clamp(0.0, 1.0);
-              return Opacity(
-                opacity: 1 - Curves.easeIn.transform(span(1100, 1500)),
-                child: ColoredBox(
-                  color: Ember.ground,
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final width = math.min(box.maxWidth * 0.8, 600.0);
-                      return Center(
-                        child: MarqueeLogo(
-                          height: width / MarqueeLogo.aspect,
-                          reveal: span(0, 450),
-                          chase: ms / 90, // a step every 90 ms
-                          words: Curves.easeOut.transform(span(150, 500)),
-                        ),
-                      );
-                    },
-                  ),
+              final fade = 1 - Curves.easeIn.transform(span(1100, 1500));
+              final curtain = ColoredBox(
+                color: Ember.ground,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final width = math.min(box.maxWidth * 0.8, 600.0);
+                    return Center(
+                      child: MarqueeLogo(
+                        height: width / MarqueeLogo.aspect,
+                        reveal: span(0, 450),
+                        chase: ms / 90, // a step every 90 ms
+                        words: Curves.easeOut.transform(span(150, 500)),
+                      ),
+                    );
+                  },
                 ),
               );
+              return fade >= 1 ? curtain : FadeTransition(opacity: AlwaysStoppedAnimation(fade), child: curtain);
             },
           ),
         ),

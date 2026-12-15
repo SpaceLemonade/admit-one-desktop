@@ -8,6 +8,7 @@ import '../app/app_scope.dart';
 import '../app/disk_cache.dart';
 import '../app/form_factor.dart';
 import '../theme/ember.dart';
+import '../widgets/baked_gradient.dart';
 import '../widgets/drive_gauge.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/seerr_modal.dart';
@@ -143,22 +144,19 @@ class _PostWatchScreenState extends State<PostWatchScreen> {
           fit: StackFit.expand,
           children: [
             if (widget.backdropUrl != null)
-              Opacity(
-                opacity: 0.28,
-                child: Image(
-                  image: cachedImage(widget.backdropUrl!),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
+              Image(
+                image: cachedImage(widget.backdropUrl!, maxWidth: backdropPixels(context)),
+                fit: BoxFit.cover,
+                color: const Color(0x47FFFFFF),
+                colorBlendMode: BlendMode.modulate,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.5),
-                  radius: 1.15,
-                  colors: [const Color(0x8C101012), Ember.groundDeep],
-                  stops: const [0, 0.85],
-                ),
+            RepaintBoundary(
+              child: BakedRadialGradient(
+                center: const Alignment(0, -0.5),
+                radius: 1.15,
+                colors: [const Color(0x8C101012), Ember.groundDeep],
+                stops: const [0, 0.85],
               ),
             ),
             ListView(

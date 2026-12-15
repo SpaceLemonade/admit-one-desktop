@@ -173,11 +173,14 @@ class _TitleScreenState extends State<TitleScreen> {
       if (target == null) throw StateError('nothing to play');
       if (!mounted) return;
       await widget.play(context, target, fromStart: fromStart);
-      if (mounted) await _refresh();
+      if (mounted) {
+        setState(() => _starting = false);
+        await _refresh();
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = e is JellyfinException && e.statusCode == 0 ? "Can't reach the server." : "Couldn't start playback.");
     } finally {
-      if (mounted) setState(() => _starting = false);
+      if (mounted && _starting) setState(() => _starting = false);
     }
   }
 
@@ -199,8 +202,8 @@ class _TitleScreenState extends State<TitleScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final size = MediaQuery.sizeOf(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final backdrop = api.backdropUrl(_item, maxWidth: (size.width * dpr).clamp(1280, 3840).round());
+    final maxBackdropW = backdropPixels(context);
+    final backdrop = api.backdropUrl(_item, maxWidth: maxBackdropW);
     final logo = api.logoUrl(_item, maxWidth: 900);
     final side = phoneLayout ? gutter(0) : (size.width < 900 ? 28.0 : 64.0);
     final data = _item.userData;
@@ -368,7 +371,7 @@ class _TitleScreenState extends State<TitleScreen> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (backdrop != null) Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                        if (backdrop != null) Image(image: cachedImage(backdrop.toString(), maxWidth: maxBackdropW), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                         BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.5, 1]),
                       ],
                     ),
@@ -387,7 +390,9 @@ class _TitleScreenState extends State<TitleScreen> {
                 child: SizedBox(
                   width: size.width * 0.78,
                   height: size.height * 0.86,
-                  child: Image(image: cachedImage(backdrop.toString()), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink(), frameBuilder: (_, child, frame, sync) => AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 350), child: child)),
+                  child: RepaintBoundary(
+                    child: Image(image: cachedImage(backdrop.toString(), maxWidth: maxBackdropW), fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink(), frameBuilder: (_, child, frame, sync) => AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 350), child: child)),
+                  ),
                 ),
               ),
             // (BakedGradient, not LinearGradient: see its note; these two cost ~60 ms a frame as gradients)
@@ -489,7 +494,8 @@ class _EpisodeTile extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final data = episode.userData;
     final progress = (data?.playedPercentage ?? 0) / 100;
-    return _Pressable(
+    return RepaintBoundary(
+      child: _Pressable(
       onPressed: onPressed,
       builder: (context, focused, hovered) {
         final strong = focused ? Ember.groundDeep : Ember.white;
@@ -538,6 +544,7 @@ class _EpisodeTile extends StatelessWidget {
           ),
         );
       },
+    ),
     );
   }
 }

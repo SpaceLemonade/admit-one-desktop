@@ -43,7 +43,9 @@ abstract final class DiskCache {
     _private = true;
     try {
       root.createSync(recursive: true);
-      if (!Platform.isWindows && !isMobile) Process.runSync('chmod', ['700', root.path]);
+      if (!Platform.isWindows && !isMobile) {
+        unawaited(Process.run('chmod', ['700', root.path]).then<void>((_) {}, onError: (_) {}));
+      }
     } catch (_) {}
   }
 
@@ -67,6 +69,7 @@ abstract final class DiskCache {
 
   /// Forget the saved replies (on sign-out: they belong to one account). Artwork is kept.
   static void clearReplies() {
+    DiskResponseCache._clearMemory();
     try {
       if (_replies.existsSync()) _replies.deleteSync(recursive: true);
     } catch (_) {}
@@ -105,13 +108,36 @@ abstract final class DiskCache {
 class DiskResponseCache implements ResponseCache {
   const DiskResponseCache();
 
+  static const int _maxMemEntries = 128;
+  static final Map<String, String> _mem = {};
+  static int _clearGen = 0;
+  static Future<void> _writeQueue = Future<void>.value();
+
+  static void _clearMemory() {
+    _clearGen++;
+    _mem.clear();
+  }
+
+  static void _putMem(String key, String body) {
+    _mem.remove(key);
+    _mem[key] = body;
+    while (_mem.length > _maxMemEntries) {
+      _mem.remove(_mem.keys.first);
+    }
+  }
+
   File _file(String key) => File('${DiskCache._replies.path}${Platform.pathSeparator}${DiskCache._name(key)}.json');
 
   @override
   String? read(String key) {
+    final inMem = _mem[key];
+    if (inMem != null) return inMem;
     try {
       final f = _file(key);
-      return f.existsSync() ? f.readAsStringSync() : null;
+      if (!f.existsSync()) return null;
+      final body = f.readAsStringSync();
+      _putMem(key, body);
+      return body;
     } catch (_) {
       return null;
     }
@@ -119,13 +145,24 @@ class DiskResponseCache implements ResponseCache {
 
   @override
   void write(String key, String body) {
-    try {
-      final f = _file(key);
-      DiskCache.keepPrivate();
-      f.parent.createSync(recursive: true);
-      final tmp = File('${f.path}.tmp')..writeAsStringSync(body);
-      tmp.renameSync(f.path);
-    } catch (_) {}
+    _putMem(key, body);
+    final gen = _clearGen;
+    final f = _file(key);
+    // Queue disk persistence asynchronously off the UI build path so startup and scrolling don't stall on sync I/O.
+    _writeQueue = _writeQueue.then((_) async {
+      if (gen != _clearGen) return;
+      try {
+        DiskCache.keepPrivate();
+        await f.parent.create(recursive: true);
+        final tmp = File('${f.path}.tmp');
+        await tmp.writeAsString(body);
+        if (gen == _clearGen) {
+          await tmp.rename(f.path);
+        } else {
+          await tmp.delete().catchError((_) => tmp);
+        }
+      } catch (_) {}
+    });
   }
 }
 
@@ -138,16 +175,26 @@ int artPixels(BuildContext context, double logical) {
   return (exact / 60).ceil() * 60;
 }
 
+/// Width in physical pixels for a full-window backdrop, bucketed so minor window resizes
+/// reuse the exact same cached URL and decoded texture.
+int backdropPixels(BuildContext context) {
+  final raw = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).clamp(1280, 3840);
+  return ((raw / 320).ceil() * 320).clamp(1280, 3840);
+}
+
 /// A network picture that is saved to disk the first time and read from there afterwards.
 /// Jellyfin's image addresses change when the picture does (they carry a tag), so a saved copy
 /// never goes stale.
 ///
 /// A picture already on this computer (a `file:` address) is read where it is; a `height` in its
 /// query is how tall, in pixels, it will be drawn, so a large picture is not decoded at full size.
-ImageProvider cachedImage(String url) {
-  if (!url.startsWith('file:')) return _CachedImage(url);
+/// Pass [maxWidth] or [maxHeight] when the source may exceed its painted pixel box.
+ImageProvider cachedImage(String url, {int? maxWidth, int? maxHeight}) {
+  if (!url.startsWith('file:')) {
+    return ResizeImage.resizeIfNeeded(maxWidth, maxHeight, _CachedImage(url));
+  }
   final uri = Uri.parse(url);
-  return ResizeImage.resizeIfNeeded(null, int.tryParse(uri.queryParameters['height'] ?? ''), FileImage(File(Uri(scheme: 'file', path: uri.path).toFilePath())));
+  return ResizeImage.resizeIfNeeded(maxWidth, maxHeight ?? int.tryParse(uri.queryParameters['height'] ?? ''), FileImage(File(Uri(scheme: 'file', path: uri.path).toFilePath())));
 }
 
 final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 15);

@@ -435,11 +435,11 @@ class _ShellState extends State<_Shell> {
   Future<void> _openTitle(BaseItem item) async {
     final ctx = _nav.currentContext;
     if (ctx != null && Platform.environment['ADMITONE_NO_PRECACHE'] != '1') {
-      final width = (MediaQuery.sizeOf(ctx).width * MediaQuery.devicePixelRatioOf(ctx)).clamp(1280, 3840).round();
+      final width = backdropPixels(ctx);
       final backdrop = AppScope.of(ctx).api.backdropUrl(item, maxWidth: width); // the same address the title page asks for
       if (backdrop != null) {
         try {
-          await precacheImage(cachedImage(backdrop.toString()), ctx).timeout(const Duration(milliseconds: 600));
+          await precacheImage(cachedImage(backdrop.toString(), maxWidth: width), ctx).timeout(const Duration(milliseconds: 150));
         } catch (_) {}
       }
     }
@@ -607,24 +607,19 @@ class _ShellState extends State<_Shell> {
             color: Ember.ground,
             child: Column(
               children: [
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 180),
-                  alignment: Alignment.topCenter,
-                  child: _routes.inPlayer
-                      ? const SizedBox(width: double.infinity)
-                      : TopBar(
-                          active: _routes.activeTab,
-                          libraries: _barLibraries,
-                          showCollections: _showCollections,
-                          showExplore: _showExplore,
-                          activeLibraryId: _routes.activeLibraryId,
-                          onSelectLibrary: _goToLibrary,
-                          onSelect: _goTo,
-                          onBack: _routes.depth > 1 ? _back : null,
-                          activeFocusNode: _barFocus,
-                          trailing: _trailing(),
-                        ),
-                ),
+                if (!_routes.inPlayer)
+                  TopBar(
+                    active: _routes.activeTab,
+                    libraries: _barLibraries,
+                    showCollections: _showCollections,
+                    showExplore: _showExplore,
+                    activeLibraryId: _routes.activeLibraryId,
+                    onSelectLibrary: _goToLibrary,
+                    onSelect: _goTo,
+                    onBack: _routes.depth > 1 ? _back : null,
+                    activeFocusNode: _barFocus,
+                    trailing: _trailing(),
+                  ),
                 Expanded(
                   child: Stack(
                     children: [

@@ -217,20 +217,20 @@ void main() {
       return null;
     }
 
-    testWidgets('shows frosted pill with green dot for Direct Play', (tester) async {
+    testWidgets('shows dark-glass pill with green dot for Direct Play', (tester) async {
       const info = StreamQualityInfo(resolution: '4K', hdr: 'HDR10', codec: 'HEVC', isTranscode: false);
       await tester.pumpWidget(wrap(const StreamQualityPill(info: info)));
 
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(find.text('4K HDR10 · HEVC · Direct Play'), findsOneWidget);
       expect(dotColor(tester), StreamQualityPill.directPlayDotColor);
     });
 
-    testWidgets('shows frosted pill with amber dot for Transcode', (tester) async {
+    testWidgets('shows dark-glass pill with amber dot for Transcode', (tester) async {
       const info = StreamQualityInfo(resolution: '720p', codec: 'H.264', isTranscode: true);
       await tester.pumpWidget(wrap(const StreamQualityPill(info: info)));
 
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(find.text('720p · H.264 · Transcode'), findsOneWidget);
       expect(dotColor(tester), StreamQualityPill.transcodeDotColor);
     });

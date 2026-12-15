@@ -36,3 +36,40 @@ class BakedGradient extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RawImage(image: _strip(), fit: BoxFit.fill, filterQuality: FilterQuality.low);
 }
+
+/// A full-window radial gradient baked once into a small offscreen texture and stretched to fill,
+/// avoiding per-frame fragment shader computation across large Linux windows.
+class BakedRadialGradient extends StatelessWidget {
+  const BakedRadialGradient({
+    super.key,
+    required this.center,
+    required this.radius,
+    required this.colors,
+    this.stops,
+  });
+
+  final Alignment center;
+  final double radius;
+  final List<Color> colors;
+  final List<double>? stops;
+
+  static final Map<String, ui.Image> _textures = {};
+  static const int _size = 160;
+
+  ui.Image _texture() {
+    final key = '${center.x},${center.y} $radius ${colors.map((c) => c.toARGB32()).join(',')} ${stops?.join(',') ?? ''}';
+    return _textures.putIfAbsent(key, () {
+      final recorder = ui.PictureRecorder();
+      final s = _size.toDouble();
+      final c = Offset((center.x + 1) * 0.5 * s, (center.y + 1) * 0.5 * s);
+      final r = radius * s;
+      final colorStops = stops == null ? null : Float64List.fromList(stops!).toList();
+      final shader = ui.Gradient.radial(c, r, colors, colorStops);
+      Canvas(recorder).drawRect(Rect.fromLTWH(0, 0, s, s), Paint()..shader = shader);
+      return recorder.endRecording().toImageSync(_size, _size);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => RawImage(image: _texture(), fit: BoxFit.fill, filterQuality: FilterQuality.low);
+}

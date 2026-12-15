@@ -56,7 +56,7 @@ class _SlidePages extends PageTransitionsBuilder {
 
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    if (route.settings.name == 'player') return FadeTransition(opacity: animation, child: child);
+    if (route.settings.name == 'player') return FadeTransition(opacity: animation, child: RepaintBoundary(child: child));
     final from = route.settings.arguments == -1 ? -1.0 : 1.0;
     // Each page is its own layer, so sliding it only moves a finished picture: nothing on the page
     // is redrawn per frame. (Dimming the page underneath was dropped: fading a whole page costs a

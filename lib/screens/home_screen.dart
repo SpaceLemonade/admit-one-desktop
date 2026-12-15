@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -157,14 +158,12 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Subtle ambient cinema projector spotlight tinted by the active theme
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-0.75, -0.85),
-                radius: 1.15,
-                colors: [Ember.accent.withValues(alpha: 0.11), Colors.transparent],
-              ),
+          // Subtle ambient cinema projector spotlight tinted by the active theme (baked once, not per-frame shader)
+          RepaintBoundary(
+            child: BakedRadialGradient(
+              center: const Alignment(-0.75, -0.85),
+              radius: 1.15,
+              colors: [Ember.accent.withValues(alpha: 0.11), Colors.transparent],
             ),
           ),
           Column(
@@ -172,87 +171,111 @@ class _HomeScreenState extends State<HomeScreen> {
               TopBar(active: TopBarItem.home, onSelect: widget.onTopBar),
               Expanded(
                 child: FocusTraversalGroup(
-                  child: ListView(
+                  child: CustomScrollView(
                     controller: _scroll,
-                    children: [
-                      FutureBuilder<List<BaseItem>>(
-                        future: _featuredPool,
-                        builder: (context, snap) => _HeroCarousel(
-                          pool: snap.data ?? const [],
-                          onPlay: (it) => playItem(context, it),
-                          onMore: widget.onOpenItem,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(450),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: FutureBuilder<List<BaseItem>>(
+                          future: _featuredPool,
+                          builder: (context, snap) => _HeroCarousel(
+                            pool: snap.data ?? const [],
+                            onPlay: (it) => playItem(context, it),
+                            onMore: widget.onOpenItem,
+                          ),
                         ),
                       ),
                       if (widget.onOpenRoulette != null || widget.onOpenStubs != null)
-                        _CinemaStrip(
-                          onRoulette: widget.onOpenRoulette ?? (_) => widget.onTopBar(TopBarItem.roulette),
-                          onStubs: widget.onOpenStubs,
+                        SliverToBoxAdapter(
+                          child: _CinemaStrip(
+                            onRoulette: widget.onOpenRoulette ?? (_) => widget.onTopBar(TopBarItem.roulette),
+                            onStubs: widget.onOpenStubs,
+                          ),
                         ),
-                      const SizedBox(height: 8),
-                  MediaRow(
-                    title: 'Continue watching',
-                    wide: true,
-                    height: 150,
-                    showProgress: true,
-                    load: () async => (await _api.resume(limit: 30)).items,
-                    onOpen: (it) => playItem(context, it),
+                      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                      SliverToBoxAdapter(
+                        child: MediaRow(
+                          title: 'Continue watching',
+                          wide: true,
+                          height: 150,
+                          showProgress: true,
+                          load: () async => (await _api.resume(limit: 30)).items,
+                          onOpen: (it) => playItem(context, it),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: MediaRow(
+                          title: 'Next up',
+                          wide: true,
+                          height: 150,
+                          load: () async => (await _api.nextUp(limit: 30)).items,
+                          onOpen: (it) => playItem(context, it),
+                        ),
+                      ),
+                      // My List and the genre rows follow "Hide watched in home rows": changing it
+                      // rebuilds them (the key changes) so they fetch again.
+                      SliverToBoxAdapter(
+                        child: MediaRow(
+                          key: ValueKey('my-list-$hideWatched'),
+                          title: 'My List',
+                          load: () => _api.myList(unwatchedOnly: hideWatched),
+                          // a new favourite, or one gone; a title marked watched too while those are hidden
+                          reloadOn: _api.userDataChanges.where((c) => c == UserDataChange.favorite || hideWatched),
+                          onOpen: widget.onOpenItem,
+                        ),
+                      ),
+                      // One "Recently added" row for each film and show library, built lazily as scrolled.
+                      FutureBuilder<List<BaseItem>>(
+                        future: _views,
+                        builder: (context, snap) {
+                          final views = [
+                            for (final v in snap.data ?? const <BaseItem>[])
+                              if (v.collectionType == 'movies' || v.collectionType == 'tvshows') v,
+                          ];
+                          return SliverList.builder(
+                            itemCount: views.length,
+                            itemBuilder: (context, i) {
+                              final v = views[i];
+                              return MediaRow(
+                                key: ValueKey('latest-${v.id}'),
+                                title: 'Recently added in ${v.name}',
+                                load: () => v.collectionType == 'movies'
+                                    ? _api.latest(parentId: v.id, includeItemTypes: const ['Movie'], limit: 30)
+                                    : _latestShows(v),
+                                onOpen: widget.onOpenItem,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      FutureBuilder<List<BaseItem>>(
+                        future: _genres,
+                        builder: (context, snap) {
+                          final genres = snap.data ?? const <BaseItem>[];
+                          return SliverList.builder(
+                            itemCount: genres.length,
+                            itemBuilder: (context, i) {
+                              final g = genres[i];
+                              return MediaRow(
+                                key: ValueKey('genre-${g.id}-$hideWatched'),
+                                title: g.name,
+                                refresh: RowRefresh.nextTime, // shuffled: keep this visit's order, reshuffle next time
+                                // the whole genre, shuffled, a page at a time as the row is scrolled
+                                load: _pagerFor(g, hideWatched).first,
+                                more: _pagerFor(g, hideWatched).next,
+                                onOpen: widget.onOpenItem,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 40)),
+                    ],
                   ),
-                  MediaRow(
-                    title: 'Next up',
-                    wide: true,
-                    height: 150,
-                    load: () async => (await _api.nextUp(limit: 30)).items,
-                    onOpen: (it) => playItem(context, it),
-                  ),
-                  // My List and the genre rows follow "Hide watched in home rows": changing it
-                  // rebuilds them (the key changes) so they fetch again.
-                  MediaRow(
-                    key: ValueKey('my-list-$hideWatched'),
-                    title: 'My List',
-                    load: () => _api.myList(unwatchedOnly: hideWatched),
-                    // a new favourite, or one gone; a title marked watched too while those are hidden
-                    reloadOn: _api.userDataChanges.where((c) => c == UserDataChange.favorite || hideWatched),
-                    onOpen: widget.onOpenItem,
-                  ),
-                  // One "Recently added" row for each film and show library, under its own name.
-                  FutureBuilder<List<BaseItem>>(
-                    future: _views,
-                    builder: (context, snap) => Column(
-                      children: [
-                        for (final v in (snap.data ?? const <BaseItem>[]).where((v) => v.collectionType == 'movies' || v.collectionType == 'tvshows'))
-                          MediaRow(
-                            key: ValueKey('latest-${v.id}'),
-                            title: 'Recently added in ${v.name}',
-                            load: () => v.collectionType == 'movies' ? _api.latest(parentId: v.id, includeItemTypes: const ['Movie'], limit: 30) : _latestShows(v),
-                            onOpen: widget.onOpenItem,
-                          ),
-                      ],
-                    ),
-                  ),
-                  FutureBuilder<List<BaseItem>>(
-                    future: _genres,
-                    builder: (context, snap) => Column(
-                      children: [
-                        for (final g in snap.data ?? const <BaseItem>[])
-                          MediaRow(
-                            key: ValueKey('genre-${g.id}-$hideWatched'),
-                            title: g.name,
-                            refresh: RowRefresh.nextTime, // shuffled: keep this visit's order, reshuffle next time
-                            // the whole genre, shuffled, a page at a time as the row is scrolled
-                            load: _pagerFor(g, hideWatched).first,
-                            more: _pagerFor(g, hideWatched).next,
-                            onOpen: widget.onOpenItem,
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
         ],
       ),
     );
@@ -392,33 +415,36 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     final logo = it == null ? null : api.logoUrl(it, maxWidth: 680);
     if (phoneLayout) return _phone(context, it, backdrop, logo);
     final narrow = MediaQuery.sizeOf(context).width < 1000;
-    return SizedBox(
-      height: narrow ? 370 : 450,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (backdrop != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: FractionallySizedBox(
-                widthFactor: 0.76,
-                heightFactor: 1,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 650),
-                  layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
-                  child: Image(
-                    key: ValueKey(backdrop.toString()),
-                    image: cachedImage(backdrop.toString()),
-                    width: double.infinity,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    return RepaintBoundary(
+      child: SizedBox(
+        height: narrow ? 370 : 450,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (backdrop != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: 0.76,
+                  heightFactor: 1,
+                  child: RepaintBoundary(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 650),
+                      layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
+                      child: Image(
+                        key: ValueKey(backdrop.toString()),
+                        image: cachedImage(backdrop.toString(), maxWidth: 1600),
+                        width: double.infinity,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
           BakedGradient(colors: [Ember.ground, Ember.ground, Ember.ground.withValues(alpha: 0)], stops: [0, 0.26, 0.66]),
           BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0.55), Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.22, 0.62, 1]),
           if (it != null)
@@ -484,7 +510,6 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                               decoration: BoxDecoration(
                                 color: i == _idx ? Ember.accent : Colors.white.withValues(alpha: 0.25),
                                 borderRadius: BorderRadius.circular(3),
-                                boxShadow: i == _idx ? [BoxShadow(color: Ember.accent.withValues(alpha: 0.7), blurRadius: 8)] : null,
                               ),
                             ),
                         ],
@@ -495,6 +520,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -516,7 +542,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                   layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
                   child: Image(
                     key: ValueKey(backdrop.toString()),
-                    image: cachedImage(backdrop.toString()),
+                    image: cachedImage(backdrop.toString(), maxWidth: 1600),
                     width: double.infinity,
                     height: double.infinity,
                     fit: BoxFit.cover,
@@ -628,25 +654,28 @@ class _CinemaStripCardState extends State<_CinemaStripCard> {
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
       onShowFocusHighlight: (v) => setState(() => _focused = v),
       onShowHoverHighlight: (v) => setState(() => _hovered = v),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: lit ? 1.03 : 1,
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOut,
-          child: AnimatedContainer(
+      child: RepaintBoundary(
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: lit ? 1.03 : 1,
             duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: lit ? Ember.white : Ember.raised.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: lit ? Ember.white : Colors.white.withValues(alpha: 0.1), width: 1.5),
-              boxShadow: [
-                if (lit) BoxShadow(color: Ember.accent.withValues(alpha: 0.42), blurRadius: 20, offset: const Offset(0, 6)),
-                BoxShadow(color: Colors.black.withValues(alpha: lit ? 0.5 : 0.28), blurRadius: lit ? 18 : 10, offset: const Offset(0, 4)),
-              ],
-            ),
-            child: Row(
+            curve: Curves.easeOut,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: lit ? Ember.white : Ember.raised.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: lit ? Ember.white : Colors.white.withValues(alpha: 0.1), width: 1.5),
+                boxShadow: lit
+                    ? [
+                        BoxShadow(color: Ember.accent.withValues(alpha: 0.42), blurRadius: 16, offset: const Offset(0, 6)),
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 14, offset: const Offset(0, 4)),
+                      ]
+                    : null,
+              ),
+              child: Row(
               children: [
                 Container(
                   width: 36,
@@ -683,6 +712,7 @@ class _CinemaStripCardState extends State<_CinemaStripCard> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
