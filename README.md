@@ -2,7 +2,7 @@
 
 **Turn your Jellyfin server into your own private cinema.**
 
-![Admit One — Cinema Home in Emerald Lounge](docs/screenshots/home.jpg)
+![Admit One — Cinema Home in Emerald Lounge](docs/screenshots/emerald-home.jpg)
 
 Most media apps feel like spreadsheets with movie posters. **Admit One** is built for movie night: an animated theater marquee when you walk in, a slot-machine **Spin Roulette** when you can't decide what to watch, simulated **24/7 Live Genre Channels** you can flip through mid-movie, **Double Features** with a classic 1957 *"Let's All Go to the Lobby"* intermission, **1-click 1080p/4K requests** via Seerr/Jellyseerr, and vintage **Collector's Ticket Stubs** for every film you finish.
 
@@ -14,13 +14,13 @@ Built from scratch in **Flutter** and powered by **[mpv](https://mpv.io)** for c
 
 ## 📸 Screenshots *(Emerald Lounge)*
 
-| **Explore & 5 TB Drive Gauge** | **Spin Roulette & Mood Presets** |
+| **Explore & Media Drive Gauge** | **Spin Roulette & Mood Presets** |
 | :---: | :---: |
-| ![Explore with Seerr discovery and live media drive gauge](docs/screenshots/explore.jpg) | ![Spin Roulette with Mood Presets and ClearLogo hero card](docs/screenshots/roulette.jpg) |
+| ![Explore with Seerr discovery and live media drive gauge](docs/screenshots/emerald-explore.jpg) | ![Spin Roulette with Mood Presets and ClearLogo hero card](docs/screenshots/emerald-roulette.jpg) |
 | **24/7 Live Genre Channels** | **4K HDR10 Detail & Stream Quality Badge** |
-| ![24/7 Live Genre Channels guide](docs/screenshots/channels.jpg) | ![Movie detail page with 4K HDR10 HEVC stream quality badge](docs/screenshots/detail.jpg) |
+| ![24/7 Live Genre Channels guide](docs/screenshots/emerald-channels.jpg) | ![Movie detail page with 4K HDR10 HEVC stream quality badge](docs/screenshots/emerald-detail.jpg) |
 | **Collector's Ticket Stubs Wall** | **Cinema Home & Continue Watching** |
-| ![Collector's Ticket Stubs Wall with stats badges](docs/screenshots/stubs.jpg) | ![Admit One Home screen](docs/screenshots/home.jpg) |
+| ![Collector's Ticket Stubs Wall with stats badges](docs/screenshots/emerald-stubs.jpg) | ![Admit One Home screen](docs/screenshots/emerald-home.jpg) |
 
 ### 🎨 Theme Showcase
 
