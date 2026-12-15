@@ -47,7 +47,24 @@ class UserData {
 
 /// One video, audio or subtitle track inside a file.
 class MediaStream {
-  const MediaStream({required this.index, required this.type, this.codec, this.language, this.title, this.displayTitle, this.channels, this.width, this.height, this.isDefault = false, this.isForced = false, this.isExternal = false, this.deliveryUrl});
+  const MediaStream({
+    required this.index,
+    required this.type,
+    this.codec,
+    this.language,
+    this.title,
+    this.displayTitle,
+    this.channels,
+    this.width,
+    this.height,
+    this.videoRange,
+    this.videoRangeType,
+    this.videoDoViTitle,
+    this.isDefault = false,
+    this.isForced = false,
+    this.isExternal = false,
+    this.deliveryUrl,
+  });
 
   final int index;
 
@@ -60,6 +77,9 @@ class MediaStream {
   final int? channels;
   final int? width;
   final int? height;
+  final String? videoRange;
+  final String? videoRangeType;
+  final String? videoDoViTitle;
   final bool isDefault;
   final bool isForced;
   final bool isExternal;
@@ -81,6 +101,9 @@ class MediaStream {
         channels: _int(j['Channels']),
         width: _int(j['Width']),
         height: _int(j['Height']),
+        videoRange: _as<String>(j['VideoRange']),
+        videoRangeType: _as<String>(j['VideoRangeType']),
+        videoDoViTitle: _as<String>(j['VideoDoViTitle']),
         isDefault: j['IsDefault'] == true,
         isForced: j['IsForced'] == true,
         isExternal: j['IsExternal'] == true,

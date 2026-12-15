@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api/api.dart';
 import '../cast/cast_screen.dart';
 import '../player/player_screen.dart';
+import '../utils/stream_quality.dart';
 import 'app_scope.dart';
 import 'settings.dart';
 
@@ -68,9 +69,11 @@ Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitra
   final converted = source.needsTranscoding ? api.transcodeUrl(source) : null;
   final url = converted ?? api.streamUrl(item.id, mediaSourceId: source.id, playSessionId: session);
   final transcoding = converted != null;
+  final qualityInfo = StreamQualityInfo.fromMediaSource(source, isTranscoding: transcoding, maxHeight: maxHeight);
   return PlayerStream(
     url: url.toString(),
     transcoding: transcoding,
+    qualityInfo: qualityInfo,
     audioIndex: audioStreamIndex ?? source.mediaStreams.where((s) => s.isAudio && s.isDefault).firstOrNull?.index,
     // The converted stream carries one audio track and no subtitles, so offer the server's own lists.
     audio: [for (final s in source.mediaStreams.where((s) => s.isAudio)) ServerTrack(index: s.index, label: _trackLabel(s))],
@@ -140,6 +143,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       subtitleLanguage: settings.subtitlesOn ? settings.preferredSubtitleLanguage : null,
       report: stream.report,
       transcoding: stream.transcoding,
+      qualityInfo: stream.qualityInfo,
       serverAudio: stream.audio,
       serverSubtitles: stream.subtitles,
       serverAudioIndex: stream.audioIndex,

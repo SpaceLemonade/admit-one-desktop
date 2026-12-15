@@ -461,6 +461,40 @@ void main() {
       expect(find.text('HOME'), findsOneWidget);
     });
 
+    testWidgets('quality chip shows 4K HDR10 · HEVC with accent highlight, 1080p · H.264 unhighlighted, and omits when missing', (tester) async {
+      final uhdMovie = {
+        ...movie(),
+        'MediaStreams': [
+          {'Index': 0, 'Type': 'Video', 'Codec': 'hevc', 'Width': 3840, 'Height': 2160, 'VideoRange': 'HDR', 'VideoRangeType': 'HDR10'},
+          {'Index': 1, 'Type': 'Audio', 'Channels': 6},
+        ],
+      };
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: client((r) => r.url.path == '/Items/m1' ? uhdMovie : []));
+      expect(find.text('4K HDR10 · HEVC'), findsOneWidget);
+      final uhdText = tester.widget<Text>(find.text('4K HDR10 · HEVC'));
+      expect(uhdText.style?.color, Ember.accent);
+
+      final hdMovie = {
+        ...movie(),
+        'MediaStreams': [
+          {'Index': 0, 'Type': 'Video', 'Codec': 'h264', 'Width': 1920, 'Height': 1080, 'VideoRange': 'SDR'},
+        ],
+      };
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: client((r) => r.url.path == '/Items/m1' ? hdMovie : []));
+      expect(find.text('1080p · H.264'), findsOneWidget);
+      final hdText = tester.widget<Text>(find.text('1080p · H.264'));
+      expect(hdText.style?.color, Ember.text);
+
+      final noStreamsMovie = {...movie(), 'MediaStreams': <Object>[]};
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: client((r) => r.url.path == '/Items/m1' ? noStreamsMovie : []));
+      expect(find.text('R'), findsOneWidget);
+      expect(find.textContaining('4K'), findsNothing);
+      expect(find.textContaining('1080p'), findsNothing);
+      expect(find.text('SD'), findsNothing);
+    });
+
     testWidgets('server down: says so and still shows what it was given', (tester) async {
       final c = client((_) => 500);
       await show(tester, TitleScreen(stub, play: player, trailer: trailer), client: c);

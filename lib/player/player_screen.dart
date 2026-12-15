@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -16,6 +17,7 @@ import '../app/form_factor.dart';
 import '../app/settings.dart';
 import '../screens/post_watch_screen.dart';
 import '../theme/ember.dart';
+import '../utils/stream_quality.dart';
 import 'live_players.dart';
 import 'picture_in_picture.dart';
 import 'sleep_timer.dart';
@@ -56,12 +58,13 @@ class ServerTrack {
 
 /// One way of playing the item: the address to open and how to report it.
 class PlayerStream {
-  const PlayerStream({required this.url, this.report, this.transcoding = false, this.audio = const [], this.subtitles = const [], this.audioIndex});
+  const PlayerStream({required this.url, this.report, this.transcoding = false, this.qualityInfo, this.audio = const [], this.subtitles = const [], this.audioIndex});
   final String url;
   final PlaybackReport? report;
 
   /// True when the server is converting the video (lower quality or an unsupported format).
   final bool transcoding;
+  final StreamQualityInfo? qualityInfo;
   final List<ServerTrack> audio;
   final List<ServerTrack> subtitles;
   final int? audioIndex;
@@ -103,6 +106,7 @@ class PlayerScreen extends StatefulWidget {
     this.onAudioDelayChanged,
     this.quality,
     this.transcoding = false,
+    this.qualityInfo,
     this.serverAudio = const [],
     this.serverSubtitles = const [],
     this.serverAudioIndex,
@@ -145,6 +149,7 @@ class PlayerScreen extends StatefulWidget {
 
   /// How the first stream is being played; see [PlayerStream].
   final bool transcoding;
+  final StreamQualityInfo? qualityInfo;
   final List<ServerTrack> serverAudio;
   final List<ServerTrack> serverSubtitles;
   final int? serverAudioIndex;
@@ -230,7 +235,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   late int _audioDelayMs = widget.audioDelayMs;
   late PlayerStream _stream = PlayerStream(
-      url: widget.url, report: widget.report, transcoding: widget.transcoding, audio: widget.serverAudio, subtitles: widget.serverSubtitles, audioIndex: widget.serverAudioIndex);
+      url: widget.url, report: widget.report, transcoding: widget.transcoding, qualityInfo: widget.qualityInfo, audio: widget.serverAudio, subtitles: widget.serverSubtitles, audioIndex: widget.serverAudioIndex);
   late int? _quality = widget.quality?.current;
   int? _serverSubtitle; // index of the server subtitle shown while converting
   bool _switching = false;
@@ -1202,21 +1207,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 left: side - 12,
                 right: side,
                 top: 12,
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(onPressed: _leave, tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 26, color: Ember.white)),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(widget.title.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 28)),
+                    Row(
+                      children: [
+                        IconButton(onPressed: _leave, tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 26, color: Ember.white)),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(widget.title.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.displayMedium?.copyWith(fontSize: 28)),
+                        ),
+                        if (_sleep != null) ...[
+                          Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
+                          const SizedBox(width: 6),
+                          Text(_sleepLabel, style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
+                          const SizedBox(width: 8),
+                        ],
+                        if (AppScope.of(context).settings.pictureInPicture)
+                          IconButton(onPressed: _enterPip, tooltip: 'Small window', icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 24, color: Ember.white)),
+                      ],
                     ),
-                    if (_sleep != null) ...[
-                      Icon(Icons.bedtime_rounded, size: 18, color: Ember.textMuted),
-                      const SizedBox(width: 6),
-                      Text(_sleepLabel, style: TextStyle(fontFamily: Ember.textFont, fontSize: 13, color: Ember.textMuted)),
-                      const SizedBox(width: 8),
-                    ],
-                    if (AppScope.of(context).settings.pictureInPicture)
-                      IconButton(onPressed: _enterPip, tooltip: 'Small window', icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 24, color: Ember.white)),
+                    if (_stream.qualityInfo != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12, top: 4),
+                        child: IgnorePointer(child: StreamQualityPill(info: _stream.qualityInfo!)),
+                      ),
                   ],
                 ),
               ),
@@ -1299,9 +1315,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Widget _controlBar(BuildContext context) {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Container(
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_stream.qualityInfo != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(40, 24, 40, 32),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Ember.groundDeep.withValues(alpha: 0.55), Colors.transparent],
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    StreamQualityPill(info: _stream.qualityInfo!),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
         padding: const EdgeInsets.fromLTRB(40, 70, 40, 22),
         decoration: BoxDecoration(
           gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Ember.groundDeep.withValues(alpha: 0.9)]),
@@ -1393,6 +1436,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           },
         ),
       ),
+    ),
+      ],
     );
   }
 
@@ -1584,6 +1629,64 @@ class _CtlState extends State<_Ctl> {
                 ],
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Frosted-glass pill badge showing live stream quality and playback mode in the player OSD.
+class StreamQualityPill extends StatelessWidget {
+  const StreamQualityPill({super.key, required this.info});
+
+  final StreamQualityInfo info;
+
+  static const Color directPlayDotColor = Color(0xFF22C55E);
+  static const Color transcodeDotColor = Color(0xFFF59E0B);
+
+  @override
+  Widget build(BuildContext context) {
+    final dotColor = info.isTranscode ? transcodeDotColor : directPlayDotColor;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: Ember.groundDeep.withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: dotColor,
+                  boxShadow: [BoxShadow(color: dotColor.withValues(alpha: 0.55), blurRadius: 6)],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  info.osdLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: Ember.textFont,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Ember.white,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -11,6 +11,7 @@ import '../app/transitions.dart';
 import '../app/playback.dart';
 import '../app/trailers.dart';
 import '../theme/ember.dart';
+import '../utils/stream_quality.dart';
 import '../widgets/baked_gradient.dart';
 import '../widgets/ember_button.dart';
 import '../widgets/media_row.dart';
@@ -211,17 +212,13 @@ class _TitleScreenState extends State<TitleScreen> {
     final remaining = resumable && _item.runTime != null ? _item.runTime! - data!.position : null;
     final played = data?.played ?? false;
     final favourite = data?.isFavorite ?? false;
-    final video = _item.mediaStreams.where((s) => s.isVideo).firstOrNull;
+    final quality = StreamQualityInfo.fromItem(_item);
+    final qualityLabel = quality.detailLabel;
     final audio = _item.mediaStreams.where((s) => s.isAudio).fold<int>(0, (m, s) => (s.channels ?? 0) > m ? s.channels! : m);
     final meta = <String>[
       if (_item.productionYear != null) '${_item.productionYear}',
       if (_item.runTime != null && !_isSeries) _runtime(_item.runTime!),
       if (_isSeries && _seasons.isNotEmpty) '${_seasons.where((s) => (s.indexNumber ?? 1) > 0).length} season${_seasons.where((s) => (s.indexNumber ?? 1) > 0).length == 1 ? '' : 's'}',
-    ];
-    final badges = <String>[
-      if (_item.officialRating != null) _item.officialRating!,
-      if (video != null) (video.width ?? 0) >= 3800 ? '4K' : ((video.width ?? 0) >= 1900 ? 'HD' : 'SD'),
-      if (audio >= 6) audio == 8 ? '7.1' : '5.1',
     ];
 
     final phone = phoneLayout;
@@ -255,12 +252,9 @@ class _TitleScreenState extends State<TitleScreen> {
                 Text(_item.communityRating!.toStringAsFixed(1), style: t.bodyLarge!.copyWith(color: Ember.white, fontWeight: FontWeight.w700)),
               ],
             ),
-          for (final b in badges)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(border: Border.all(color: Ember.textMuted), borderRadius: BorderRadius.circular(4)),
-              child: Text(b, style: t.bodyMedium!.copyWith(color: Ember.text, fontWeight: FontWeight.w700, fontSize: 12)),
-            ),
+          if (_item.officialRating != null) _MetaChip(label: _item.officialRating!, textStyle: t.bodyMedium!),
+          if (qualityLabel.isNotEmpty) _MetaChip(label: qualityLabel, highlighted: quality.is4K, textStyle: t.bodyMedium!),
+          if (audio >= 6) _MetaChip(label: audio == 8 ? '7.1' : '5.1', textStyle: t.bodyMedium!),
         ],
       ),
       if (_item.genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_item.genres.take(4).join('  ·  '), style: t.bodyMedium!.copyWith(color: Ember.textMuted))),
@@ -544,6 +538,34 @@ class _EpisodeTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _MetaChip extends StatelessWidget {
+  const _MetaChip({required this.label, required this.textStyle, this.highlighted = false});
+
+  final String label;
+  final TextStyle textStyle;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: highlighted ? 8 : 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: highlighted ? Ember.accent.withValues(alpha: 0.14) : null,
+        border: Border.all(color: highlighted ? Ember.accent.withValues(alpha: 0.65) : Ember.textMuted),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: textStyle.copyWith(
+          color: highlighted ? Ember.accent : Ember.text,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
+      ),
     );
   }
 }
