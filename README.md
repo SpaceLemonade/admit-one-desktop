@@ -57,6 +57,16 @@ Prebuilt release packages for **Linux (`tar.gz`)**, **Windows (`zip`)**, **macOS
 **Android (`apk`)** are published on the [Releases](https://github.com/SpaceLemonade/admit-one-desktop/releases)
 page alongside `SHA256SUMS.txt`.
 
+### Quick Install Guides
+
+- **Linux / Windows / macOS:** Download the archive for your OS from [Releases](https://github.com/SpaceLemonade/admit-one-desktop/releases), extract it, and run `admit-one` (on Linux, make sure `mpv` is installed from your distro's package manager).
+- **Android Phone:** Download `admit-one-android.apk` from [Releases](https://github.com/SpaceLemonade/admit-one-desktop/releases), tap it, and allow *"Install unknown apps"* for your browser when prompted.
+- **Android TV / Google TV / Fire TV (Sideloading):**
+  1. On your TV, go to **Settings → System → About** and click **Android TV OS build** 7 times to unlock **Developer Options**.
+  2. Install the free **Downloader** app (by AFTVnews) from the Play Store / Amazon Appstore, then allow **Settings → Apps → Security & restrictions → Unknown sources** for **Downloader**.
+  3. Open **Downloader**, enter the direct `admit-one-android.apk` URL from our [Releases](https://github.com/SpaceLemonade/admit-one-desktop/releases) page, and click **Install** — or push from your computer over Wi-Fi with `adb connect <TV_IP>:5555 && adb install admit-one-android.apk`.
+- **Samsung Tizen & LG webOS Smart TVs:** See [**Admit One TV**](https://github.com/SpaceLemonade/admit-one-tv) for the dedicated remote-first TV web app with step-by-step Samsung Developer Mode, TizenBrew, and LG webOS install guides.
+
 ### Build from Source
 
 #### Prerequisites
