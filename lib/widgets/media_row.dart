@@ -149,8 +149,8 @@ class _MediaRowState extends State<MediaRow> with AutomaticKeepAliveClientMixin 
       setState(() => _shown = saved);
       _checkAfterLayout();
       // Development aid: ADMITONE_TIMING=1 prints when each row first has something to show.
-      // ignore: avoid_print
       if (Platform.environment['ADMITONE_TIMING'] == '1') {
+        // ignore: avoid_print
         print(
           'ROW ${sinceStart.elapsedMilliseconds} ms: ${widget.title} (${fromCache ? 'saved copy' : 'from the server'}, ${saved.length} items)',
         );

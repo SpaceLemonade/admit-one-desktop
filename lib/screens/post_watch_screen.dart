@@ -18,7 +18,7 @@ import 'title_screen.dart';
 
 /// Post-Watch Recommendations: shown after a movie or the last episode of a series finishes
 /// naturally, offering similar titles from Seerr/TMDB for 1-click Request & Add alongside the
-/// live 5 TB Media Drive gauge.
+/// live Media Drive gauge.
 class PostWatchScreen extends StatefulWidget {
   const PostWatchScreen({
     super.key,

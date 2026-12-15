@@ -352,11 +352,11 @@ class _StubCardState extends State<_StubCard> {
     final isFav = film.userData?.isFavorite ?? false;
     final playCount = film.userData?.playCount ?? 0;
     final stampText = (isFav && playCount > 1)
-        ? '★ FAV · ${playCount}×'
+        ? '★ FAV · $playCount×'
         : isFav
         ? '★ FAVORITE'
         : playCount > 1
-        ? 'SEEN ${playCount}×'
+        ? 'SEEN $playCount×'
         : null;
 
     return Semantics(

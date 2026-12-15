@@ -22,10 +22,10 @@ class CastPlan {
     final video = source.mediaStreams.where((s) => s.isVideo).firstOrNull;
     final sourceIsHevc = const {'hevc', 'h265'}.contains((video?.codec ?? '').toLowerCase());
     final subtitles = [
-      for (final s in source.mediaStreams.where((s) => s.isSubtitle && isTextSubtitle(s.codec)))
+      for (final s in source.mediaStreams.where((s) => s.isSubtitle && s.isTextSubtitle))
         CastSubtitle(
           streamIndex: s.index,
-          label: s.displayTitle ?? [if (s.title != null) s.title!, if (s.language != null) s.language!.toUpperCase()].join('  ·  '),
+          label: s.trackLabel,
           language: s.language,
           url: api.subtitleUrl(itemId, mediaSourceId: source.id, streamIndex: s.index, format: 'vtt').toString(),
         ),
@@ -71,7 +71,7 @@ class CastSubtitle {
 }
 
 /// Text subtitles can be fetched as a file; picture-based ones (PGS, DVD) cannot.
-bool isTextSubtitle(String? codec) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'}.contains((codec ?? '').toLowerCase());
+bool isTextSubtitle(String? codec) => MediaStream.isTextSubtitleCodec(codec);
 
 /// The subtitle to start with: none unless [language] is given; then a track in that language
 /// (a full one before a "forced" signs-only one), else nothing.
@@ -133,9 +133,8 @@ Map<String, dynamic> castProfile({required bool hevc, int? maxStreamingBitrate, 
           ],
         },
     ],
-    // Subtitles are not shown yet. They are declared as something the device can be handed
-    // separately, because otherwise the server converts the whole film just to burn in a default
-    // subtitle track.
+    // Text subtitles are declared as External so the device receives WebVTT tracks without forcing
+    // the server to transcode and burn them into the video stream.
     'SubtitleProfiles': [
       for (final format in ['vtt', 'srt', 'subrip', 'ass', 'ssa']) {'Format': format, 'Method': 'External'},
       for (final format in ['vtt', 'srt', 'subrip', 'ass', 'ssa', 'pgs', 'pgssub', 'dvdsub', 'dvbsub', 'sub', 'mov_text']) {'Format': format, 'Method': 'Embed'},

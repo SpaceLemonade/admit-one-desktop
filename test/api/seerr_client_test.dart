@@ -286,7 +286,7 @@ void main() {
     });
   });
 
-  group('SeerrClient Phase 2 onboarding, config & Radarr 4K', () {
+  group('SeerrClient onboarding, config & Radarr 4K', () {
     test('statusMeta maps status 3 to Requested and 2 to Pending', () {
       expect(SeerrClient.statusMeta(5)?.text, 'In Library');
       expect(SeerrClient.statusMeta(4)?.text, 'Partial');
@@ -329,6 +329,7 @@ void main() {
         httpClient: MockClient((r) async {
           expect(r.url.path, '/api/v1/settings/main');
           if (r.url.host == 'down.example.com') throw const SocketException('unreachable');
+          if (r.url.host == 'tls.example.com') throw const TlsException('bad cert');
           if (r.url.host == 'notfound.example.com') return http.Response('', 404);
           if (r.headers['X-Api-Key'] != 'good-key') return http.Response('', 403);
           return http.Response(jsonEncode({'applicationTitle': 'Seerr'}), 200);
@@ -341,6 +342,7 @@ void main() {
       expect(await seerr.testConnection('http://192.168.0.10:5055', 'bad-key'), contains('Invalid Seerr API key'));
       expect(await seerr.testConnection('http://notfound.example.com:5055', 'good-key'), contains('not found'));
       expect(await seerr.testConnection('http://down.example.com:5055', 'good-key'), contains("Can't reach Seerr"));
+      expect(await seerr.testConnection('https://tls.example.com:8443', 'good-key'), contains('TLS error'));
     });
 
     test('saveConfig and clearConfig persist to DisplayPreferences while preserving theme keys', () async {

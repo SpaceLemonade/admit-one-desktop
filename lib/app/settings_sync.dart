@@ -98,12 +98,9 @@ class SettingsSync {
         }
         if (changed.containsKey('theme')) {
           // the record is read first and only the theme's values replaced, so anything else in it stays
-          final record = Map<String, dynamic>.of(await api.displayPreferences(Settings.themeRecord, Settings.themeRecord));
-          final prefs = record['CustomPrefs'];
-          record['CustomPrefs'] = {if (prefs is Map) ...prefs, ...settings.themePrefs};
-          record['Id'] ??= Settings.themeRecord;
-          record['Client'] ??= Settings.themeRecord;
-          await api.updateDisplayPreferences(Settings.themeRecord, Settings.themeRecord, record);
+          await api.patchDisplayPreferences(Settings.themeRecord, Settings.themeRecord, (prefs) {
+            prefs.addAll(settings.themePrefs);
+          });
         }
         if (identical(client.value, api)) settings.markSent(changed);
       } while (_again || settings.unsent.isNotEmpty);

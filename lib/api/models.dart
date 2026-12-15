@@ -91,6 +91,16 @@ class MediaStream {
   bool get isAudio => type == 'Audio';
   bool get isSubtitle => type == 'Subtitle';
 
+  static const textSubtitleCodecs = {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'};
+
+  /// True for text subtitle codecs that can be served as standalone files (picture-based ones like PGS/DVD cannot).
+  static bool isTextSubtitleCodec(String? codec) => textSubtitleCodecs.contains((codec ?? '').toLowerCase());
+
+  bool get isTextSubtitle => isTextSubtitleCodec(codec);
+
+  /// Human-friendly track label for menus.
+  String get trackLabel => displayTitle ?? [?title, ?language?.toUpperCase()].join('  ·  ');
+
   factory MediaStream.fromJson(Map<String, dynamic> j) => MediaStream(
         index: _int(j['Index']) ?? 0,
         type: _as<String>(j['Type']) ?? '',

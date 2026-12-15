@@ -66,11 +66,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     SchedulerBinding.instance.addTimingsCallback(record);
     for (var pass = 0; pass < 2; pass++) {
+      if (!mounted) break;
       await _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(seconds: 12), curve: Curves.linear);
+      if (!mounted) break;
       await _scroll.animateTo(0, duration: const Duration(seconds: 6), curve: Curves.linear);
     }
     await Future<void>.delayed(const Duration(seconds: 1));
     SchedulerBinding.instance.removeTimingsCallback(record);
+    if (!mounted) return;
     String stat(List<double> v) {
       final s = [...v]..sort();
       double pct(double p) => s[((s.length - 1) * p).round()];
@@ -291,7 +294,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     _timer?.cancel();
     if (widget.pool.length < 2) return;
     _timer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!mounted || widget.pool.length < 2 || !TickerMode.of(context)) return;
+      if (!mounted || widget.pool.length < 2 || !TickerMode.valuesOf(context).enabled) return;
       setState(() => _idx = (_idx + 1) % widget.pool.length);
     });
   }
@@ -411,6 +414,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                     fit: BoxFit.cover,
                     alignment: Alignment.topCenter,
                     gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
               ),
@@ -510,7 +514,16 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 600),
                   layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
-                  child: Image(key: ValueKey(backdrop.toString()), image: cachedImage(backdrop.toString()), width: double.infinity, height: double.infinity, fit: BoxFit.cover, alignment: Alignment.topCenter, gaplessPlayback: true),
+                  child: Image(
+                    key: ValueKey(backdrop.toString()),
+                    image: cachedImage(backdrop.toString()),
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 ),
               BakedGradient(vertical: true, colors: [Ember.ground.withValues(alpha: 0), Ember.ground.withValues(alpha: 0), Ember.ground], stops: [0, 0.55, 1]),
             ],

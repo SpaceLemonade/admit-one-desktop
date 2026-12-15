@@ -61,7 +61,7 @@ void main() {
       expect(play.start, const Duration(minutes: 2));
 
       final r = await HttpClient().postUrl(Uri.parse('$server/Sessions/${seen.single.id}/Playing/Pause'));
-      r.headers.set('Authorization', 'MediaBrowser Client="Admit One", Device="Admit One remote sender", DeviceId="admit-one-remote-sender", Version="0.1", Token="$token"');
+      r.headers.set('Authorization', 'MediaBrowser Client="Admit One", Device="Admit One remote sender", DeviceId="admit-one-remote-sender", Version="1.0.0", Token="$token"');
       expect((await r.close()).statusCode, inInclusiveRange(200, 299));
       await until(() => got.whereType<RemotePlaystate>().isNotEmpty, 'the Pause command arrives');
       expect(got.whereType<RemotePlaystate>().single.command, 'Pause');

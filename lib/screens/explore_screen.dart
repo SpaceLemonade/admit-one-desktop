@@ -15,7 +15,7 @@ import '../widgets/seerr_shelf.dart';
 import '../widgets/top_bar.dart';
 
 /// Explore ("Coming Attractions"): browse, search and request movies & TV shows via Seerr,
-/// alongside a live 5 TB Media Drive storage gauge.
+/// alongside a live Media Drive storage gauge.
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({
     super.key,

@@ -61,7 +61,7 @@ class _PosterCardState extends State<PosterCard> {
     final total = widget.item.runTimeTicks;
     final pos = widget.item.userData?.playbackPositionTicks;
     if (total == null || pos == null || pos <= 0 || total <= pos) return null;
-    final leftMin = ((total - pos) / 600000000).round();
+    final leftMin = ((total - pos) / (60 * ticksPerSecond)).round();
     if (leftMin < 1) return null;
     return leftMin >= 60 ? '${leftMin ~/ 60}h ${leftMin % 60}m left' : '${leftMin}m left';
   }

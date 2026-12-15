@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/seerr_client.dart';
 import '../theme/ember.dart';
 
-/// Live 5 TB Media Drive storage gauge bar (amber > 82%, red > 92%).
+/// Live Media Drive storage gauge bar (amber >= 82%, red >= 92%).
 class DriveGauge extends StatelessWidget {
   const DriveGauge({super.key, required this.storage, this.loading = false});
 

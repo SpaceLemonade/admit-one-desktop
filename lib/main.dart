@@ -167,7 +167,7 @@ class _AdmitOneAppState extends State<AdmitOneApp> {
   }
 }
 
-/// Development aid: ADMITONE_FRAMES_MS=<n> changes which frames ADMITONE_FRAMES=1 prints (default:
+/// Development aid: `ADMITONE_FRAMES_MS=<n>` changes which frames `ADMITONE_FRAMES=1` prints (default:
 /// over 16.7 ms; 0 prints every frame, to see how many fit a 120 Hz screen's 8.3 ms).
 final double _slowFrameMs = double.tryParse(Platform.environment['ADMITONE_FRAMES_MS'] ?? '') ?? 16.7;
 
@@ -507,9 +507,7 @@ class _ShellState extends State<_Shell> {
           CastButton(onOpenRemote: _openCastRemote),
           const SizedBox(width: 6),
           UserMenu(
-            onStubs: () => _nav.currentState!.push(
-              MaterialPageRoute<void>(builder: (_) => StubsScreen(active: _routes.activeTab, onTopBar: _goTo, onOpenItem: _openItem)),
-            ),
+            onStubs: _openStubs,
             onSettings: () => _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
           ),
         ],

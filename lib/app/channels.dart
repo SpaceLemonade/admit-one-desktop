@@ -120,7 +120,7 @@ class LiveGuide {
       includeItemTypes: const ['Movie'],
       fields: const ['RunTimeTicks', 'ProductionYear', 'OfficialRating'],
     );
-    final movies = res.items.where((it) => it.isMovie && (it.runTimeTicks ?? 0) > 6000000000).toList();
+    final movies = res.items.where((it) => it.isMovie && (it.runTimeTicks ?? 0) > 600 * ticksPerSecond).toList();
     if (movies.isEmpty) return const [];
     final ordered = seededShuffle(movies, hashStr(key));
     _cache[key] = ordered;
@@ -185,7 +185,7 @@ class LiveGuide {
 
 /// Endless feeder of subsequent movies in a [LiveSlot]'s lineup once the first batch ends.
 class LiveLineupFeed {
-  LiveLineupFeed(this._lineup, int startIndex) : _cursor = startIndex;
+  LiveLineupFeed(this._lineup, int startIndex) : _cursor = _lineup.isEmpty ? 0 : startIndex % _lineup.length;
 
   final List<BaseItem> _lineup;
   int _cursor;

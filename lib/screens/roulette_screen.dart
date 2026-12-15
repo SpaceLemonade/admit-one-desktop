@@ -71,7 +71,6 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
   late final Animation<double> _offset = CurvedAnimation(parent: _spin, curve: const Cubic(0.22, 0.34, 0.12, 1));
   static const _longSpin = Duration(milliseconds: 5200), _shortSpin = Duration(milliseconds: 3800);
   double _lastValue = 0;
-  double _speed = 0; // reel travel in the last frame, in logical pixels (for the motion blur)
   List<BaseItem> _reel = const [];
   bool _landed = false;
   String? _problem; // shown in place of the result when there is nothing to show
@@ -268,7 +267,6 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
     } catch (_) {}
     if (!mounted) return;
     _lastValue = 0;
-    _speed = 0;
     _spin.duration = duration;
     await _spin.forward(from: 0).orCancel.catchError((_) {});
     if (mounted && _spin.isCompleted) setState(() => _landed = true);
@@ -447,7 +445,7 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
           const SizedBox(height: 6),
           Expanded(
             child: _mode == RouletteMode.channels
-                ? _channels(context)
+                ? ChannelsView(onOpenItem: widget.onOpenItem)
                 : Column(
                     children: [
                       _reelView(context),
@@ -687,11 +685,15 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                               height: _posterH,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(5),
-                                child: Image(
-                                  image: cachedImage(api.posterUrl(it, maxHeight: _posterPixels).toString()),
-                                  fit: BoxFit.cover,
-                                  gaplessPlayback: true,
-                                ),
+                                child: switch (api.posterUrl(it, maxHeight: _posterPixels)) {
+                                  final url? => Image(
+                                      image: cachedImage(url.toString()),
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                      errorBuilder: (_, _, _) => ColoredBox(color: Ember.raised),
+                                    ),
+                                  null => ColoredBox(color: Ember.raised),
+                                },
                               ),
                             ),
                           ),
@@ -700,9 +702,9 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
                   ),
                   builder: (context, reel) {
                     final travel = _winner * step;
-                    _speed = ((_offset.value - _lastValue) * travel).abs();
+                    final speed = ((_offset.value - _lastValue) * travel).abs();
                     _lastValue = _offset.value;
-                    final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (_speed * 0.18).clamp(0.0, 8.0);
+                    final blur = Platform.environment['ADMITONE_NO_SPIN_BLUR'] == '1' ? 0.0 : (speed * 0.18).clamp(0.0, 8.0);
                     final moved = Transform.translate(offset: Offset(centre - _offset.value * travel, 15), child: reel);
                     return OverflowBox(
                       alignment: Alignment.topLeft,
@@ -759,8 +761,6 @@ class _RouletteScreenState extends State<RouletteScreen> with SingleTickerProvid
       ],
     ),
   );
-
-  Widget _channels(BuildContext context) => ChannelsView(onOpenItem: widget.onOpenItem);
 
   Widget _resultPanel(BuildContext context) {
     final it = _result!;
@@ -1036,7 +1036,14 @@ class _Feature extends StatelessWidget {
                     border: Border.all(color: Ember.line),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: poster == null ? null : Image(image: cachedImage(poster.toString()), fit: BoxFit.cover, gaplessPlayback: true),
+                  child: poster == null
+                      ? null
+                      : Image(
+                          image: cachedImage(poster.toString()),
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
                 ),
                 SizedBox(width: phoneLayout ? 14 : 18),
                 Expanded(
@@ -1103,7 +1110,13 @@ class Intermission extends StatelessWidget {
             border: Border.all(color: next ? Ember.white : Ember.line, width: next ? 3 : 1),
           ),
           clipBehavior: Clip.antiAlias,
-          child: url == null ? null : Image(image: cachedImage(url.toString()), fit: BoxFit.cover),
+          child: url == null
+              ? null
+              : Image(
+                  image: cachedImage(url.toString()),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
         ),
       );
     }

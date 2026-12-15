@@ -3,7 +3,7 @@ import 'dart:io';
 
 import '../api/api.dart';
 
-/// Carrying a double feature on (docs/admit-one-rules.md, Double feature): an evening is saved on
+/// Carrying a double feature on: an evening is saved on
 /// this computer, per server and user, at every stage, so leaving it (Esc, or the app being closed)
 /// doesn't lose it: Roulette then offers to carry it on. It is forgotten when the second film is
 /// done, when Spin again or End the evening is chosen, when a new evening starts, when the account

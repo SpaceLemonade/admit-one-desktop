@@ -103,7 +103,7 @@ void main() {
       final r = await c.authenticateByName('Me', 'pw');
       expect(seen.single.method, 'POST');
       expect(seen.single.url.path, '/Users/AuthenticateByName');
-      expect(seen.single.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="den-pc", DeviceId="dev1", Version="0.1"');
+      expect(seen.single.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="den-pc", DeviceId="dev1", Version="1.0.0"');
       expect(jsonDecode(seen.single.body), {'Username': 'Me', 'Pw': 'pw'});
       expect(r.userName, 'Me');
       expect(c.session!.accessToken, 'newtok');
@@ -156,7 +156,7 @@ void main() {
       expect(await c.quickConnectEnabled(), isTrue);
       final q = await c.quickConnectInitiate();
       expect(seen.last.method, 'POST');
-      expect(seen.last.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="den-pc", DeviceId="dev1", Version="0.1"', reason: 'the device says who it is; there is no token yet');
+      expect(seen.last.headers['Authorization'], 'MediaBrowser Client="Admit One", Device="den-pc", DeviceId="dev1", Version="1.0.0"', reason: 'the device says who it is; there is no token yet');
       expect([q.code, q.secret, q.authenticated], ['482913', 's3cret', false]);
       expect((await c.quickConnectState(q.secret)).authenticated, isFalse);
       expect(seen.last.url.queryParameters, {'secret': 's3cret'});

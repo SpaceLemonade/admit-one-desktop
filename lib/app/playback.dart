@@ -53,8 +53,6 @@ Future<void> openCastRemote(NavigatorState navigator) async {
   }
 }
 
-String _trackLabel(MediaStream s) => s.displayTitle ?? [if (s.title != null) s.title!, if (s.language != null) s.language!.toUpperCase()].join('  ·  ');
-
 /// One way of playing [item]: the original file when [maxBitrate] is null (or the server allows it
 /// at that cap), otherwise a stream the server converts on the fly.
 Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitrate, int? audioStreamIndex}) async {
@@ -76,10 +74,10 @@ Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitra
     qualityInfo: qualityInfo,
     audioIndex: audioStreamIndex ?? source.mediaStreams.where((s) => s.isAudio && s.isDefault).firstOrNull?.index,
     // The converted stream carries one audio track and no subtitles, so offer the server's own lists.
-    audio: [for (final s in source.mediaStreams.where((s) => s.isAudio)) ServerTrack(index: s.index, label: _trackLabel(s))],
+    audio: [for (final s in source.mediaStreams.where((s) => s.isAudio)) ServerTrack(index: s.index, label: s.trackLabel)],
     subtitles: [
-      for (final s in source.mediaStreams.where((s) => s.isSubtitle && _textSubtitle(s)))
-        ServerTrack(index: s.index, label: _trackLabel(s), url: api.subtitleUrl(item.id, mediaSourceId: source.id, streamIndex: s.index).toString()),
+      for (final s in source.mediaStreams.where((s) => s.isSubtitle && s.isTextSubtitle))
+        ServerTrack(index: s.index, label: s.trackLabel, url: api.subtitleUrl(item.id, mediaSourceId: source.id, streamIndex: s.index).toString()),
     ],
     report: PlaybackReport(
       itemId: item.id,
@@ -90,9 +88,6 @@ Future<PlayerStream?> _resolve(JellyfinClient api, BaseItem item, {int? maxBitra
     ),
   );
 }
-
-/// Text subtitles can be fetched as a file; picture-based ones (PGS, DVD) cannot.
-bool _textSubtitle(MediaStream s) => const {'subrip', 'srt', 'ass', 'ssa', 'vtt', 'webvtt', 'mov_text', 'text'}.contains((s.codec ?? '').toLowerCase());
 
 /// The player for [item], ready to push, for a programme of several titles (see programme.dart):
 /// [bumper] says whether the Intros bumper may play first (still only before a film started from
@@ -167,7 +162,7 @@ Future<Route<void>?> _playerRoute(JellyfinClient api, NavigatorState navigator, 
       onNext: programmeNext ?? (next == null
           ? null
           : () async {
-              final route = await _playerRoute(api, navigator, settings, next!, fromStart: true);
+              final route = await _playerRoute(api, navigator, settings, next, fromStart: true);
               if (route != null && navigator.mounted) await navigator.pushReplacement(route);
             }),
     ),

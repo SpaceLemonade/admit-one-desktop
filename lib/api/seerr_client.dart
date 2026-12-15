@@ -355,10 +355,14 @@ class SeerrClient {
       );
     } on TimeoutException {
       return 'Seerr took too long to respond at $cleanBase.';
-    } on SocketException {
+    } on TlsException catch (e) {
+      return 'TLS error connecting to $cleanBase (${e.message}).';
+    } on IOException {
       return "Can't reach Seerr at $cleanBase.";
     } on http.ClientException {
       return "Can't reach Seerr at $cleanBase.";
+    } on FormatException {
+      return 'Enter a valid Seerr / Jellyseerr URL (e.g. http://192.168.0.10:5055).';
     }
 
     if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -431,20 +435,8 @@ class SeerrClient {
     _notifyConfigChanged();
   }
 
-  Future<void> _updateDisplayPrefs(void Function(Map<String, dynamic> prefs) mutate) async {
-    final existing = await api.displayPreferences('admitone', 'admitone');
-    final record = Map<String, dynamic>.of(existing);
-    final rawPrefs = record['CustomPrefs'];
-    final prefs = <String, dynamic>{
-      if (rawPrefs is Map)
-        for (final entry in rawPrefs.entries) '${entry.key}': entry.value,
-    };
-    mutate(prefs);
-    record['CustomPrefs'] = prefs;
-    record['Id'] ??= 'admitone';
-    record['Client'] ??= 'admitone';
-    await api.updateDisplayPreferences('admitone', 'admitone', record);
-  }
+  Future<void> _updateDisplayPrefs(void Function(Map<String, dynamic> prefs) mutate) =>
+      api.patchDisplayPreferences('admitone', 'admitone', mutate);
 
   Future<({int statusCode, String text})> _sendRaw(
     String method,
@@ -485,10 +477,12 @@ class SeerrClient {
       );
     } on TimeoutException {
       throw SeerrException('timeout', 'Seerr took too long to answer.');
-    } on SocketException {
+    } on IOException {
       throw SeerrException('network', "Can't reach Seerr at $base");
     } on http.ClientException {
       throw SeerrException('network', "Can't reach Seerr at $base");
+    } on FormatException {
+      throw SeerrException('config', 'Invalid Seerr URL: $base');
     }
 
     final text = res.text;

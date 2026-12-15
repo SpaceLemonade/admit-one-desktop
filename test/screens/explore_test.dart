@@ -11,6 +11,7 @@ import 'package:admit_one/screens/title_screen.dart';
 import 'package:admit_one/theme/ember.dart';
 import 'package:admit_one/widgets/drive_gauge.dart';
 import 'package:admit_one/widgets/seerr_modal.dart';
+import 'package:admit_one/widgets/seerr_setup.dart';
 import 'package:admit_one/widgets/seerr_shelf.dart';
 import 'package:admit_one/widgets/top_bar.dart';
 import 'package:flutter/material.dart';
@@ -367,6 +368,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.showExplore, isFalse);
     expect(navLog, [TopBarItem.home]);
+  });
+
+  test('SeerrSetupController distinguishes Seerr TLS failures from Jellyfin save failures', () async {
+    final jfOk = jfClient(hasKey: false);
+    final tlsSeerr = SeerrClient(
+      jfOk,
+      httpClient: MockClient((_) async => throw const TlsException('handshake failed')),
+    );
+    final tlsCtrl = SeerrSetupController(tlsSeerr)
+      ..urlController.text = 'https://seerr.example.com'
+      ..keyController.text = 'k';
+    addTearDown(tlsCtrl.dispose);
+
+    expect(await tlsCtrl.connectAndSave(), isFalse);
+    expect(tlsCtrl.error, contains('TLS error'));
+    expect(tlsCtrl.error, isNot(contains('Connected to Seerr')));
+
+    final jfFail = JellyfinClient(
+      serverUrl: 'http://pi:8096',
+      deviceId: 'dev1',
+      accessToken: 'tok',
+      userId: 'u1',
+      httpClient: MockClient((r) async {
+        if (r.url.path == '/DisplayPreferences/admitone' && r.method == 'POST') {
+          return http.Response('', 500);
+        }
+        return http.Response(jsonEncode({'CustomPrefs': {}}), 200);
+      }),
+    );
+    final okSeerr = seerrMock(jfFail, expectedKey: 'k');
+    final saveFailCtrl = SeerrSetupController(okSeerr)
+      ..urlController.text = 'http://pi:5055'
+      ..keyController.text = 'k';
+    addTearDown(saveFailCtrl.dispose);
+
+    expect(await saveFailCtrl.connectAndSave(), isFalse);
+    expect(saveFailCtrl.error, "Connected to Seerr, but couldn't save settings to Jellyfin.");
   });
 
   testWidgets('ExploreScreen renders shelves, REQUESTED badge, DriveGauge, search + Clear, and TV/Movie modals', (tester) async {

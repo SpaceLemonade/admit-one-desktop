@@ -527,6 +527,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         });
         q.onChanged?.call(maxBitrate);
         await _openFeature(at: position);
+      } else if (_stream.report != null) {
+        _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) => _reportProgress());
       }
     } catch (_) {
       if (mounted) {

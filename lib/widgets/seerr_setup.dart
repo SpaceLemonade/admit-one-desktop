@@ -102,16 +102,25 @@ class SeerrSetupController extends ChangeNotifier {
     _busy = true;
     _error = null;
     notifyListeners();
+    final String? err;
     try {
-      final err = await seerr.testConnection(normalizedUrl, key);
+      err = await seerr.testConnection(normalizedUrl, key);
+    } on Object {
       if (_disposed) return false;
-      if (err != null) {
-        _busy = false;
-        _error = err;
-        notifyListeners();
-        return false;
-      }
-      urlController.text = normalizedUrl;
+      _busy = false;
+      _error = "Can't reach Seerr at $normalizedUrl.";
+      notifyListeners();
+      return false;
+    }
+    if (_disposed) return false;
+    if (err != null) {
+      _busy = false;
+      _error = err;
+      notifyListeners();
+      return false;
+    }
+    urlController.text = normalizedUrl;
+    try {
       await seerr.saveConfig(normalizedUrl, key);
       if (_disposed) return false;
       _busy = false;

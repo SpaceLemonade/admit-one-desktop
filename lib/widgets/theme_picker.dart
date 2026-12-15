@@ -26,7 +26,7 @@ class ThemePicker extends StatelessWidget {
       builder: (context, box) {
         const gap = 12.0;
         final inner = box.maxWidth - 32;
-        // a phone shows three tiles a row; a wider window five (the nine fit two rows)
+        // a phone shows three tiles a row; a wider window five (three rows of five for the 14 presets + Custom)
         final tileWidth = phoneLayout ? (inner - 2 * gap) / 3 : ((inner - 4 * gap) / 5).clamp(110.0, 134.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,

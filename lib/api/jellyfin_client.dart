@@ -36,7 +36,7 @@ class JellyfinClient {
     required this.deviceId,
     this.clientName = 'Admit One',
     String? deviceName,
-    this.version = '0.1',
+    this.version = '1.0.0',
     this.accessToken,
     this.userId,
     this.userName,
@@ -317,6 +317,23 @@ class JellyfinClient {
   /// Replaces that record. Send what [displayPreferences] returned with only the wanted values changed.
   Future<void> updateDisplayPreferences(String id, String client, Map<String, dynamic> record) async {
     await _send('POST', '/DisplayPreferences/$id', query: {'userId': _user, 'client': client}, body: record);
+  }
+
+  /// Reads [displayPreferences], mutates its `CustomPrefs` map, and writes the record back while
+  /// preserving unrelated fields (such as sort order or other app keys).
+  Future<void> patchDisplayPreferences(String id, String client, void Function(Map<String, dynamic> prefs) mutate) async {
+    final existing = await displayPreferences(id, client);
+    final record = Map<String, dynamic>.of(existing);
+    final rawPrefs = record['CustomPrefs'];
+    final prefs = <String, dynamic>{
+      if (rawPrefs is Map)
+        for (final entry in rawPrefs.entries) '${entry.key}': entry.value,
+    };
+    mutate(prefs);
+    record['CustomPrefs'] = prefs;
+    record['Id'] ??= id;
+    record['Client'] ??= client;
+    await updateDisplayPreferences(id, client, record);
   }
 
   /// Changes the signed-in user's password. A wrong [current] password is refused by the server
