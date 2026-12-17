@@ -584,6 +584,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (wantSubs != null) {
       final match = tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no' && _sameLanguage(t.language, wantSubs)).firstOrNull;
       if (match != null) await _player.setSubtitleTrack(match);
+    } else if (_player.state.track.subtitle.id != 'no') {
+      await _player.setSubtitleTrack(SubtitleTrack.no());
     }
   }
 
